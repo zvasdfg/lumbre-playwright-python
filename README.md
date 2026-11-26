@@ -34,7 +34,7 @@ las auditorías oficiales y el resultado del despliegue de cada revisión están
 | Inicio y Método | Bienvenida breve y Provisiones primero; navegación por secciones en móvil/escritorio, anclas al primer clic, menú móvil, foco visible y respeto a movimiento reducido. |
 | Planificador | Asar, ahumar y hornear; restricciones por equipo, combustible, método y montaje; temperaturas iniciales y control de horas; estimación de combustible y reserva. |
 | Planes de fuego | Etapas de cocción/reposo, soportes y unidades °C/°F; hasta 12 etapas; guardar, copiar, reemplazar, recuperar y eliminar planes locales; ficha A4 para imprimir/PDF. |
-| Laboratorio | 60 ingredientes en familias, búsqueda, fichas y selección de 2–12 componentes; gramos manuales y lote máximo de 150 g; radar dinámico de los cinco sabores en boca. |
+| Laboratorio | 60 ingredientes en familias, búsqueda, fichas y selección de 2–12 componentes; gramos manuales y lote máximo de 200 g; radar dinámico de los cinco sabores en boca. |
 | Blends del usuario | Alias y documento SES; guardar en la sesión, reabrir, crear variantes, eliminar e imprimir cantidades en gramos. Recomendaciones LMB-F solo desde 80 % de coincidencia de ingredientes, no de proporciones. |
 | Recetas | 100 preparaciones, filtros, búsqueda y paginación; ingredientes, pasos, tiempos, seguridad y fuentes; referencias opcionales/integradas a rubs, regreso a la misma posición y PDF. |
 | Almanaque | 105 láminas normalizadas más portada: documentos001–105; el059 es el sartén y se excluye el cepillo con número duplicado. Índice, anterior/siguiente, teclado, zoom, notas editoriales de seguridad y recuperación de imágenes/módulos interrumpidos. Inventario vigente y hashes en `portal/data/almanac-release.json`; decisiones en `docs/almanac-normalization-2026-11-04.md`. |
@@ -105,8 +105,11 @@ Precio unitario vigente aprobado por el propietario el **3 de noviembre de 2026*
 Tiendanube debe mantener el mismo precio de venta. $99 MXN ya no es una oferta
 vigente: sus apariciones en evidencias históricas no fijan el precio actual.
 No se cambia inventario ni se aplica un precio promocional por esta actualización.
-El contenido neto comercial de 200 g no modifica el límite independiente de 150 g
-del Laboratorio ni el peso empacado usado para calcular envíos.
+El contenido neto comercial y el lote máximo del Laboratorio son de 200 g.
+Las mezclas guardadas más pequeñas conservan sus cantidades; no se modifica el peso empacado usado para calcular envíos.
+Los enlaces de compra en `portal/static/store-links.ts` usan las URL canónicas
+de 200 g de Tiendanube. Las cuatro URL anteriores de 150 g tienen redirecciones
+301 configuradas en la tienda desde el 26 de noviembre de 2026.
 
 ## Dónde está cada cosa
 

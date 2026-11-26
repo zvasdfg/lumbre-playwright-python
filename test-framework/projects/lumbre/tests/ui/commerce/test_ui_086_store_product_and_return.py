@@ -30,6 +30,8 @@ def test_store_product_and_return(page, app_url, index, name, width, entry):
     link = page.get_by_role("link", name=f"Comprar {name} en la tienda", exact=True)
     href = link.get_attribute("href")
     assert urlparse(href).netloc == "lumbre16.mitiendanube.com"
+    assert "-200-g-" in urlparse(href).path
+    assert "-150-g-" not in urlparse(href).path
     card = page.get_by_test_id("product-card").filter(
         has=page.get_by_role("heading", name=name, exact=True)
     )

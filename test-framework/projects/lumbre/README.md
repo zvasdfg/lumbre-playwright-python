@@ -152,7 +152,7 @@ Los conteos no deben intercambiarse con el número de comportamientos.
 ## Contratos y límites actuales
 
 Laboratorio: agregar deja gramos vacíos, retirar conserva los demás, guardar
-requiere 2–12 cantidades positivas y total <=150 g. Radar relativo ponderado por
+requiere 2–12 cantidades positivas y total <=200 g. Radar relativo ponderado por
 gramos; datos desconocidos no se inventan. Matching comercial por ingredientes,
 no pesos. Los datos numéricos de pruebas son sintéticos, no recetas recomendadas.
 

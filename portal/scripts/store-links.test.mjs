@@ -28,6 +28,8 @@ test("each production rub links to its matching Tiendanube product", () => {
     const url = new URL(productStoreUrl(`LMB-F-${code}`));
     assert.equal(url.origin, "https://lumbre16.mitiendanube.com");
     assert.ok(url.pathname.startsWith(`/productos/lmb-f-${code}-`));
+    assert.ok(url.pathname.includes("-200-g-"));
+    assert.ok(!url.pathname.includes("-150-g-"));
     return url.href;
   });
   assert.equal(new Set(urls).size, 4);

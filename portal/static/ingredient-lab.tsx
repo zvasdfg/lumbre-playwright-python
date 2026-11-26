@@ -10,7 +10,7 @@ import { familyLabel, orderIngredientFamilies } from "./ingredient-family-presen
 import { productionProducts, productionArchiveRecord } from "../data/production-products";
 import { buildExpectedProfile, buildFormulaEvidence } from "../data/flavor-formulas";
 import type { ExperimentProtocol, Ingredient } from "../data/ingredients";
-import { styles, toggleLabSelection, familyGuidance, validAmounts, formulaSignature, type LabDraft } from "./lab-formula";
+import { LAB_BATCH_MAX_GRAMS, styles, toggleLabSelection, familyGuidance, validAmounts, formulaSignature, type LabDraft } from "./lab-formula";
 import LabRadar from "./lab-radar";
 import { productionMatches } from "./lab-product-matches";
 import "./lab-formula.css";
@@ -266,7 +266,7 @@ export default function IngredientLab() {
       }
 
       {
-        if (!quantitiesValid) throw new Error("Revisa las cantidades: entre 2 y 12 ingredientes, todos mayores que cero y un máximo total de 150 g.");
+        if (!quantitiesValid) throw new Error(`Revisa las cantidades: entre 2 y 12 ingredientes, todos mayores que cero y un máximo total de ${LAB_BATCH_MAX_GRAMS} g.`);
         const draft: LabDraft = { baseId, amounts: currentAmounts, unit: "g", heat, referencePolicy: "manual-v1" };
         const signature = formulaSignature(objective, draft);
         const existing = sessionBlends.find((blend) => blend.protocol.firma === signature);
@@ -451,17 +451,17 @@ export default function IngredientLab() {
           <p className="section-index">03 · TU MEZCLA · REVISA Y GUARDA</p>
           <h3 id="bench-title">Fórmula experimental</h3>
           <p>
-            Escribe los gramos de cada ingrediente; el total no debe superar 150 g. Agregar un ingrediente deja su cantidad vacía y conserva las demás. Retirarlo actualiza el total y el radar sin redistribuir tu mezcla.
+            Escribe los gramos de cada ingrediente; el total no debe superar {LAB_BATCH_MAX_GRAMS} g. Agregar un ingrediente deja su cantidad vacía y conserva las demás. Retirarlo actualiza el total y el radar sin redistribuir tu mezcla.
           </p>
           <p aria-live="polite">Fórmula propia · pendiente de probar · {selectedIds.length} ingredientes</p>
-          <p>Cantidades manuales · no necesitas completar 150 g ni incluir sal o pimienta para guardar una mezcla válida.</p>
+          <p>Cantidades manuales · no necesitas completar {LAB_BATCH_MAX_GRAMS} g ni incluir sal o pimienta para guardar una mezcla válida.</p>
 
           <ol className="selected-ingredients" aria-label="Componentes seleccionados">
             {selectedIngredients.map((ingredient, index) => (
               <li key={ingredient.id}>
                 <span>{index + 1}</span>
                 <div><strong>{ingredient.nombre}</strong><small>{familyLabel(ingredient.familia)}</small>
-                  <label className="lab-quantity"><input type="number" min="0.01" max="150" step="0.01" value={Number.isFinite(amounts[ingredient.id]) ? amounts[ingredient.id] : ""} aria-label={`Gramos de ${ingredient.nombre}`} onChange={event => { setAmounts(current => ({ ...current, [ingredient.id]: event.target.value === "" ? NaN : Number(event.target.value) })); setProtocol(null); setProtocolCreated(null); }} /> g</label>
+                  <label className="lab-quantity"><input type="number" min="0.01" max={LAB_BATCH_MAX_GRAMS} step="0.01" value={Number.isFinite(amounts[ingredient.id]) ? amounts[ingredient.id] : ""} aria-label={`Gramos de ${ingredient.nombre}`} onChange={event => { setAmounts(current => ({ ...current, [ingredient.id]: event.target.value === "" ? NaN : Number(event.target.value) })); setProtocol(null); setProtocolCreated(null); }} /> g</label>
                 </div>
                 <button type="button" onClick={() => toggleIngredient(ingredient.id)} aria-label={`Retirar ${ingredient.nombre}`}>×</button>
               </li>
@@ -471,7 +471,7 @@ export default function IngredientLab() {
             ))}
           </ol>
 
-          <p aria-live="polite">{quantitiesValid ? `Lote: ${Object.values(currentAmounts).reduce((sum, value) => sum + value, 0).toLocaleString("es-MX", { maximumFractionDigits: 2 })} / 150 g. No es la dosis para una porción.` : "Indica una cantidad mayor que cero para cada ingrediente, selecciona al menos dos y no superes 150 g en total."}</p>
+          <p aria-live="polite">{quantitiesValid ? `Lote: ${Object.values(currentAmounts).reduce((sum, value) => sum + value, 0).toLocaleString("es-MX", { maximumFractionDigits: 2 })} / ${LAB_BATCH_MAX_GRAMS} g. No es la dosis para una porción.` : `Indica una cantidad mayor que cero para cada ingrediente, selecciona al menos dos y no superes ${LAB_BATCH_MAX_GRAMS} g en total.`}</p>
           {heat === "directo" && selectedIngredients.some(item => item.familia === "Endulzante") && <p>La mezcla contiene endulzante: vigila el dorado durante la cocción directa.</p>}
           <LabRadar items={selectedIngredients} amounts={quantitiesValid ? currentAmounts : {}} />
           {!selectedIngredients.some(item => item.familia === "Sal") && <p>Mezcla sin sal añadida: registra por separado si salas el alimento.</p>}
@@ -705,7 +705,7 @@ export default function IngredientLab() {
                 </tr>)}</tbody>
                 <tfoot><tr><th scope="row">Total del lote</th><td>{sheetTotal.toLocaleString("es-MX", { maximumFractionDigits: 2 })} g</td></tr></tfoot>
               </table>
-              <small>Máximo 150 g por lote. Estas cantidades son para preparar el sazonador, no la dosis que debes aplicar a una porción de alimento.</small>
+              <small>Máximo {LAB_BATCH_MAX_GRAMS} g por lote. Estas cantidades son para preparar el sazonador, no la dosis que debes aplicar a una porción de alimento.</small>
             </section>}
             {matchingProducts.length > 0 && <section className="lab-product-recommendations" aria-labelledby="lab-matches-title">
               <h3 id="lab-matches-title">Tu mezcla se acerca a estos blends Lumbre</h3>

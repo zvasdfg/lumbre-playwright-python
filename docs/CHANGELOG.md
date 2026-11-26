@@ -1,5 +1,36 @@
 # Engineering changes and verification history
 
+## 2026-11-26 — Laboratory samples aligned to 200 g
+
+Owner requested a 200 g maximum for manual laboratory samples, matching the
+commercial net content. One shared runtime limit now feeds validation, input
+bounds, guidance, live totals and the printable sheet. Saved smaller batches and
+legacy teaspoon records retain their quantities and identity; no automatic scaling.
+Boundary contracts cover 200 g and reject 200.01 g. UI samples use exact centigram
+allocation for 3/6/12 components, with save/reload/variant, radar and PDF checks.
+Historical entries below describe their original 150 g limit, not the current one.
+No price, inventory, shipping weight, recipe ratio or dependency change.
+The four Tiendanube product slugs were changed from 150-g to 200-g through the
+admin UI and four explicit 301 redirects were saved. Each old public URL was
+opened and landed on the matching 200-g product; all four still show 109 MXN
+and no stock. Portal purchase mappings now point directly to the new URLs;
+source and opt-in store contracts reject 150-g destinations. This records live
+store configuration and local portal changes, not a portal deployment.
+Validation and deployment results must be recorded separately; this entry is not
+evidence of a live deployment.
+
+Local verification: 58 model/publication contracts, typecheck, static build and
+boundary audit passed. Final browser run: **61 passed** (51 laboratory, two
+storefront, eight PDF contracts), evidence `/tmp/lumbre-200g-final.xml` and
+`/tmp/lumbre-200g-final-artifacts`. The initial laboratory run caught an obsolete
+UI-070 fixture treating 175 g as excessive; it now tests a 200 g baseline and
+200.01 g overflow, without weakening the saving assertion. The full suite,
+cross-engine compatibility, live portal integration and CI were not rerun.
+Live store redirects were verified through the saved 301 settings and browser
+navigation to all four destinations. A separate unauthenticated HTTP-header
+probe timed out; it is not claimed as successful evidence. No commit/push or
+portal deployment has been performed for this revision.
+
 This is a sanitized index, not an additional runbook or suite. Current commands,
 features and limits belong in the root README. Reviewed 2026-10-27. History cleanup
 rewrote earlier commit identities; pre-cleanup labels below are dated evidence,

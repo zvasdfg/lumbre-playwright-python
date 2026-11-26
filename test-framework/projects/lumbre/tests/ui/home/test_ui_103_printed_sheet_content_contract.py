@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 from projects.lumbre.components.fire_planner import FirePlanner
 from projects.lumbre.components.ingredient_lab import IngredientLab
-from projects.lumbre.data.cases import BLEND_COMPONENT_IDS
+from projects.lumbre.data.cases import BLEND_COMPONENT_IDS, lab_sample_amounts
 
 pytestmark = [
     pytest.mark.ui,
@@ -53,8 +53,8 @@ def test_print_content(page, app_url, feature, request):
         ids = BLEND_COMPONENT_IDS[:count]
         for ingredient in ids:
             lab.add(ingredient)
-        for ingredient in ids:
-            lab.set_grams(ingredient, 150 / count)
+        for ingredient, grams in lab_sample_amounts(ids).items():
+            lab.set_grams(ingredient, grams)
         alias = "QA impresión " + "mezcla larga " * 4
         lab.save(alias)
         tokens = [
@@ -62,7 +62,7 @@ def test_print_content(page, app_url, feature, request):
             "SES-001",
             "Cantidades para preparar tu mezcla",
             "Total del lote",
-            "150 g",
+            "200 g",
         ]
         tokens += page.locator(".lab-sheet-quantities tbody th").all_text_contents()
         tokens += page.locator(".lab-sheet-quantities tbody td").all_text_contents()

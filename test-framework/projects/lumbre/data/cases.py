@@ -4,6 +4,15 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+LAB_BATCH_GRAMS = 200
+
+
+def lab_sample_amounts(ids):
+    """Synthetic QA batch: exact 200 g in hundredths, not a culinary formula."""
+    cents, remainder = divmod(LAB_BATCH_GRAMS * 100, len(ids))
+    return {ingredient: (cents + (index < remainder)) / 100 for index, ingredient in enumerate(ids)}
+
+
 INGREDIENTS = [
     json.loads(p.read_text()) for p in sorted((ROOT / "portal/data/ingredientes").glob("*.json"))
 ]

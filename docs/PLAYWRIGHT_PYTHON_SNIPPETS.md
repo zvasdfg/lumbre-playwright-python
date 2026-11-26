@@ -47,7 +47,7 @@ def inspect_manual_blend(home):
 
 IngredientLab ofrece card(id), family(card), expand(group), add(id),
 set_grams(id, value), save(title) y close_sheet(). Guardar requiere 2–12
-ingredientes, alias válido, gramos positivos y total <=150 g. Usar fixtures
+ingredientes, alias válido, gramos positivos y total <=200 g. Usar fixtures
 sintéticos, no proporciones de fabricación. Validar efectos en el test, no dar
 por correcto un click solo porque no lanzó excepción.
 
