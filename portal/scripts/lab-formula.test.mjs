@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { LAB_BATCH_MAX_GRAMS, styles, toggleLabSelection, weightedProfile, relativeProfile, validAmounts, formulaSignature } from "../static/lab-formula.ts";
+import { LAB_BATCH_MAX_GRAMS, validStoredAmounts, styles, toggleLabSelection, weightedProfile, relativeProfile, validAmounts, formulaSignature } from "../static/lab-formula.ts";
 import { ingredientSimilarity, productionMatches } from "../static/lab-product-matches.ts";
 import { productionProducts } from "../data/production-products.ts";
 
@@ -30,9 +30,10 @@ test('MATRIX-002 every ingredient pair: weighted tastes, order independence and 
 
 test("production recommendation includes exact 80 percent but excludes lower scores", () => {
   const ids = productionProducts[3].details.components.map(item => item.id);
-  assert.equal(ingredientSimilarity(ids.slice(0, 4), ids).score, .8);
-  assert.ok(productionMatches(ids.slice(0, 4)).some(match => match.product.id === 124));
-  assert.ok(!productionMatches(ids.slice(0, 3)).some(match => match.product.id === 124));
+  assert.equal(ingredientSimilarity(["a", "b", "c", "d"], ["a", "b", "c", "d", "e"]).score, .8);
+  assert.equal(ingredientSimilarity(ids.slice(0, 5), ids).score, 5 / 6);
+  assert.ok(productionMatches(ids.slice(0, 5)).some(match => match.product.id === 124));
+  assert.ok(!productionMatches(ids.slice(0, 4)).some(match => match.product.id === 124));
   assert.equal(ingredientSimilarity(["a", "a"], ["a"]).score, 1);
   assert.equal(ingredientSimilarity([], []).score, 0);
   assert.equal(ingredientSimilarity(["a", "b", "c", "extra"], ["a", "b", "c"]).score, .75);
@@ -157,17 +158,17 @@ test("all ingredients stay blank on selection and preserve unrelated manual amou
 test("legacy style identifiers retain validation without any automatic recipe allocation", () => {
   assert.deepEqual(styles.filter(style => style.heats.includes("directo")).map(style => style.id), ["salt-pepper", "manual"]);
   assert.equal(styles.filter(style => style.heats.includes("indirecto")).length, 4);
-  assert.equal(validAmounts(["a", "b"], { a: 100, b: 100.01 }, "g"), false);
-  assert.equal(validAmounts(["a", "b"], { a: 100, b: 100 }, "g"), true);
+  assert.equal(validAmounts(["a", "b"], { a: 75, b: 75.01 }, "g"), false);
+  assert.equal(validAmounts(["a", "b"], { a: 75, b: 75 }, "g"), true);
   assert.notEqual(formulaSignature("res", { baseId: "manual", amounts: { a: 1, b: 2 }, referencePolicy: "manual-v1" }),
     formulaSignature("res", { baseId: "manual", amounts: { a: 1, b: 2 }, referencePolicy: "user-v1" }));
 });
 
-test("manual batches accept 200 g, reject excess, and preserve existing smaller drafts", () => {
-  assert.equal(LAB_BATCH_MAX_GRAMS, 200);
+test("manual batches accept 150 g, reject excess, and preserve existing smaller drafts", () => {
+  assert.equal(LAB_BATCH_MAX_GRAMS, 150);
   for (const count of [2, 3, 6, 12]) {
     const ids = Array.from({length: count}, (_, i) => `ingredient-${i}`);
-    const cents = Math.floor(20000 / count), remainder = 20000 % count;
+    const cents = Math.floor(15000 / count), remainder = 15000 % count;
     const amounts = Object.fromEntries(ids.map((id, i) => [id, (cents + (i < remainder ? 1 : 0)) / 100]));
     assert.equal(validAmounts(ids, amounts, "g"), true);
     assert.equal(validAmounts(ids, {...amounts, [ids[0]]: amounts[ids[0]] + .01}, "g"), false);
@@ -176,8 +177,16 @@ test("manual batches accept 200 g, reject excess, and preserve existing smaller 
   const previous = {a: 75, b: 75};
   assert.equal(validAmounts(["a", "b"], previous, "g"), true);
   assert.deepEqual(previous, {a: 75, b: 75});
-  assert.equal(validAmounts(["a", "b"], {a: 200, b: .01}, "g"), false);
-  assert.equal(validAmounts(["a", "b"], {a: 201, b: 1}, "g"), false);
+  assert.equal(validAmounts(["a", "b"], {a: 150, b: .01}, "g"), false);
+  assert.equal(validAmounts(["a", "b"], {a: 151, b: 1}, "g"), false);
   // The old teaspoons contract is intentionally unchanged.
   assert.equal(validAmounts(["a", "b"], {a: 101, b: 1}), false);
+});
+
+test("older saved batches remain readable but cannot be saved above the current limit", () => {
+  const amounts = {a: 100, b: 100};
+  assert.equal(validStoredAmounts(["a", "b"], amounts, "g"), true);
+  assert.equal(validAmounts(["a", "b"], amounts, "g"), false);
+  assert.deepEqual(amounts, {a: 100, b: 100});
+  assert.equal(validStoredAmounts(["a", "b"], {a: 100, b: 100.01}, "g"), false);
 });

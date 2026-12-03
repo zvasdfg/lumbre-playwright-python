@@ -30,8 +30,8 @@ def test_store_product_and_return(page, app_url, index, name, width, entry):
     link = page.get_by_role("link", name=f"Comprar {name} en la tienda", exact=True)
     href = link.get_attribute("href")
     assert urlparse(href).netloc == "lumbre16.mitiendanube.com"
-    assert "-200-g-" in urlparse(href).path
-    assert "-150-g-" not in urlparse(href).path
+    assert "-150-g-" in urlparse(href).path
+    assert "-200-g-" not in urlparse(href).path
     card = page.get_by_test_id("product-card").filter(
         has=page.get_by_role("heading", name=name, exact=True)
     )
@@ -54,7 +54,7 @@ def test_store_product_and_return(page, app_url, index, name, width, entry):
     page.wait_for_load_state("load")
     assert page.url.rstrip("/") == href.rstrip("/")
     expect(
-        page.get_by_role("heading", name=f"LMB-F-{index:03d} · {name} · 200 g", exact=False)
+        page.get_by_role("heading", name=f"LMB-F-{index:03d} · {name} · 150 g", exact=False)
     ).to_be_visible()
     expect(page.get_by_text(f"SKU: LMB-F-{index:03d}", exact=True)).to_be_visible()
     # Stock is live. Price must match the portal, without freezing a historical offer.

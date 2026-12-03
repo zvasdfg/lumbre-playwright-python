@@ -31,7 +31,7 @@ def test_large_blend_roundtrip(lab, count, heat):
     expect(sheet.get_by_role("heading", name=alias.strip(), exact=True)).to_be_visible()
     rows = sheet.locator(".lab-sheet-quantities tbody tr")
     expect(rows).to_have_count(count)
-    expect(sheet.locator(".lab-sheet-quantities tfoot")).to_contain_text("200 g")
+    expect(sheet.locator(".lab-sheet-quantities tfoot")).to_contain_text("150 g")
     for row, grams in zip(rows.all(), amounts.values(), strict=True):
         expect(row.locator("td")).to_have_text(f"{grams:g} g")
     assert "% del lote" not in sheet.inner_text()

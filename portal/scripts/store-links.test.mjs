@@ -1,26 +1,46 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { productStoreUrl, storeUrl } from "../static/store-links.ts";
-import { productionProducts } from "../data/production-products.ts";
+import { productionProducts, productionArchiveRecord } from "../data/production-products.ts";
 
-test("all four production rubs use the current owner-approved 109 MXN unit price", () => {
+test("all four production rubs use the current owner-approved 99 MXN unit price", () => {
   assert.equal(productionProducts.length, 4);
   for (const product of productionProducts) {
-    assert.equal(product.price, 109, product.details.productCode);
+    assert.equal(product.price, 99, product.details.productCode);
   }
 });
 
-test("production covers use the approved 200 g r011 packaging and keep the original assets", () => {
+test("production covers use the current 150 g packaging and keep the original assets", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../data/product-images-r016.json", import.meta.url), "utf8"));
+  assert.equal(manifest.records.length, 4);
   for (const product of productionProducts) {
     const code = product.details.productCode.toLowerCase();
-    assert.equal(product.details.image, `/editorial/products/r011/${code}.jpg`);
-    assert.equal(product.details.netContent, "200 g");
+    assert.equal(product.details.image, `/editorial/products/${code === "lmb-f-004" ? "r016" : "r015"}/${code}.jpg`);
+    assert.equal(product.details.netContent, "150 g");
     const cover = readFileSync(new URL(`../public${product.details.image}`, import.meta.url));
     assert.equal(cover.subarray(0, 2).toString("hex"), "ffd8");
+    const record = manifest.records.find(row => row.productCode === product.details.productCode);
+    assert.equal(record.image, product.details.image);
+    assert.equal(record.netContent, product.details.netContent);
+    assert.equal(record.labelBackground, "#FFFFFF");
+    assert.equal(record.sha256, createHash("sha256").update(cover).digest("hex"));
+    assert.ok(readFileSync(new URL(`../public/editorial/products/r011/${code}.jpg`, import.meta.url)).length > 0);
     assert.ok(readFileSync(new URL(`../public/editorial/products/${code}.jpeg`, import.meta.url)).length > 0);
     assert.ok(readFileSync(new URL(`../public/editorial/products/r008/${code}.jpg`, import.meta.url)).length > 0);
   }
+});
+
+test("chicken declaration, public archive and description include ground pasilla without inventing proportions", () => {
+  const chicken = productionProducts.find(product => product.details.productCode === "LMB-F-004");
+  const expected = ["sal_mar_gruesa", "pimienta_negra", "ajo_granulado", "comino", "sumac", "chile_pasilla"];
+  assert.deepEqual(chicken.details.components.map(item => item.id), expected);
+  assert.match(chicken.details.description, /comino, sumac y chile pasilla molido/);
+  const archived = productionArchiveRecord({...chicken, createdAt:"2026-12-02", active:true});
+  assert.deepEqual(archived.componentes.map(item => item.id), expected);
+  assert.equal(archived.producto.contenido_neto, "150 g");
+  assert.ok(chicken.details.components.every(item => !('grams' in item) && !('percentage' in item)));
 });
 
 test("each production rub links to its matching Tiendanube product", () => {
@@ -28,8 +48,8 @@ test("each production rub links to its matching Tiendanube product", () => {
     const url = new URL(productStoreUrl(`LMB-F-${code}`));
     assert.equal(url.origin, "https://lumbre16.mitiendanube.com");
     assert.ok(url.pathname.startsWith(`/productos/lmb-f-${code}-`));
-    assert.ok(url.pathname.includes("-200-g-"));
-    assert.ok(!url.pathname.includes("-150-g-"));
+    assert.ok(url.pathname.includes("-150-g-"));
+    assert.ok(!url.pathname.includes("-200-g-"));
     return url.href;
   });
   assert.equal(new Set(urls).size, 4);

@@ -1,5 +1,28 @@
 # Engineering changes and verification history
 
+## 2026-12-02 — Chicken blend includes ground pasilla chile
+
+Owner corrects LMB-F-004's public declaration to six ingredients, adding ground
+pasilla without providing or exposing manufacturing proportions. Catalog, product
+sheets/print, laboratory archive/matches, eight recipe notes and versioned chicken
+cover follow this declaration. The other three covers stay unchanged. Tests cover
+4/6 below threshold, 5/6 rounded to 83%, all six at 100%, and synthetic exact-80%
+inclusion. Price 99 MXN, net content/lab cap 150 g and shipping data do not change.
+Store publication and portal deployment remain separately verified operations.
+
+## 2026-12-02 — Requested return to 150 g and 99 MXN
+
+The owner replaces commercial net content and the manual laboratory maximum with
+150 g, and retail price with 99 MXN for all four production products. Purchase
+links target 150-g slugs. Current controls and independent test fixtures follow
+the new boundary, including 150.01 g overflow and PDF/store assertions. Earlier
+saved batches remain readable without silently changing user-entered quantities;
+new or edited batches must respect the current cap.
+Regression UI-106 keeps this legacy-batch check in its own numbered module,
+preserving ARCH-001's one-case-per-module contract.
+Historical records below remain dated evidence, not current offers. Images, external store redirects,
+test results and deployment require separate verification; no success is inferred.
+
 ## 2026-11-26 — Laboratory samples aligned to 200 g
 
 Owner requested a 200 g maximum for manual laboratory samples, matching the

@@ -1,13 +1,20 @@
 // Public laboratory: user-entered grams only. Never ship internal formulation ratios.
-export const LAB_BATCH_MAX_GRAMS = 200;
+export const LAB_BATCH_MAX_GRAMS = 150;
 export type LabDraft = { baseId: string; amounts: Record<string, number>; unit?: "g"; heat?: "directo" | "indirecto"; referencePolicy?: "user-v1" | "manual-v1" };
-export function validAmounts(ids: string[], amounts: unknown, unit?: "g"): amounts is Record<string, number> {
+function amountsWithinLimit(ids: string[], amounts: unknown, unit: "g" | undefined, maximum: number): amounts is Record<string, number> {
   if (!amounts || typeof amounts !== "object" || Array.isArray(amounts)) return false;
   const entries = Object.entries(amounts);
   return ids.length >= 2 && ids.length <= 12 && new Set(ids).size === ids.length &&
     entries.length === ids.length && entries.every(([id, value]) => ids.includes(id) &&
-      typeof value === "number" && Number.isFinite(value) && value > 0 && value <= (unit === "g" ? LAB_BATCH_MAX_GRAMS : 100)) &&
-    (unit !== "g" || entries.reduce((sum, [, value]) => sum + Number(value), 0) <= LAB_BATCH_MAX_GRAMS + .001);
+      typeof value === "number" && Number.isFinite(value) && value > 0 && value <= (unit === "g" ? maximum : 100)) &&
+    (unit !== "g" || entries.reduce((sum, [, value]) => sum + Number(value), 0) <= maximum + .001);
+}
+export function validAmounts(ids: string[], amounts: unknown, unit?: "g"): amounts is Record<string, number> {
+  return amountsWithinLimit(ids, amounts, unit, LAB_BATCH_MAX_GRAMS);
+}
+// Read-only compatibility: never discard or silently rescale an older saved batch.
+export function validStoredAmounts(ids: string[], amounts: unknown, unit?: "g"): amounts is Record<string, number> {
+  return amountsWithinLimit(ids, amounts, unit, 200);
 }
 export function formulaSignature(objective: string, draft: LabDraft) {
   return `SESSION:V2:${objective}:${draft.baseId}:${draft.unit ?? "tsp"}:${draft.heat ?? "legacy"}:${draft.referencePolicy ?? "legacy"}:${JSON.stringify(Object.entries(draft.amounts).sort(([a], [b]) => a.localeCompare(b)))}`;

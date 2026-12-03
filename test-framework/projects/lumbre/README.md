@@ -73,6 +73,7 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-065 | fire_planner | 10 | Soportes, unidades y etapas ordenadas |
 | UI-066 | fire_planner | 1 | Máximo de 12 etapas y retiro |
 | UI-067 | ingredient_lab | 2 | Cocción y fórmula guardada permanecen separadas |
+| UI-106 | ingredient_lab | 2 | Lote anterior de 200 g consultable sin reescalar; nuevas variantes limitadas a 150 g |
 | UI-068 | ingredient_lab | 2 | Cuatro pimientas ponderadas por gramos en el radar |
 | UI-069 | ingredient_lab | 6 | Coincidencia de ingredientes: sin match, umbral 80 y 100 |
 | UI-070 | ingredient_lab | 5 | Gramos/alias inválidos y corrección |
@@ -152,7 +153,7 @@ Los conteos no deben intercambiarse con el número de comportamientos.
 ## Contratos y límites actuales
 
 Laboratorio: agregar deja gramos vacíos, retirar conserva los demás, guardar
-requiere 2–12 cantidades positivas y total <=200 g. Radar relativo ponderado por
+requiere 2–12 cantidades positivas y total <=150 g. Radar relativo ponderado por
 gramos; datos desconocidos no se inventan. Matching comercial por ingredientes,
 no pesos. Los datos numéricos de pruebas son sintéticos, no recetas recomendadas.
 

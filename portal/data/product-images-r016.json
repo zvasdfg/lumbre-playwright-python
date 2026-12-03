@@ -1,0 +1,10 @@
+{
+  "revision": "r016-chicken-pasilla",
+  "scope": "LMB-F-004 sixth ingredient correction; other three covers unchanged",
+  "records": [
+    {"productCode":"LMB-F-001","image":"/editorial/products/r015/lmb-f-001.jpg","sha256":"ff4e41a0939847f81ae0f4bc656b56d6f4399c3d84503d5491fbf1bc87ba1823","netContent":"150 g","labelBackground":"#FFFFFF"},
+    {"productCode":"LMB-F-002","image":"/editorial/products/r015/lmb-f-002.jpg","sha256":"c9e2fc9d8d6ce0b07bb3c343ed46f5f946ff93c693da07dfe35128640f5176fd","netContent":"150 g","labelBackground":"#FFFFFF"},
+    {"productCode":"LMB-F-003","image":"/editorial/products/r015/lmb-f-003.jpg","sha256":"9bc4c097073765cdb21b3658887f48af1faa3d9b94472ffd7f9d35ae3be9b57c","netContent":"150 g","labelBackground":"#FFFFFF"},
+    {"productCode":"LMB-F-004","image":"/editorial/products/r016/lmb-f-004.jpg","sha256":"ce675232c24e63434442fbd49e40a8417722048e5783d02ec085e79ae047787b","netContent":"150 g","labelBackground":"#FFFFFF","addedIngredient":"chile_pasilla"}
+  ]
+}

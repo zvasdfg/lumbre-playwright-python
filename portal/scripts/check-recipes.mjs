@@ -18,6 +18,7 @@ for (const id of ids) {
   assert.ok(item.ingredients.length >= (blend ? 3 : 4), `ingredients ${id}`);
   assert.ok(item.ingredients.every((line) => /\d/.test(line.replace(/LMB-F-\d+/g, "")) || (blend?.mode === "integrated" && line === recipeBlendIngredient(blend.productCode))), `Unquantified ingredient ${id}`);
   if (blend) {
+    if (blend.productCode === "LMB-F-004") assert.match(blend.note, /chile pasilla molido/i, `Chicken declaration ${id}`);
     assert.ok(productionProducts.some(product => product.details.productCode === blend.productCode), `Missing blend ${id}`);
     if (blend.mode === "integrated") {
       assert.equal(item.ingredients.filter(line => line === recipeBlendIngredient(blend.productCode)).length, 1);

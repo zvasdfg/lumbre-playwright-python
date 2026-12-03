@@ -12,7 +12,7 @@ pytestmark = [pytest.mark.ui, pytest.mark.regression, pytest.mark.laboratory, py
 def test_multiple_peppers(lab):
     ids = ["sal_mar_gruesa", "pimienta_negra", "pimienta_blanca", "pimienta_rosa", "pimienta_verde"]
     catalog = {item["id"]: item for item in INGREDIENTS}
-    amounts = {ingredient: (100 if ingredient == "sal_mar_gruesa" else 25) for ingredient in ids}
+    amounts = {ingredient: (75 if ingredient == "sal_mar_gruesa" else 18.75) for ingredient in ids}
     for ingredient in ids:
         lab.add(ingredient)
     page = lab.page

@@ -10,7 +10,7 @@ import { familyLabel, orderIngredientFamilies } from "./ingredient-family-presen
 import { productionProducts, productionArchiveRecord } from "../data/production-products";
 import { buildExpectedProfile, buildFormulaEvidence } from "../data/flavor-formulas";
 import type { ExperimentProtocol, Ingredient } from "../data/ingredients";
-import { LAB_BATCH_MAX_GRAMS, styles, toggleLabSelection, familyGuidance, validAmounts, formulaSignature, type LabDraft } from "./lab-formula";
+import { LAB_BATCH_MAX_GRAMS, styles, toggleLabSelection, familyGuidance, validAmounts, validStoredAmounts, formulaSignature, type LabDraft } from "./lab-formula";
 import LabRadar from "./lab-radar";
 import { productionMatches } from "./lab-product-matches";
 import "./lab-formula.css";
@@ -62,7 +62,7 @@ function readSessionBlends(): SessionBlend[] {
       const components = ingredients.filter(component => ids.includes(component.id));
       if (components.length < 2 || components.length > 12 || components.length !== ids.length) return [];
       const draft = stored.draft;
-      if (draft && (!styles.some(style => style.id === draft.baseId) || !validAmounts(ids, draft.amounts, draft.unit) || (draft.unit !== undefined && draft.unit !== "g") || (draft.unit === "g" && !styles.find(style => style.id === draft.baseId)?.heats.includes(draft.heat ?? "")))) return [];
+      if (draft && (!styles.some(style => style.id === draft.baseId) || !validStoredAmounts(ids, draft.amounts, draft.unit) || (draft.unit !== undefined && draft.unit !== "g") || (draft.unit === "g" && !styles.find(style => style.id === draft.baseId)?.heats.includes(draft.heat ?? "")))) return [];
       const signature = draft ? formulaSignature(stored.protocol.objetivo, draft) : `SESSION:${stored.protocol.objetivo}:${[...ids].sort().join("+")}`;
       const rebuilt = buildSessionProtocol(stored.id, signature, components, stored.protocol.objetivo, draft);
       if (typeof stored.protocol.creado_en !== "string" || !Number.isFinite(Date.parse(stored.protocol.creado_en))) return [];
