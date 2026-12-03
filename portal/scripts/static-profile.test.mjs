@@ -175,6 +175,8 @@ test("deploy profile is separate, patched and portable to the public CI registry
   assert.equal(deploy.devDependencies.wrangler, "4.154.0", "Keep the reviewed Undici remediation in the deploy profile");
   assert.equal(lock.packages["node_modules/sharp"].version, "0.35.5");
   assert.equal(deploy.overrides.miniflare.sharp, "0.35.5");
+  assert.equal(lock.packages["node_modules/ws"].version, "8.23.0", "Keep GHSA-37g9-w4hg-h9qr patched");
+  assert.equal(deploy.overrides.miniflare.ws, "8.23.0");
   for (const name of ["react", "react-dom", "vite", "tailwindcss", "next", "better-auth", "drizzle-orm"]) {
     assert.equal(lock.packages[`node_modules/${name}`], undefined, name);
   }
