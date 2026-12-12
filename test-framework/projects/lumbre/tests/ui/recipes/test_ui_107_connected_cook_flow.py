@@ -1,0 +1,47 @@
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = [pytest.mark.ui, pytest.mark.portal, pytest.mark.regression,
+              pytest.mark.navigation, pytest.mark.recipes]
+
+
+@pytest.mark.case("UI-107", "A product opens a matching recipe, meat purchase and fire preset")
+def test_connected_cook_flow(portal):
+    page = portal
+    if page.viewport_size["width"] < 520:
+        page.set_viewport_size({"width": 320, "height": 640})
+    page.get_by_role("button", name="Ver ficha de Sazonador para carne de cerdo", exact=True).click()
+    product = page.get_by_role("dialog", name="Sazonador para carne de cerdo", exact=True)
+    expect(product.get_by_role("link", name="Comprar en la tienda ↗", exact=True)).to_be_visible()
+    expect(product.locator(".product-store-action")).to_contain_text("disponibilidad y envío en Tiendanube")
+    expect(product.get_by_text("Ingredientes:", exact=True)).to_have_count(1)
+    expect(product.locator('ul[aria-label="Aportes de sabor estimados"] li')).to_have_count(5)
+    product.get_by_role("button", name="Costillar de cerdo", exact=True).click()
+    recipe = page.get_by_role("dialog", name="Costillar de cerdo", exact=True)
+    expect(recipe).to_contain_text("LMB-F-003")
+    expect(recipe).to_contain_text("Ensalada de col")
+    recipe.get_by_role("button", name="Calcular carne para esta receta", exact=True).click()
+    expect(recipe).to_have_count(0)
+    expect(page).to_have_url(re.compile(r"#carne$"))
+    meat = page.locator("#carne")
+    expect(meat.get_by_label("Preparación", exact=True)).to_have_value("costilla-cerdo")
+    guests = meat.get_by_label("Personas", exact=True)
+    guests.fill("8")
+    expect(meat.locator(".meat-amount")).to_contain_text("4.05 kg")
+    expect(meat.locator(".meat-purchase-cut")).to_contain_text("3 costillares")
+    expect(meat.locator(".meat-sides")).to_contain_text("Ensalada de col")
+    expect(meat.locator(".meat-sides")).to_contain_text("Elotes")
+    meat.get_by_role("button", name="Calcular combustible", exact=True).click()
+    expect(page).to_have_url(re.compile(r"#planificador$"))
+    quick = page.get_by_test_id("quick-fire-planner")
+    expect(quick.get_by_label("Preparación", exact=True)).to_have_value("costilla-cerdo")
+    expect(quick).to_contain_text("125 °C")
+    expect(quick).to_contain_text("5 h")
+    expect(quick).to_contain_text("Compra para 8 personas: 4.05 kg en crudo con hueso")
+    quick.get_by_role("button", name="Ver receta", exact=True).click()
+    expect(recipe).to_contain_text("8 personas · 1.2 kg de carne cocida para servir")
+    expect(recipe).to_contain_text("Compra sugerida: 4.05 kg en crudo con hueso")
+    expect(recipe.locator(".recipe-sheet-meta")).to_contain_text("3 porciones aprox.")
+    expect(recipe.get_by_role("button", name="Abrir Blend Creator", exact=True)).to_have_count(0)

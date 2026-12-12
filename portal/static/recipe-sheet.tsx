@@ -1,53 +1,146 @@
-import type { Recipe } from "../data/data";
+import type { QuickCook } from "../data/quick-cooks";
+import { quickRecipePreparations, quickRecipeTechniqueSources } from "../data/quick-recipes";
+import { getRecipeIllustration } from "../data/recipe-illustrations";
+import { getQuickSideRecipe } from "../data/quick-sides";
+import { getQuickMarinade } from "../data/quick-marinades";
 import Image from "./image";
-import PrintableSheet from "./printable-sheet";
-import { recipePreparations, recipeBlendRecommendations, recipeBlendUsage, recipeEditorialNote, recipeSafetyNote, recipeSources } from "../data/recipe-preparations";
+import PrintableSheet, { type SheetPosition } from "./printable-sheet";
+import SheetAction from "./sheet-action";
+import { recipeEditorialNote, recipeSafetyNote, recipeSources } from "../data/recipe-sources";
 import { productionProducts } from "../data/production-products";
+import { formatWeight, type calculateFreeMeat } from "./meat-portion";
+import { PORK_RIB_OVEN_PROFILE, PORK_RIB_OVEN_WINDOW_LABEL } from "./quick-fire-estimate";
 
-export default function RecipeSheet({ recipe, onClose, onOpenBlend, initialScrollTop = 0 }: { recipe: Omit<Recipe, "preparation">; onClose: () => void; onOpenBlend: (code: string, scrollTop: number) => void; initialScrollTop?: number }) {
-  const preparation = recipePreparations[recipe.id];
-  const recommendation = recipeBlendRecommendations[recipe.id];
-  const blend = productionProducts.find(product => product.details.productCode === recommendation?.productCode);
-  return <PrintableSheet titleId="recipe-sheet-title" closeLabel="Cerrar ficha de receta" onClose={onClose} initialScrollTop={initialScrollTop}>
+type GuestPlan = { guests: number; purchase: NonNullable<ReturnType<typeof calculateFreeMeat>> };
+
+// Purchasing notes belong in the calculator. Keep only extra instructions that
+// the recipe's timing, main ingredient or doneness check do not already cover.
+const additionalPrepNotes: Readonly<Partial<Record<string, string>>> = {
+  "costilla-cerdo": "Sin guarniciones, el costillar da unas 2 porciones generosas, según qué tan carnoso sea.",
+  "espaldilla-cerdo": "Si cocinas una pieza más pequeña, el tiempo cambia.",
+  "pollo-entero": "El peso incluye el hueso.",
+  "pavo-entero": "El peso incluye el hueso.",
+  "camaron-limpio": "Pesa los camarones sin glaseado de hielo.",
+};
+
+function RecipeAddon({ title, batch, ingredients, steps, source }: {
+  title: string;
+  batch: string;
+  ingredients: readonly string[];
+  steps: readonly string[];
+  source?: { title: string; url: string };
+}) {
+  return <article className="recipe-addon">
+    <h4>{title}</h4>
+    <small>{batch}</small>
+    <p><strong>Ingredientes:</strong> {ingredients.join(" · ")}</p>
+    {steps.length === 1 ? <p>{steps[0]}</p>
+      : <ol>{steps.map(step => <li key={step}>{step}</li>)}</ol>}
+    {source && <p><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></p>}
+  </article>;
+}
+
+export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlend, restore, returnFocus, guestPlan, onOpenMeat, onOpenFuel }: {
+  cook: QuickCook;
+  variant?: "horno";
+  onClose: () => void;
+  onBack?: () => void;
+  onOpenBlend: (code: string, scrollTop: number) => void;
+  restore?: SheetPosition;
+  returnFocus?: HTMLElement | null;
+  guestPlan?: GuestPlan;
+  onOpenMeat: () => void;
+  onOpenFuel: () => void;
+}) {
+  const preparation = quickRecipePreparations[cook.recipeId];
+  const blend = productionProducts.find(product => product.details.productCode === cook.productCode);
+  const sources = [...preparation.sources.map(id => recipeSources[id]), ...(quickRecipeTechniqueSources[cook.recipeId] ?? [])];
+  const marinade = getQuickMarinade(cook.id);
+  const prepNote = additionalPrepNotes[cook.id];
+  const oven = cook.recipeId === 108 && variant === "horno";
+  const recipeTiming = oven
+    ? `20 min preparación · ${PORK_RIB_OVEN_WINDOW_LABEL} en horno · 10 min reposo; precalentamiento aparte`
+    : preparation.timing;
+  return <PrintableSheet titleId="recipe-sheet-title" closeLabel="Cerrar ficha de receta" onClose={onClose}
+    back={onBack && { label: "Volver al sazonador", onClick: onBack }} restore={restore} returnFocus={returnFocus}
+    printLabel={guestPlan ? "Imprimir receta base" : undefined}>
     <div className="product-sheet-intro recipe-sheet-intro">
-      <Image src={recipe.image} alt={recipe.title} width={480} height={400} priority />
-      <div>
-        <p className="section-index">RECETARIO DE CAMPO · {String(recipe.id).padStart(3, "0")}</p>
-        <h2 id="recipe-sheet-title">{recipe.title}</h2>
-        <p className="product-sheet-style">{recipe.categoryLabel}</p>
+      <div className="recipe-sheet-summary">
+        <p className="section-index">RECETA DE CAMPO · {String(cook.recipeId).padStart(3, "0")}</p>
+        <h2 id="recipe-sheet-title">{cook.label}</h2>
         <dl className="recipe-sheet-meta">
-          <div><dt>Tiempo orientativo</dt><dd>{recipe.time}</dd></div>
-          <div><dt>Nivel</dt><dd>{recipe.level}</dd></div>
-          <div><dt>Porciones orientativas</dt><dd>{preparation.servings}</dd></div>
+          {oven && <div><dt>Método seleccionado</dt><dd>Hornear sin humo</dd></div>}
+          <div><dt>Rinde con guarniciones</dt><dd>{preparation.servings} porciones aprox.</dd></div>
+          <div><dt>Tiempos orientativos</dt><dd>{recipeTiming}</dd></div>
         </dl>
       </div>
+      <figure className="recipe-sheet-illustration">
+        <Image {...getRecipeIllustration(cook.recipeId)} priority />
+        <figcaption>Ilustración de referencia</figcaption>
+      </figure>
     </div>
     <div className="product-sheet-body">
-      <section><h3>Sobre esta preparación</h3><p>{recipe.description}</p></section>
+      <section className="connected-context hide-in-print" aria-label="Herramientas para esta receta">
+        <h3>{guestPlan ? "Tu cálculo de compra" : "Planea esta receta"}</h3>
+        {guestPlan && <>
+          <p><strong>{guestPlan.guests} {guestPlan.guests === 1 ? "persona" : "personas"}</strong> · {guestPlan.purchase.cookedTargetLabel} de carne cocida para servir. Compra sugerida: <strong>{guestPlan.purchase.purchaseLabel} en crudo{cook.boneIn ? " con hueso" : ""}</strong>.</p>
+          {guestPlan.purchase.pieces && <p>{guestPlan.purchase.pieces.count} {guestPlan.purchase.pieces.label} · unas {guestPlan.purchase.estimatedPortions} porciones del tamaño elegido.</p>}
+          <p>Al imprimir la receta base se usan las cantidades y tiempos de referencia, sin este cálculo del grupo. Puedes copiar tu lista desde el calculador de carne.</p>
+        </>}
+        <div className="connected-actions">
+          <SheetAction onClick={onOpenMeat} aria-label="Calcular carne para esta receta">Calcular carne</SheetAction>
+          <SheetAction onClick={onOpenFuel}>Calcular combustible</SheetAction>
+        </div>
+      </section>
+      <nav className="recipe-jump-links hide-in-print" aria-label="En esta receta">
+        {[["recipe-ingredients-heading", "Ingredientes"], ["recipe-steps-heading", "Preparación"], ["recipe-sides-heading", "Acompañamientos"]].map(([id, label]) => (
+          <a key={id} href={`#${id}`} onClick={event => {
+            event.preventDefault();
+            const target = event.currentTarget.closest("dialog")?.querySelector<HTMLElement>(`#${id}`);
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView({ block: "start" });
+          }}>{label}</a>
+        ))}
+      </nav>
       <section className="recipe-content-note"><h3>Antes de empezar</h3>
-        <p>{preparation.timing}</p>
-        <p><strong>Equipo y fuego:</strong> {preparation.fire}</p>
-        <p>Los tiempos no incluyen encender el carbón ni descongelar, salvo que se indique expresamente. Prepara el fuego antes de iniciar; el grosor, el equipo y el clima pueden cambiar la duración.</p>
+        <p>{oven ? `Horno doméstico a ${PORK_RIB_OVEN_PROFILE.tempC} °C, con charola con borde. ${PORK_RIB_OVEN_WINDOW_LABEL} es una referencia para costillares de 0.9–1.8 kg; comprueba la temperatura interna y que esté tierno.` : preparation.fire}</p>
+        {oven && <p>La opción de asador usa calor indirecto y tiene un tiempo distinto (4–5 h). Su tiempo y presupuesto de combustible no se aplican al horno.</p>}
+        {prepNote && <p>{prepNote}</p>}
       </section>
-      <section className="recipe-ingredients"><h3>Ingredientes</h3>
-        <ul>{preparation.ingredients.map((ingredient) => <li key={ingredient}>{ingredient}</li>)}</ul>
+      <section className="recipe-ingredients"><h3 id="recipe-ingredients-heading" tabIndex={-1}>Ingredientes</h3>
+        <ul>{preparation.ingredients.map(ingredient => {
+          const isSeasoning = blend && ingredient.startsWith(`Sazonador Lumbre ${cook.productCode}`);
+          return isSeasoning ? <li key={ingredient} className="recipe-blend">
+            {blend.name} Lumbre <span className="recipe-blend-code">{cook.productCode}</span>{ingredient.slice(`Sazonador Lumbre ${cook.productCode}`.length)}
+            <SheetAction className="recipe-blend-link" aria-label={`Ver ficha del sazonador ${blend.details.productCode}`} onClick={event => onOpenBlend(cook.productCode, event.currentTarget.closest("dialog")?.scrollTop ?? 0)}>Ver ficha del sazonador</SheetAction>
+          </li> : <li key={ingredient}>{ingredient}</li>;
+        })}</ul>
       </section>
-      {recommendation && blend && <section className="recipe-blend">
-        <h3>{recommendation.mode === "integrated" ? "Blend recomendado" : "Variante opcional"} · {blend.details.productCode}</h3>
-        <p><strong>{blend.name}</strong></p>
-        <p>{recommendation.note}</p>
-        {recommendation.mode === "optional" && <p>La lista de ingredientes y los pasos conservan la receta original. Si eliges esta variante, aplica únicamente los cambios descritos aquí.</p>}
-        <p>{recipeBlendUsage}</p>
-        <button type="button" className="button button-quiet recipe-blend-link" onClick={event => onOpenBlend(recommendation.productCode, event.currentTarget.closest("dialog")?.scrollTop ?? 0)}>Ver ficha de {blend.details.productCode}</button>
-      </section>}
-      <section className="recipe-method"><h3>Preparación paso a paso</h3>
-        <ol>{preparation.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+      <section className="recipe-method"><h3 id="recipe-steps-heading" tabIndex={-1}>Preparación paso a paso</h3>
+        <ol>{preparation.steps.map((step, index) => <li key={step}>
+          {oven && index === 1 ? "Coloca el costillar con el hueso hacia abajo en una charola con borde y mételo al horno precalentado." : step}
+        </li>)}</ol>
       </section>
       <section><h3>Cómo saber que está listo</h3><p>{preparation.doneness}</p></section>
+      {marinade && <section className="recipe-addons">
+        <h3>Marinado opcional</h3>
+        <RecipeAddon title={marinade.label} batch={`Para ${formatWeight(marinade.meatGrams)} de carne cruda`}
+          ingredients={marinade.ingredients} steps={marinade.steps} source={marinade.source} />
+      </section>}
+      <section className="recipe-addons">
+        <h3 id="recipe-sides-heading" tabIndex={-1}>Acompañamientos habituales</h3>
+        <div className="recipe-addons-grid">
+          {cook.sides.map(side => {
+            const recipe = getQuickSideRecipe(side.id);
+            return recipe && <RecipeAddon key={side.id} title={recipe.label + (side.optional ? " (opcional)" : "")}
+              batch={`Para ${recipe.servings} personas`} ingredients={recipe.ingredients} steps={recipe.steps} source={recipe.source} />;
+          })}
+        </div>
+      </section>
       <section className="recipe-safety"><h3>Manejo seguro</h3><p>{recipeSafetyNote}</p></section>
       <section className="recipe-sources"><h3>Notas y fuentes</h3>
-        <p>{recommendation ? recipeEditorialNote.replace("revisión 1", "revisión 3 · " + (recommendation.mode === "integrated" ? "adaptación con blend" : "variante opcional")) : recipeEditorialNote}</p>
-        <ul>{preparation.sources.map((id) => <li key={id}><a href={recipeSources[id].url} target="_blank" rel="noreferrer">{recipeSources[id].title}</a><span> — {recipeSources[id].scope}</span></li>)}</ul>
+        <p>{recipeEditorialNote.replace("revisión 1", "revisión 2").replace(" La imagen es ilustrativa.", "")}</p>
+        <ul>{sources.map(source => <li key={source.title}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a><span> — {source.scope}</span></li>)}</ul>
       </section>
     </div>
   </PrintableSheet>;

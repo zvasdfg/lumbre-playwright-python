@@ -4,9 +4,64 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 import {initialConfiguration as base, configurationSchema, issues, compatibleFuels, defaultTemperature} from '../static/fire-plan-model.ts';
+import {QUICK_COOKS} from '../data/quick-cooks.ts';
 const source=readFileSync(new URL('../static/fire-plan-fuel.tsx',import.meta.url),'utf8').replaceAll('"./fire-plan-model"',JSON.stringify(new URL('../static/fire-plan-model.ts',import.meta.url).href));
 const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.React}}).outputText;
 const {estimateFuel,kettleFuelReference,fuelAvailability}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const quickSource=readFileSync(new URL('../static/quick-fire-estimate.ts',import.meta.url),'utf8')
+  .replaceAll('"./fire-plan-model.ts"',JSON.stringify(new URL('../static/fire-plan-model.ts',import.meta.url).href))
+  .replaceAll('"./fire-plan-fuel.tsx"',JSON.stringify('data:text/javascript;base64,'+Buffer.from(js).toString('base64')));
+const quickJs=ts.transpileModule(quickSource,{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText;
+const {estimateQuickFire,PORK_RIB_OVEN_PROFILE,QUICK_FIRE_EQUIPMENT}=await import('data:text/javascript;base64,'+Buffer.from(quickJs).toString('base64'));
+const smokedRibs={goal:'ahumar',method:'indirecto',tempC:125,hours:5};
+
+test('quick fire uses the existing kettle reference and does not invent a smoking recarga',()=>{
+  const oven=estimateQuickFire(PORK_RIB_OVEN_PROFILE,'kettle');
+  assert.equal(oven.kind,'briquettes');
+  assert.equal(oven.configuration.kettleDiameter,'57');
+  assert.equal(oven.kettle.total,48);
+  const ribs=estimateQuickFire(smokedRibs,'kettle');
+  assert.equal(ribs.kind,'budget');
+  assert.equal(ribs.estimate.extrapolated,true);
+  assert.deepEqual(ribs.estimate,estimateFuel(ribs.configuration));
+  const direct=estimateQuickFire({goal:'asar',method:'directo',tempC:220,hours:.3},'kettle');
+  assert.equal(direct.initialBriquettes,30);
+  assert.equal(direct.kind,'budget');
+});
+
+test('quick fire requests conditional equipment confirmation and does not estimate impossible setups',()=>{
+  const unconfirmed=estimateQuickFire(smokedRibs,'kamado');
+  assert.equal(unconfirmed.kind,'confirmation');
+  assert.equal(unconfirmed.configuration.fuelType,'carbon');
+  const confirmed=estimateQuickFire(smokedRibs,'kamado',true);
+  assert.equal(confirmed.kind,'budget');
+  assert.deepEqual(confirmed.estimate,estimateFuel(confirmed.configuration));
+  assert.equal(estimateQuickFire(smokedRibs,'abierta',true).kind,'unsupported');
+  assert.equal(estimateQuickFire(smokedRibs,'gas_lp').kind,'confirmation');
+  assert.equal(estimateQuickFire(smokedRibs,'gas_natural',true).estimate.unit,'m³');
+});
+
+test('quick offset budgets leña only; electric ribs do not estimate fuel',()=>{
+  const offset=estimateQuickFire(smokedRibs,'offset');
+  assert.equal(offset.kind,'budget');
+  assert.equal(offset.configuration.fuelType,'lena');
+  assert.equal(offset.configuration.fuelStartup,'');
+  assert.equal(offset.estimate.startup,0);
+  assert.deepEqual(offset.estimate,estimateFuel(offset.configuration));
+  assert.equal(PORK_RIB_OVEN_PROFILE.tempC,177);
+  assert.equal(PORK_RIB_OVEN_PROFILE.hours,2);
+  assert.deepEqual(estimateQuickFire(PORK_RIB_OVEN_PROFILE,'horno_electrico'),{kind:'electric'});
+  assert.equal(estimateQuickFire(smokedRibs,'horno_electrico').kind,'unsupported');
+  assert.ok(Object.values(QUICK_FIRE_EQUIPMENT).every(choice=>choice.label));
+});
+
+test('every shared preparation builds a schema-valid quick kettle configuration',()=>{
+  for (const prep of QUICK_COOKS) {
+    const projection=estimateQuickFire(prep.fire,'kettle');
+    assert.ok(['budget','briquettes'].includes(projection.kind),prep.id);
+    assert.ok(configurationSchema.safeParse(projection.configuration).success,prep.id);
+  }
+});
 test('simple charcoal estimates explicitly use Lumbre assumptions; hours still required',()=>{
   assert.equal(estimateFuel({...base,durationHours:'2'}).extrapolated,true);
   assert.match(estimateFuel({...base,fuelRate:'1'}).reason,/horas/);

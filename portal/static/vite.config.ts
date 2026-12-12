@@ -3,7 +3,8 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { recipes } from "../data/data.ts";
+import { QUICK_COOKS } from "../data/quick-cooks.ts";
+import { quickRecipePreparations } from "../data/quick-recipes.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const portal = resolve(root, "..");
@@ -20,9 +21,10 @@ export default defineConfig({
     },
     load(id) {
       if (id !== "\0virtual:lumbre-recipe-index") return;
-      // Derived at build time from canonical recipes: no duplicate editorial data.
-      const cards = recipes.map(({ preparation: _preparation, ...card }) => card);
-      return `export default ${JSON.stringify(cards)};`;
+      // Only the time labels need a build-time index; the titles and descriptions
+      // come from the same preparation catalog used by the two calculators.
+      const times = Object.fromEntries(QUICK_COOKS.map(cook => [cook.recipeId, quickRecipePreparations[cook.recipeId].cookTime]));
+      return `export default ${JSON.stringify(times)};`;
     },
     generateBundle(_options, bundle) {
       const chunks = Object.values(bundle).filter(item => item.type === "chunk");
@@ -34,7 +36,7 @@ export default defineConfig({
         if (chunk?.type === "chunk") chunk.imports.forEach(visit);
       };
       chunks.filter(chunk => chunk.isEntry).forEach(chunk => visit(chunk.fileName));
-      const detailsModule = /\/recipe-preparations\.ts$/;
+      const detailsModule = /\/quick-recipes\.ts$/;
       for (const chunk of chunks) {
         if (initial.has(chunk.fileName) && Object.keys(chunk.modules).some(id => detailsModule.test(id))) {
           this.error("Full recipe preparations must remain outside initial JavaScript.");
@@ -54,8 +56,16 @@ export default defineConfig({
     closeBundle() {
       cpSync(resolve(root, "_headers"), resolve(outDir, "_headers"));
       // Explicit public asset allowlist: no OpenAPI documents or server artifacts.
+      const archivedAssets = new Set([
+        resolve(portal, "public/editorial/recipes"),
+        resolve(portal, "public/editorial/ingredients"),
+        resolve(portal, "public/editorial/ingredient-illustrations/color-r001"),
+      ]);
       for (const directory of ["brand", "editorial"]) {
-        cpSync(resolve(portal, "public", directory), resolve(outDir, directory), { recursive: true });
+        cpSync(resolve(portal, "public", directory), resolve(outDir, directory), {
+          recursive: true,
+          filter: src => !archivedAssets.has(src),
+        });
       }
     },
   }],

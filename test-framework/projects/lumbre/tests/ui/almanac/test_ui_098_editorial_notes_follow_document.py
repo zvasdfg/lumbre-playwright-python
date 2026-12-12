@@ -19,9 +19,13 @@ pytestmark = [pytest.mark.ui, pytest.mark.portal, pytest.mark.almanac, pytest.ma
     ],
 )
 def test_editorial_notes(almanac, document, expected, domain):
-    almanac.select(document)
     note = almanac.page.get_by_role("complementary", name="Nota editorial", exact=True)
+    expect(note).to_have_count(0)
+    expect(almanac.status).to_have_text("PORTADA")
+    expect(almanac.status).to_have_attribute("aria-live", "polite")
+    almanac.select(document)
     expect(note).to_contain_text(expected)
+    expect(almanac.status).to_contain_text(f"DOC. {document:03d}")
     link = note.get_by_role("link")
     assert link.get_attribute("href").startswith(f"https://{domain}/")
     expect(link).to_have_attribute("target", "_blank")

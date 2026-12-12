@@ -1,0 +1,98 @@
+.meat-calculator {
+  color: var(--ink, #151515);
+  font-family: var(--font-mulish), sans-serif;
+}
+.meat-layout {
+  display: grid;
+}
+.meat-inputs,
+.meat-result {
+  min-width: 0;
+  border: 1px solid var(--cook-panel-line, #ccc);
+  padding: var(--cook-panel-padding, 16px);
+  background: #fff;
+}
+.meat-result { border-top: 2px solid var(--ember, #7b251b); }
+.meat-field { display: grid; min-width: 0; gap: 6px; margin: 0 0 14px; }
+.meat-field label,
+.meat-check {
+  font-size: .9375rem;
+  font-weight: 750;
+  line-height: 1.4;
+}
+.meat-field input { max-width: 9rem; }
+#carne .meat-field [aria-invalid="true"] { border-color: var(--ember, #7b251b); }
+.meat-field p[id$="-error"] { margin: 0; color: var(--ember, #7b251b); font-size: .875rem; }
+.meat-check {
+  display: flex;
+  align-items: center;
+  min-height: var(--cook-touch, 44px);
+  gap: 10px;
+  cursor: pointer;
+}
+.meat-check input {
+  appearance: auto;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ember, #7b251b);
+}
+.meat-result h3 { margin: 0 0 8px; font: 800 1.25rem/1.25 var(--font-exo), sans-serif; }
+.meat-result > p, .meat-purchase-summary p { margin: 8px 0; }
+.meat-result .meat-amount { border-block: 1px solid var(--cook-panel-line, #ccc); padding-block: 10px; }
+.meat-amount strong { font: 800 clamp(1.375rem, 4.5vw, 2rem)/1.2 var(--font-exo), sans-serif; }
+.meat-purchase-cut { overflow-wrap: anywhere; }
+.meat-weight-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 8px 12px;
+  margin: 12px 0;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+.meat-weight-facts dt { color: var(--text-muted, #444); font-size: .8125rem; }
+.meat-weight-facts dd { margin: 3px 0 0; font-weight: 700; }
+.meat-sides { margin: 20px 0 14px; }
+.meat-sides h4 { margin: 0 0 4px; font: 800 1rem/1.4 var(--font-exo), sans-serif; }
+.meat-sides p { margin: 0 0 6px; }
+.meat-sides ul { padding: 0; margin: 8px 0 0; list-style: none; }
+.meat-sides li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cook-panel-line, #ccc);
+}
+.meat-sides li:has(.meat-side-option) { padding-block: 0; }
+.meat-sides li > :first-child { overflow-wrap: anywhere; }
+.meat-sides strong { text-align: right; white-space: nowrap; }
+.meat-side-option {
+  min-width: 0;
+  padding-block: 6px;
+  font-size: inherit;
+  font-weight: 400;
+}
+.meat-side-option small { color: var(--text-muted, #444); }
+.meat-side-option:has(input:disabled) { cursor: default; }
+.meat-assumptions { margin-top: 12px; border-top: 1px solid var(--cook-panel-line, #ccc); }
+.meat-assumptions summary {
+  min-height: var(--cook-touch, 44px);
+  display: list-item;
+  padding-block: 12px;
+  cursor: pointer;
+  font: 800 .9375rem/1.35 var(--font-exo), sans-serif;
+}
+.meat-note, .meat-assumptions p { color: var(--text-muted, #444); font-size: .875rem; line-height: 1.5; }
+.meat-note.meat-portion-error, .meat-portion-control summary > span { color: var(--ember); }
+.meat-portion-control .meat-field p { margin: 0; }
+.meat-assumptions p { margin: 0 0 10px; }
+.meat-assumptions a { text-decoration: underline; text-underline-offset: 3px; }
+.meat-result > [role="status"]:empty { margin: 0; }
+.meat-recipe-reference { margin: 14px 0 0; }
+.meat-next { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+.meat-next .action-red { justify-content: flex-start; text-align: start; }
+@media screen and (max-width: 520px) {
+  .meat-next .action-red { width: 100%; }
+}

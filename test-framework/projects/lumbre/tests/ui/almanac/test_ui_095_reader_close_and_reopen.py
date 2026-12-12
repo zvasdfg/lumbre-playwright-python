@@ -10,7 +10,7 @@ pytestmark = [
 ]
 
 
-@pytest.mark.case("UI-095", "Close/reopen clears zoom and page without moving background scroll")
+@pytest.mark.case("UI-095", "Close/reopen resumes the plate and mode without moving background scroll")
 def test_reader_close_reopen(almanac):
     reader = almanac
     background_y = reader.page.evaluate("scrollY")
@@ -22,6 +22,9 @@ def test_reader_close_reopen(almanac):
     reader.close()
     assert abs(reader.page.evaluate("scrollY") - background_y) <= 2
     reader.open()
+    expect(reader.status).to_contain_text("DOC. 011")
+    expect(reader.dialog.locator(".almanac-zoom")).to_have_attribute("aria-pressed", "true")
+    reader.dialog.get_by_role("button", name="Volver a portada", exact=True).click()
     expect(reader.status).to_have_text("PORTADA")
     expect(reader.dialog.locator(".almanac-zoom")).to_have_count(0)
     expect(reader.page.get_by_role("button", name="Página anterior", exact=True)).to_be_disabled()

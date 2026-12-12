@@ -29,7 +29,7 @@ def test_each_ingredient(screen, item):
     dialog.get_by_role("button", name="Cerrar ficha", exact=True).click()
     card.get_by_role("button", name="Agregar", exact=True).click()
     expect(screen.get_by_label("Componentes seleccionados")).to_contain_text(item["nombre"])
-    expect(group.locator("summary")).to_contain_text("1 seleccionados")
+    expect(group.locator("summary")).to_contain_text("1 seleccionado")
     screen.get_by_role("button", name=f"Retirar {item['nombre']}", exact=True).click()
     expect(
         screen.get_by_label("Componentes seleccionados").locator("li:not(.empty-slot)")

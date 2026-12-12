@@ -19,16 +19,17 @@ pytestmark = [
 def test_planner_matrix(screen, goal, equipment, fuel):
     planner = FirePlanner(screen)
     planner.configure(goal, equipment, fuel)
+    editor = planner.editor
     actual = (
-        screen.get_by_label("Combustible principal", exact=True)
+        editor.get_by_label("Combustible principal", exact=True)
         .locator("option")
         .evaluate_all("es=>es.map(e=>e.value)")
     )
     assert set(actual) == set(FUELS[equipment])
-    expect(screen.get_by_label("Combustible principal", exact=True)).to_have_value(fuel)
+    expect(editor.get_by_label("Combustible principal", exact=True)).to_have_value(fuel)
     planner.build()
-    expect(screen.get_by_role("status", name="Plan de fuego listo")).to_be_visible()
-    estimate = screen.locator(".planner-result .fire-fuel-estimate")
+    expect(editor.get_by_role("status", name="Plan de fuego listo")).to_be_visible()
+    estimate = editor.locator(".planner-result .fire-fuel-estimate")
     expect(estimate).to_be_visible()
     assert "NaN" not in estimate.inner_text()
     assert "Infinity" not in estimate.inner_text()

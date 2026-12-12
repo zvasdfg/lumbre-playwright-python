@@ -48,6 +48,9 @@ def test_dialog_keyboard_containment(portal, feature):
             page.get_by_label("Nombre de tu blend", exact=True).fill("Accesibilidad QA")
             trigger.focus()
             page.keyboard.press("Enter")
+            # Saving the blend removes the save action. Focus returns to its
+            # replacement, which can open the same saved sheet again.
+            trigger = page.get_by_role("button", name="Abrir ficha guardada", exact=True)
     dialog = page.get_by_role("dialog")
     expect(dialog).to_be_visible()
     expect(dialog).to_have_attribute("aria-labelledby", re.compile(r".+"))
@@ -65,6 +68,8 @@ def test_dialog_keyboard_containment(portal, feature):
         page.keyboard.press("Tab")
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
+    if feature == "blend":
+        expect(page.get_by_role("button", name="Guardar en esta sesión", exact=True)).to_have_count(0)
     expect(trigger).to_be_focused()
     assert page.evaluate("document.body.style.overflow") == original_overflow
     if page.viewport_size["width"] > 850:

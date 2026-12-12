@@ -1,0 +1,67 @@
+/* A filled CTA means an available action. Navigation, toggles, and destructive
+   controls keep their own shapes/states instead of looking like primary actions. */
+@media screen {
+  :root {
+    --action-rest: var(--ember, #7b251b);
+    --action-hover: var(--ember-dark, #5f1912);
+    --action-active: #42110d;
+  }
+
+  :where(.ingredient-lab, .fire-planner-section, .preset-library, .quick-fire, .almanac-reader) {
+    --action-border: #cc8576;
+    --action-focus: #ffc0b1;
+    --action-disabled-bg: #30302d;
+    --action-disabled-text: #c9c9c4;
+    --action-disabled-edge: #7c7974;
+  }
+
+  :where(.experiment-bench, .planner-output, .quick-fire-output) {
+    --action-border: var(--action-rest);
+    --action-focus: var(--action-rest);
+    --action-disabled-bg: #eeeae6;
+    --action-disabled-text: #625a54;
+    --action-disabled-edge: #92867b;
+  }
+
+  :where(.action-red) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .action-red {
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--action-border, var(--action-rest));
+    border-radius: 0;
+    background: var(--action-rest);
+    color: #fff;
+    font: 750 .875rem/1.35 var(--font-exo), sans-serif;
+    letter-spacing: normal;
+    text-decoration: none;
+    text-transform: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .action-red:hover:not(:disabled) { background: var(--action-hover); }
+  .action-red:active:not(:disabled) { background: var(--action-active); }
+  .action-red:focus-visible {
+    outline: 2px solid var(--action-focus, var(--action-rest));
+    outline-offset: 3px;
+  }
+  .action-red:disabled {
+    background: var(--action-disabled-bg, #eeeae6);
+    color: var(--action-disabled-text, #625a54);
+    border-color: var(--action-disabled-edge, #92867b);
+    border-style: dashed;
+    opacity: 1;
+    cursor: not-allowed;
+  }
+
+  .almanac-trigger.action-red > :is(span, small) { color: inherit; }
+}

@@ -1,18 +1,16 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { importWithRecovery } from "./import-with-recovery";
+import type { BlendCreatorProps } from "./ingredient-lab";
 
 const IngredientLab = lazy(() => importWithRecovery("ingredient-lab", () => import("./ingredient-lab"), "lab_retry"));
 const labHashes = new Set(["#laboratorio", "#hipotesis"]);
-// Only laboratory destinations depend on this deferred section's final height.
-const layoutDependentHashes = labHashes;
 
 function Placeholder() {
-  return <section id="laboratorio" className="ingredient-lab" style={{ minHeight: 800 }} aria-busy="true">
-    <p className="section-index">04 — LABORATORIO DE SABOR</p>
-    <h2>Experimenta antes de encender.</h2>
+  return <div className="ingredient-lab" style={{ minHeight: 800 }} aria-busy="true">
+    <div className="lab-intro"><div><p className="section-index">04 — LABORATORIO DE SABOR</p><h2>Blend Creator</h2></div></div>
     <p role="status">Cargando laboratorio…</p>
     <span id="hipotesis" />
-  </section>;
+  </div>;
 }
 
 class LoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -21,36 +19,35 @@ class LoadBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   render() {
     // Keep the loading footprint: collapsing it can move the retry control
     // during hash/smooth scrolling, including between pointer down and up.
-    if (this.state.failed) return <section id="laboratorio" className="ingredient-lab" style={{ minHeight: 800 }}>
-      <h2>Laboratorio de sabor</h2>
+    if (this.state.failed) return <div className="ingredient-lab" style={{ minHeight: 800 }}>
+      <div className="lab-intro"><div><p className="section-index">04 — LABORATORIO DE SABOR</p><h2>Blend Creator</h2></div></div>
       <p role="alert">No se pudo cargar el laboratorio. Revisa tu conexión y recarga la página.</p>
       <button type="button" className="button button-primary" onClick={() => {
         const url = new URL(window.location.href);
         url.searchParams.set("lab_retry", String(Date.now()));
         window.location.replace(url.href);
       }}>Recargar página</button>
-    </section>;
+    </div>;
     return this.props.children;
   }
 }
 
-function LoadedLab() {
+function LoadedLab(props: BlendCreatorProps) {
   useEffect(() => {
-    // Re-align the current destination after replacing the shorter placeholder.
-    // Read the current hash so newer navigation is never sent back to the lab.
-    if (layoutDependentHashes.has(window.location.hash)) {
-      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+    // Only the nested registry anchor moves when replacing the placeholder.
+    if (window.location.hash === "#hipotesis") {
+      document.getElementById("hipotesis")?.scrollIntoView({ behavior: "instant" });
     }
   }, []);
-  return <IngredientLab />;
+  return <IngredientLab {...props} />;
 }
 
-export default function DeferredLab() {
-  const host = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(() => layoutDependentHashes.has(window.location.hash));
+export default function DeferredLab(props: BlendCreatorProps) {
+  const host = useRef<HTMLElement>(null);
+  const [active, setActive] = useState(() => labHashes.has(window.location.hash));
   useEffect(() => {
     if (active) return;
-    const onHash = () => { if (layoutDependentHashes.has(window.location.hash)) setActive(true); };
+    const onHash = () => { if (labHashes.has(window.location.hash)) setActive(true); };
     window.addEventListener("hashchange", onHash);
     const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) setActive(true);
@@ -59,7 +56,7 @@ export default function DeferredLab() {
     if (!observer) setActive(true);
     return () => { observer?.disconnect(); window.removeEventListener("hashchange", onHash); };
   }, [active]);
-  return <div ref={host}><LoadBoundary><Suspense fallback={<Placeholder />}>
-    {active ? <LoadedLab /> : <Placeholder />}
-  </Suspense></LoadBoundary></div>;
+  return <section id="laboratorio" ref={host} aria-label="Blend Creator" tabIndex={-1}><LoadBoundary>
+    {active ? <Suspense fallback={<Placeholder />}><LoadedLab {...props} /></Suspense> : <Placeholder />}
+  </LoadBoundary></section>;
 }

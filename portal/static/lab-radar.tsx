@@ -9,8 +9,7 @@ export default function LabRadar({ items, amounts }: { items: LabIngredient[]; a
   const complete = profile.every(row => row.value !== null);
   return <section className="lab-radar">
     <h4>Balance relativo de tu mezcla</h4>
-    <p>Estimación orientativa · perfiles de ingredientes pendientes de validación sensorial.</p>
-    <p>Solo cinco sabores: cada ingrediente suma según sus gramos. Las notas cítricas, herbales, tostadas y el picor no se convierten automáticamente en ácido, dulce, amargo o umami.</p>
+    <p>Cinco sabores ponderados por los gramos de cada ingrediente.</p>
     <svg viewBox="0 0 400 360" role="img" aria-labelledby={id}>
       <title id={id}>Radar relativo al sabor dominante de esta mezcla: {profile.map((row, i) => `${names[i]} ${row.value === null ? "sin datos completos" : Math.round(row.value * 100) + "% del máximo"}`).join(", ")}</title>
       {[.2, .4, .6, .8, 1].map(level => <polygon key={level} points={polygon(Array(5).fill(level))} fill="none" stroke="#a49f93" strokeWidth=".7" />)}
@@ -18,7 +17,7 @@ export default function LabRadar({ items, amounts }: { items: LabIngredient[]; a
       {complete && <polygon points={polygon(profile.map(row => row.value!))} fill="#ba302733" stroke="#ba3027" strokeWidth="2" />}
       {profile.map((row, i) => { const p = point(i, (row.value ?? 0) * 120); return row.value === null ? null : <circle key={row.axis} cx={p[0]} cy={p[1]} r="3" fill="#ba3027" />; })}
     </svg>
-    <p>{profile.map((row, i) => `${names[i]}: ${row.value === null ? "dato incompleto" : Math.round(row.value * 100) + "%"}`).join(" · ")}</p>
-    <small>El sabor de mayor puntuación en esta fórmula marca el borde (100%); los demás se muestran en proporción. Son valores del catálogo ponderados por gramos, no porcentajes de ingredientes ni intensidad absoluta comparable entre mezclas. No predice de forma validada la percepción después de cocinar. El picor no es uno de los cinco sabores.{!complete && " Referencia parcial: faltan datos y no se cierra el radar."}{complete && profile.every(row => row.value === 0) && " Todos los valores son cero: no hay un sabor dominante calculado."}</small>
+    <p><strong>En relación con el sabor dominante:</strong> {profile.map((row, i) => `${names[i]}: ${row.value === null ? "dato incompleto" : Math.round(row.value * 100) + "%"}`).join(" · ")}</p>
+    <small>El sabor dominante marca el borde (100%). La escala es relativa a esta mezcla, no son porcentajes de ingredientes ni intensidades comparables con otras. No mide aromas ni picor. Es una estimación pendiente de validación sensorial; no predice el sabor tras cocinar.{!complete && " Referencia parcial: faltan datos y no se cierra el radar."}{complete && profile.every(row => row.value === 0) && " Todos los valores son cero: no hay un sabor dominante calculado."}</small>
   </section>;
 }

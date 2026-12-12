@@ -34,6 +34,36 @@ export function relativeProfile(profile: ReturnType<typeof weightedProfile>) {
   return profile.map(row => ({ ...row, value: row.value === null ? null : maximum > 0 ? row.value / maximum : 0 }));
 }
 export type LabSelection = { ids: string[]; amounts: Record<string, number> };
+export type LabEditorDraft = { selection: LabSelection; title: string; heat: "directo" | "indirecto" };
+
+export function normalizeLabSearch(text: string) {
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+}
+
+// Unlike an archived formula, an editor draft may have one ingredient, blank
+// weights or out-of-range numbers. Recover those entries so they can be fixed.
+export function recoverLabEditorDraft(stored: unknown, catalogIds: ReadonlySet<string>): LabEditorDraft | undefined {
+  if (typeof stored !== "object" || !stored) return undefined;
+  const draft = stored as Partial<LabEditorDraft>;
+  const selection = draft.selection;
+  if (typeof draft.title !== "string" || draft.title.length > 80 || (draft.heat !== "directo" && draft.heat !== "indirecto") ||
+      !selection || !Array.isArray(selection.ids) || selection.ids.length > 12 ||
+      new Set(selection.ids).size !== selection.ids.length ||
+      !selection.ids.every(id => typeof id === "string" && catalogIds.has(id)) ||
+      !selection.amounts || typeof selection.amounts !== "object" || Array.isArray(selection.amounts)) return undefined;
+  return {
+    title: draft.title,
+    heat: draft.heat,
+    selection: {
+      ids: selection.ids,
+      amounts: Object.fromEntries(selection.ids.map(id => {
+        const amount = selection.amounts[id];
+        return [id, typeof amount === "number" && Number.isFinite(amount) ? amount : NaN];
+      })),
+    },
+  };
+}
+
 export function toggleLabSelection(current: LabSelection, id: string, catalog: LabIngredient[], _style: string): LabSelection {
   if (!catalog.some(item => item.id === id) || (!current.ids.includes(id) && current.ids.length >= 12)) return current;
   const ids = current.ids.includes(id) ? current.ids.filter(value => value !== id) : [...current.ids, id];

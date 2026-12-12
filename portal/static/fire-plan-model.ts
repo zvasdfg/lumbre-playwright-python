@@ -98,53 +98,78 @@ export function safeRecipeUrl(value: string) {
         return false;
     }
 }
-function validTemperature(value: string, unit: string) {
-    if (!value.trim())
-        return true;
-    const match = value.trim().match(/^(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?$/);
+const temperaturePattern = /^(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?$/;
+export type TemperatureUnit = Configuration["unit"];
+function validTemperature(value: string, unit: TemperatureUnit) {
+    if (!value.trim()) return true;
+    const match = value.trim().match(temperaturePattern);
     if (!match)
         return false;
     const lo = Number(match[1].replace(",", ".")), hi = Number((match[2] || match[1]).replace(",", "."));
     return lo > 0 && hi >= lo && hi <= (unit === "C" ? 600 : 1112);
 }
-export function issues(c: Configuration): string[] {
-    const errors: string[] = [];
+
+/** Converts a valid draft, without silently interpreting a number in a different unit. */
+export function convertTemperature(value: string, from: TemperatureUnit, to: TemperatureUnit): string | null {
+    if (!value.trim() || from === to) return value;
+    if (!validTemperature(value, from)) return null;
+    const [, low, high] = value.trim().match(temperaturePattern)!;
+    const convert = (raw: string) => {
+        const number = Number(raw.replace(",", "."));
+        return String(Math.round((from === "C" ? number * 9 / 5 + 32 : (number - 32) * 5 / 9) * 100) / 100);
+    };
+    const converted = high === undefined ? convert(low) : `${convert(low)}–${convert(high)}`;
+    return validTemperature(converted, to) ? converted : null;
+}
+
+export type PlanField = "equipment" | "goal" | "cookingStyle" | "fuelType" | "fuelVerified" | "smokeVerified" | "capabilityVerified" | "durationHours" | "temperature" | "fuelRate" | "fuelStartup" | "preheatMinutes" | "recipeUrl" | `stage-${number}-${"temperature" | "kind" | "name" | "goal" | "method"}`;
+export type PlanIssue = { field: PlanField; message: string };
+
+export function configurationIssues(c: Configuration): PlanIssue[] {
+    const errors: PlanIssue[] = [];
+    const add = (field: PlanField, message: string) => errors.push({ field, message });
     if (c.equipment === "no_soportado")
-        return [fuelGuidance(c.equipment)];
+        return [{ field: "equipment", message: fuelGuidance(c.equipment) }];
+    const cookingStages = c.stages.flatMap((stage, index) => stage.kind === "pausa" ? [] : [index]);
     for (const [index, operation] of operations(c).entries()) {
-        const scope = c.stages.some(s => s.kind !== "pausa") ? `Cocción ${index + 1}: ` : "";
-        if (capability(c.equipment, operation.goal) === "no_compatible") errors.push(scope + `${equipmentLabels[c.equipment]} no admite ${goalLabels[operation.goal].toLowerCase()} en los montajes de esta guía.`);
-        if (operation.goal !== "asar" && operation.method !== "indirecto") errors.push(scope + `${goalLabels[operation.goal]} requiere calor indirecto. Para dorar al final, añade una etapa Asar con calor directo.`);
+        const stageIndex = cookingStages[index];
+        const scope = stageIndex === undefined ? "" : `Cocción ${index + 1}: `;
+        if (capability(c.equipment, operation.goal) === "no_compatible") add(stageIndex === undefined ? "equipment" : `stage-${stageIndex}-goal`, scope + `${equipmentLabels[c.equipment]} no admite ${goalLabels[operation.goal].toLowerCase()} en los montajes de esta guía.`);
+        if (operation.goal !== "asar" && operation.method !== "indirecto") add(stageIndex === undefined ? "goal" : `stage-${stageIndex}-method`, scope + `${goalLabels[operation.goal]} requiere calor indirecto. Para dorar al final, añade una etapa Asar con calor directo.`);
     }
     if (!compatibleFuels[c.equipment].includes(c.fuelType))
-        errors.push("Selecciona un combustible compatible con el equipo.");
+        add(compatibleFuels[c.equipment].length <= 1 ? "equipment" : "fuelType", "Selecciona un combustible compatible con el equipo.");
     if (requiresFuelCheck(c.equipment, c.fuelType) && !c.fuelVerified)
-        errors.push("Confirma en el manual que admite este combustible principal.");
+        add("fuelVerified", "Confirma en el manual que admite este combustible principal.");
     if (c.equipment === "abierta" && (c.cookingStyle === "indirecto" || c.stages.some(s => s.kind !== "pausa" && s.method === "indirecto")))
-        errors.push("El indirecto de esta guía requiere tapa. En parrilla abierta usa directo o combinado con una zona de retirada, no un horno indirecto.");
+        add("equipment", "El indirecto de esta guía requiere tapa. En parrilla abierta usa directo o combinado con una zona de retirada, no un horno indirecto.");
     if (needsCapability(c) && !c.capabilityVerified)
-        errors.push("Confirma la capacidad del modelo para este método antes de generar instrucciones.");
+        add("capabilityVerified", "Confirma la capacidad del modelo para este método antes de generar instrucciones.");
     if (hasSmoke(c) && c.equipment === "abierta")
-        errors.push("Esta guía no representa ahumado en parrilla abierta. Desactiva ahumado o utiliza un equipo con tapa adecuado.");
+        add("equipment", "Esta guía no representa ahumado en parrilla abierta. Desactiva ahumado o utiliza un equipo con tapa adecuado.");
     if (hasSmoke(c) && c.equipment === "gas" && !c.smokeVerified)
-        errors.push("Confirma que el fabricante permite el accesorio de ahumado para tu parrilla de gas.");
+        add("smokeVerified", "Confirma que el fabricante permite el accesorio de ahumado para tu parrilla de gas.");
     if (c.durationHours && (!/^\d+(\.\d+)?$/.test(c.durationHours) || Number(c.durationHours) <= 0 || Number(c.durationHours) > 48))
-        errors.push("El tiempo de fuego debe estar entre 0 y 48 horas, mayor que cero, o quedar vacío.");
-    if (!validTemperature(c.temperature, c.unit) || c.stages.some(s => !validTemperature(s.temperature, c.unit)))
-        errors.push(`Revisa la temperatura: usa un valor o rango ascendente, por ejemplo 120–140. Límite de entrada: ${c.unit === "C" ? "600 °C" : "1112 °F"}; no es un límite seguro del equipo.`);
-    for (const [label, value, max] of [["Consumo por hora", c.fuelRate, 100], ["Combustible de arranque", c.fuelStartup, 100], ["Minutos de precalentamiento", c.preheatMinutes, 240]] as const) {
-        if (value && (!/^\d+(?:[.,]\d+)?$/.test(value) || Number(value.replace(",", ".")) < 0 || Number(value.replace(",", ".")) > max || (label === "Consumo por hora" && Number(value.replace(",", ".")) === 0))) errors.push(`${label}: introduce un número válido hasta ${max}.`);
+        add("durationHours", "El tiempo de fuego debe estar entre 0 y 48 horas, mayor que cero, o quedar vacío.");
+    const temperatureError = `Revisa la temperatura: usa un valor o rango ascendente, por ejemplo 120–140. Límite de entrada: ${c.unit === "C" ? "600 °C" : "1112 °F"}; no es un límite seguro del equipo.`;
+    if (!validTemperature(c.temperature, c.unit)) add("temperature", temperatureError);
+    for (const [field, label, value, max] of [["fuelRate", "Consumo por hora", c.fuelRate, 100], ["fuelStartup", "Combustible de arranque", c.fuelStartup, 100], ["preheatMinutes", "Minutos de precalentamiento", c.preheatMinutes, 240]] as const) {
+        if (value && (!/^\d+(?:[.,]\d+)?$/.test(value) || Number(value.replace(",", ".")) < 0 || Number(value.replace(",", ".")) > max || (field === "fuelRate" && Number(value.replace(",", ".")) === 0))) add(field, `${label}: introduce un número válido hasta ${max}.`);
     }
     if (c.recipeUrl && !safeRecipeUrl(c.recipeUrl))
-        errors.push("El enlace debe comenzar con https:// o http:// y no contener credenciales.");
-    if (c.stages.some(s => !s.name.trim()))
-        errors.push("Pon un nombre a cada etapa o elimina la etapa vacía.");
-    if (c.stages.some(s => s.kind === "pausa" && s.temperature))
-        errors.push("Una pausa fuera del fuego no tiene temperatura de asador. Borra esa temperatura o cambia la etapa a cocción.");
-    if (c.cookingStyle !== "dos_zonas" && c.stages.some(s => s.kind !== "pausa" && s.method !== c.cookingStyle))
-        errors.push("Tus etapas cambian entre directo e indirecto. Selecciona Combinado para conservar ambos métodos.");
+        add("recipeUrl", "El enlace debe comenzar con https:// o http:// y no contener credenciales.");
+    c.stages.forEach((stage, index) => {
+        const scope = `Etapa ${index + 1}: `;
+        if (!stage.name.trim()) add(`stage-${index}-name`, scope + "Ponle un nombre o elimina la etapa vacía.");
+        if (stage.kind === "pausa" && stage.temperature)
+            add(`stage-${index}-kind`, scope + "Una pausa fuera del fuego no tiene temperatura de asador. Cambia la etapa a cocción para editarla o elimina la etapa.");
+        if (stage.kind !== "pausa" && !validTemperature(stage.temperature, c.unit)) add(`stage-${index}-temperature`, scope + temperatureError);
+        if (c.cookingStyle !== "dos_zonas" && stage.kind !== "pausa" && stage.method !== c.cookingStyle)
+            add(`stage-${index}-method`, scope + "Tus etapas cambian entre directo e indirecto. Revisa el método de esta etapa.");
+    });
     return errors;
 }
+export function issues(c: Configuration): string[] { return configurationIssues(c).map(issue => issue.message); }
 export function stageConfiguration(c: Configuration, s: Stage): Configuration {
     const goal = s.goal || c.goal;
     return { ...c, goal, temperatureSuggested: false, smoking: goal === "ahumar" || (s.goal === undefined && c.smoking), cookingStyle: s.method, surface: s.surface || c.surface, temperature: s.temperature, stages: [] };

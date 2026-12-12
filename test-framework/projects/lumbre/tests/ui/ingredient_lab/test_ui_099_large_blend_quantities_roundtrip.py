@@ -37,7 +37,7 @@ def test_large_blend_roundtrip(lab, count, heat):
     assert "% del lote" not in sheet.inner_text()
     lab.close_sheet()
     page.reload()
-    page.get_by_role("link", name="Entrar al laboratorio", exact=True).click()
+    lab.open()
     card = (
         page.get_by_test_id("session-blends")
         .locator("article")
@@ -49,4 +49,7 @@ def test_large_blend_roundtrip(lab, count, heat):
     for ingredient in ids:
         name = lab.card(ingredient).locator("h3").text_content()
         expect(page.get_by_label(f"Gramos de {name}", exact=True)).to_have_value(f"{amounts[ingredient]:g}")
-    expect(page.get_by_role("button", name="Guardar en esta sesión", exact=True)).to_be_enabled()
+    expect(page.get_by_role("button", name="Abrir ficha guardada", exact=True)).to_be_visible()
+    expect(save).to_have_count(0)
+    lab.set_grams(ids[0], round(amounts[ids[0]] - 0.01, 2))
+    expect(save).to_be_enabled()

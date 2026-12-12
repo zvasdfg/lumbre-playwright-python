@@ -26,15 +26,18 @@ with sync_playwright() as playwright:
                 if response.status >= 400 else None)
         page.goto(BASE_URL)
         expect(page.locator('[data-app-ready="true"]')).to_be_visible()
+        tools = page.get_by_role(
+            "navigation", name="Herramientas de Lumbre" if width <= 850 else "Navegación principal", exact=True
+        )
         expect(page.locator("main > section").first).to_have_attribute("id", "tienda")
         expect(page.get_by_role("heading", name="Sazonadores para cocinar al fuego.", exact=True)).to_be_visible()
         expect(page.locator("h1")).to_have_count(1)
         # Provisions is now first and must align without loading the deferred lab.
-        if width < 700:
+        if width <= 850:
             page.locator(".mobile-nav summary").click()
             page.locator('.mobile-nav a[href="#tienda"]').click()
         else:
-            page.get_by_role("navigation", name="Navegación principal").get_by_role("link", name="Provisiones", exact=True).click()
+            page.get_by_role("navigation", name="Navegación principal").get_by_role("link", name="Tienda", exact=True).click()
         page.wait_for_function("""() => {
             const target = document.getElementById('tienda');
             return Math.abs(target.getBoundingClientRect().top - parseFloat(getComputedStyle(target).scrollMarginTop)) < 4;
@@ -78,13 +81,14 @@ with sync_playwright() as playwright:
             expect(sheet).to_have_count(0)
             expect(trigger).to_be_focused()
             if index == 0:
-                page.get_by_role("link", name="Entrar al laboratorio", exact=True).click()
+                tools.get_by_role("link", name="Blend Creator", exact=True).click()
                 expect(page.get_by_test_id("hypothesis-registry")).to_be_visible()
             registry_card = page.get_by_test_id("hypothesis-registry").locator(".hypothesis-card").nth(index)
             registry_card.get_by_role("button", name="Abrir ficha", exact=True).click()
             expect(sheet).to_be_visible()
             assert sheet.inner_text() == content, "Registry and provisions must show the same product sheet"
             sheet.get_by_role("button", name="Cerrar ficha de producto", exact=True).click()
+        tools.get_by_role("link", name="Recetario", exact=True).click()
         expect(page.get_by_test_id("recipe-card")).to_have_count(6)
         for index in range(3):
             recipe_card = page.get_by_test_id("recipe-card").nth(index)
@@ -107,19 +111,30 @@ with sync_playwright() as playwright:
             expect(recipe_trigger).to_be_focused()
         page.get_by_role("button", name="Ir a página 2", exact=True).click()
         expect(page.get_by_test_id("recipe-page-status")).to_contain_text("7–12")
+        expect(page.get_by_test_id("recipe-page-status")).to_contain_text("de 14 recetas")
 
-        page.locator('select[name="equipment"]').select_option("offset")
-        page.locator('select[name="cookingStyle"]').select_option("indirecto")
-        page.get_by_role("button", name="Construir plan de fuego", exact=True).click()
-        expect(page.get_by_role("status", name="Plan de fuego listo")).to_be_visible()
-        page.get_by_label("Nombre del plan", exact=True).fill("Prueba local")
-        page.get_by_role("button", name="Guardar plan", exact=True).click()
+        tools.get_by_role("link", name="Calculador de combustible", exact=True).click()
+        quick_fire = page.get_by_test_id("quick-fire-planner")
+        expect(quick_fire).to_be_visible()
+        advanced = page.get_by_test_id("fire-planner")
+        expect(advanced).not_to_be_visible()
+        advanced_details = page.locator("#planificador-avanzado")
+        advanced_summary = advanced_details.locator(":scope > summary")
+        advanced_summary.click()
+        advanced.locator('select[name="equipment"]').select_option("offset")
+        advanced.locator('select[name="cookingStyle"]').select_option("indirecto")
+        advanced.get_by_role("button", name="Construir plan de fuego", exact=True).click()
+        expect(advanced.get_by_role("status", name="Plan de fuego listo")).to_be_visible()
+        advanced.get_by_label("Nombre del plan", exact=True).fill("Prueba local")
+        advanced.get_by_role("button", name="Guardar plan", exact=True).click()
         page.reload()
-        page.get_by_role("button", name="Editar plan Prueba local", exact=True).click()
-        expect(page.locator('select[name="equipment"]')).to_have_value("offset")
+        if advanced_details.get_attribute("open") is None:
+            advanced_summary.click()
+        advanced.get_by_role("button", name="Editar plan Prueba local", exact=True).click()
+        expect(advanced.locator('select[name="equipment"]')).to_have_value("offset")
 
         # The laboratory is downloaded when visited, not at initial page load.
-        page.get_by_role("link", name="Entrar al laboratorio", exact=True).click()
+        tools.get_by_role("link", name="Blend Creator", exact=True).click()
         expect(page.get_by_label("Fórmula de partida", exact=True)).to_have_count(0)
         for ingredient in ("sal_kosher", "pimienta_negra", "ajo_granulado", "cebolla_granulada"):
             card = page.get_by_test_id("ingredient-card").filter(

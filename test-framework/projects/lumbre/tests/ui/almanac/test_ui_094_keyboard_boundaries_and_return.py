@@ -34,5 +34,7 @@ def test_keyboard_boundaries(almanac):
     expect(reader.page.get_by_role("button", name="Almanaque", exact=False)).to_be_focused()
     assert reader.page.evaluate("document.body.style.overflow !== 'hidden'")
     reader.open()
+    expect(reader.status).to_contain_text("DOC. 104")
+    reader.dialog.get_by_role("button", name="Volver a portada", exact=True).click()
     expect(reader.status).to_have_text("PORTADA")
     reader.close()

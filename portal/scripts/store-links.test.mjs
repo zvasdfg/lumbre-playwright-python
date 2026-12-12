@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { productStoreUrl, storeUrl } from "../static/store-links.ts";
 import { productionProducts, productionArchiveRecord } from "../data/production-products.ts";
+import { PORTAL_SECTIONS } from "../static/portal-navigation.ts";
 
 test("all four production rubs use the current owner-approved 99 MXN unit price", () => {
   assert.equal(productionProducts.length, 4);
@@ -59,12 +60,12 @@ test("unknown product falls back to the catalog, never a broken product", () => 
 });
 test("store is the first section and first destination in both navigation menus", () => {
   const portal = readFileSync(new URL("../static/portal.tsx", import.meta.url), "utf8");
-  assert.match(portal, /<main id="inicio" data-app-ready="true">/);
+  assert.match(portal, /<main id="inicio" data-app-ready="true"(?=\s|>)/);
   assert.match(portal.match(/<section\b[^>]*>/)?.[0] ?? "", /id="tienda"/);
   assert.equal((portal.match(/id="tienda"/g) ?? []).length, 1);
-  for (const menu of [portal.match(/<nav\b[\s\S]*?<\/nav>/)?.[0], portal.match(/<details\b[\s\S]*?<\/details>/)?.[0]]) {
-    assert.equal(menu?.match(/<a href="([^"]+)"/)?.[1], "#tienda");
-  }
+  assert.deepEqual(PORTAL_SECTIONS.map(([id]) => id), ["tienda", "recetas", "carne", "planificador", "laboratorio", "metodo"]);
+  assert.match(portal, /<nav aria-label="Navegación principal">\s*\{sectionLinks\}/);
+  assert.match(portal, /<nav aria-label="Secciones del portal">\{sectionLinks\}/);
   assert.match(portal, /priority=\{index === 0\}/);
 });
 test("compact storefront has one page title, discoverable tools and explicit product actions", () => {
@@ -77,6 +78,9 @@ test("compact storefront has one page title, discoverable tools and explicit pro
   assert.match(portal, /aria-label=\{`Comprar \$\{product.name\} en la tienda`\}/);
   assert.match(portal, /className="product-title"/);
   assert.match(portal, /product-image-open/);
+  assert.match(portal, /className="product-card-open product-visual"/);
+  assert.doesNotMatch(portal, /Ver imagen y ficha de/);
+  assert.equal((portal.match(/id="store-availability"/g) ?? []).length, 1);
   assert.match(portal, /aria-label="Herramientas de Lumbre"/);
   assert.doesNotMatch(portal, /className="product-(?:description|ingredients)"/);
   assert.ok(portal.indexOf("<FireAlmanac />") < portal.indexOf("</header>"));

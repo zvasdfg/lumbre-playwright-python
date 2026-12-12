@@ -9,8 +9,9 @@ pytestmark = [pytest.mark.ui, pytest.mark.regression, pytest.mark.planner, pytes
 @pytest.mark.case("UI-073", "Second-tab changes cannot be silently overwritten")
 def test_concurrent_storage(planner, context):
     page = planner.page
-    page.get_by_label("Nombre del plan", exact=True).fill("Original")
-    page.get_by_role("button", name="Guardar plan", exact=True).click()
+    editor = planner.editor
+    editor.get_by_label("Nombre del plan", exact=True).fill("Original")
+    editor.get_by_role("button", name="Guardar plan", exact=True).click()
     other = context.new_page()
     other.goto(page.url)
     original = other.evaluate("key => localStorage.getItem(key)", STORAGE_KEY)
@@ -21,12 +22,12 @@ def test_concurrent_storage(planner, context):
     )
     changed = other.evaluate("key => localStorage.getItem(key)", STORAGE_KEY)
     assert original != changed
-    page.get_by_label("Nombre del plan", exact=True).fill("Mi cambio")
-    page.get_by_role("button", name="Guardar plan", exact=True).click()
-    confirmation = page.get_by_role("group", name="Confirmar reemplazo")
+    editor.get_by_label("Nombre del plan", exact=True).fill("Mi cambio")
+    editor.get_by_role("button", name="Guardar plan", exact=True).click()
+    confirmation = editor.get_by_role("group", name="Confirmar reemplazo")
     if confirmation.count():
         confirmation.get_by_role("button", name="Confirmar reemplazo", exact=True).click()
-    expect(page.get_by_test_id("fire-planner")).to_contain_text(
+    expect(editor).to_contain_text(
         "Los planes cambiaron en otra pestaña"
     )
     assert page.evaluate("key => localStorage.getItem(key)", STORAGE_KEY) == changed

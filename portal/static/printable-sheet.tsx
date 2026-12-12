@@ -1,38 +1,44 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import SheetAction from "./sheet-action";
 import "./product-sheet.css";
 
-export default function PrintableSheet({ titleId, closeLabel, children, onClose, onBack, initialScrollTop = 0 }: {
+export type SheetPosition = { scrollTop: number; focusSelector: string };
+
+export default function PrintableSheet({ titleId, closeLabel, children, onClose, back, restore, returnFocus, printLabel = "Imprimir ficha" }: {
   titleId: string; closeLabel: string; children: ReactNode; onClose: () => void;
-  onBack?: () => void; initialScrollTop?: number;
+  printLabel?: string;
+  back?: { label: string; onClick: () => void };
+  restore?: SheetPosition;
+  returnFocus?: HTMLElement | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const trigger = document.activeElement as HTMLElement | null;
+    const trigger = returnFocus ?? (document.activeElement as HTMLElement | null);
     const element = dialog.current!;
     const overflow = document.body.style.overflow;
     element.showModal();
-    if (initialScrollTop > 0) {
-      element.querySelector<HTMLButtonElement>(".recipe-blend-link")?.focus({ preventScroll: true });
-      element.scrollTop = initialScrollTop;
+    if (restore) {
+      element.querySelector<HTMLElement>(restore.focusSelector)?.focus({ preventScroll: true });
+      element.scrollTop = restore.scrollTop;
     }
     document.body.style.overflow = "hidden";
     return () => {
       element.close();
       document.body.style.overflow = overflow;
-      trigger?.focus();
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   }, []);
   return createPortal(
     <dialog ref={dialog} className="product-sheet" aria-labelledby={titleId}
-      onCancel={onClose} onClick={event => {
+      onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => {
         if (event.target !== event.currentTarget) return;
         const bounds = event.currentTarget.getBoundingClientRect();
         if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
       }}>
       <div className="product-sheet-toolbar" aria-label="Acciones de la ficha">
-        {onBack && <button className="button button-quiet product-sheet-back" type="button" onClick={onBack}>← Volver a la receta</button>}
-        <button className="button button-primary" type="button" onClick={() => window.print()}>Imprimir ficha</button>
+        {back && <SheetAction className="product-sheet-back" direction="back" onClick={back.onClick}>{back.label}</SheetAction>}
+        <button className="action-red" type="button" onClick={() => window.print()}>{printLabel}</button>
         <button className="product-sheet-close" type="button" onClick={onClose} aria-label={closeLabel} autoFocus>×</button>
       </div>
       {children}

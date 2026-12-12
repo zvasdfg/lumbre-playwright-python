@@ -33,12 +33,11 @@ def test_home_leads_with_products_and_keeps_tools_reachable(portal, test_log):
             "href", re.compile(r"https://lumbre16\.mitiendanube\.com/productos/lmb-f-001-")
         )
     with test_log.step("Validate actionable entry points without membership or account UI"):
-        expect(
-            portal.get_by_role("link", name="Entrar al laboratorio", exact=True)
-        ).to_have_attribute("href", "#laboratorio")
-        expect(portal.get_by_role("button", name="Planear mi fuego", exact=False)).to_be_visible()
-        expect(portal.get_by_role("link", name="Explorar recetas", exact=False)).to_have_attribute(
-            "href", "#recetas"
-        )
+        navigation = "Herramientas de Lumbre" if portal.viewport_size["width"] <= 850 else "Navegación principal"
+        tools = portal.get_by_role("navigation", name=navigation, exact=True)
+        for name, target in (("Blend Creator", "#laboratorio"), ("Calculador de combustible", "#planificador"), ("Recetario", "#recetas")):
+            link = tools.get_by_role("link", name=name, exact=True)
+            expect(link).to_be_visible()
+            expect(link).to_have_attribute("href", target)
         expect(portal.get_by_test_id("account-button")).to_have_count(0)
         expect(portal.get_by_test_id("cart-count")).to_have_count(0)

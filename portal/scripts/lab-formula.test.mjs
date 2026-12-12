@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { LAB_BATCH_MAX_GRAMS, validStoredAmounts, styles, toggleLabSelection, weightedProfile, relativeProfile, validAmounts, formulaSignature } from "../static/lab-formula.ts";
+import { LAB_BATCH_MAX_GRAMS, validStoredAmounts, styles, toggleLabSelection, weightedProfile, relativeProfile, validAmounts, formulaSignature, normalizeLabSearch, recoverLabEditorDraft } from "../static/lab-formula.ts";
 import { ingredientSimilarity, productionMatches } from "../static/lab-product-matches.ts";
 import { productionProducts } from "../data/production-products.ts";
 
@@ -76,6 +76,18 @@ test("quantities reject corrupt, empty, negative, nonfinite and incomplete stora
     {sal_kosher: 101, pimienta_negra: 2}]) assert.equal(validAmounts(ids, bad), false);
   assert.equal(validAmounts(ids, {sal_kosher: 0.25, pimienta_negra: 1.5}), true);
   assert.equal(validAmounts(["sal_kosher", "sal_kosher"], {sal_kosher: 1}), false);
+});
+
+test("search ignores accents and draft recovery preserves unfinished values without trusting corrupt entries", () => {
+  assert.equal(normalizeLabSearch("  ORÉGANO  "), normalizeLabSearch("oregano"));
+  assert.equal(normalizeLabSearch("LIMÓN"), normalizeLabSearch("limon"));
+  const catalog = new Set(["sal", "pimienta", "comino"]);
+  const draft = { title: "AB", heat: "indirecto", selection: { ids: ["sal", "pimienta", "comino"], amounts: { sal: 155, pimienta: NaN, comino: -2, unknown: 99 } } };
+  const recovered = recoverLabEditorDraft(JSON.parse(JSON.stringify(draft)), catalog);
+  assert.deepEqual(recovered, {...draft, selection: { ids: draft.selection.ids, amounts: { sal: 155, pimienta: NaN, comino: -2 } }});
+  assert.equal(recoverLabEditorDraft({...draft, heat:"desconocido"}, catalog), undefined);
+  assert.equal(recoverLabEditorDraft({...draft, selection: {...draft.selection, ids: ["sal", "sal"]}}, catalog), undefined);
+  assert.equal(recoverLabEditorDraft({...draft, selection: {...draft.selection, ids: ["sal", "unknown"]}}, catalog), undefined);
 });
 
 test("variant identity includes quantities, purpose and source, independent of ingredient order", () => {

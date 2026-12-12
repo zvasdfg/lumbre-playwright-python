@@ -34,8 +34,9 @@ def test_mobile_viewport_keeps_critical_content_usable(page, app_url, test_log, 
         }""")
         assert page.evaluate("scrollY") == 0
     with test_log.step("Keep tools reachable and prevent horizontal overflow"):
-        expect(page.get_by_role("link", name="Entrar al laboratorio", exact=True)).to_be_visible()
-        expect(page.get_by_role("button", name="Planear mi fuego", exact=False)).to_be_visible()
+        tools = page.get_by_role("navigation", name="Herramientas de Lumbre", exact=True)
+        expect(tools.get_by_role("link", name="Blend Creator", exact=True)).to_be_visible()
+        expect(tools.get_by_role("link", name="Calculador de combustible", exact=True)).to_be_visible()
         expect(page.locator(".mobile-nav summary")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         test_log.values(viewport_width=width, viewport_height=height)

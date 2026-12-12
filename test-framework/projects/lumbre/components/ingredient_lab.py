@@ -6,7 +6,10 @@ class IngredientLab:
         self.page = page
 
     def open(self):
-        self.page.get_by_role("link", name="Entrar al laboratorio", exact=True).click()
+        navigation = "Herramientas de Lumbre" if self.page.viewport_size["width"] <= 850 else "Navegación principal"
+        self.page.get_by_role("navigation", name=navigation, exact=True).get_by_role(
+            "link", name="Blend Creator", exact=True
+        ).click()
 
     def card(self, ingredient_id):
         return self.page.get_by_test_id("ingredient-card").filter(

@@ -3,6 +3,7 @@ import { recipePreparations, type RecipePreparation } from "./recipe-preparation
 export type Recipe = {
   id: number;
   title: string;
+  searchAliases?: readonly string[];
   category: "directo" | "lento" | "vegetales";
   categoryLabel: string;
   time: string;
@@ -13,7 +14,7 @@ export type Recipe = {
   preparation: RecipePreparation;
 };
 
-const recipeSeeds: Omit<Recipe, "categoryLabel" | "tone" | "image" | "preparation" | "time">[] = [
+const recipeSeeds: (Omit<Recipe, "categoryLabel" | "tone" | "image" | "preparation" | "time"> & { image?: string })[] = [
   {
     id: 1,
     title: "Entraña, chimichurri de monte",
@@ -56,8 +57,8 @@ const recipeSeeds: Omit<Recipe, "categoryLabel" | "tone" | "image" | "preparatio
     level: "Inicial",
     description: "Un postre simple que aprovecha las últimas brasas de la tarde.",
   },
-  { id: 7, title: "Ribeye con mantequilla de chile morita", category: "directo", level: "Intermedio", description: "Marmoleo dorado, mantequilla ahumada y un picor profundo de chile morita." },
-  { id: 8, title: "Arrachera con cebollas tatemadas", category: "directo", level: "Inicial", description: "Arrachera con LMB-F-002, cebollas cambray tatemadas y limón." },
+  { id: 7, title: "Ribeye", searchAliases: ["Ribeye con mantequilla de chile morita"], category: "directo", level: "Intermedio", description: "Ribeye dorado a dos zonas; la mantequilla de chile morita es un acabado opcional." },
+  { id: 8, title: "Carne asada", searchAliases: ["Arrachera con cebollas tatemadas", "Carne asada mexicana"], category: "directo", level: "Inicial", description: "Arrachera con sazonador Lumbre para res, cebollitas cambray tatemadas y limón." },
   { id: 9, title: "Picaña con costra de café", category: "directo", level: "Avanzado", description: "Grasa crujiente y una costra tostada de café, chile ancho y piloncillo." },
   { id: 10, title: "Aguja norteña con ajo negro", category: "directo", level: "Intermedio", description: "Corte de res a fuego vivo con glaseado salado y dulce de ajo negro." },
   { id: 11, title: "Tuétanos con salsa martajada", category: "directo", level: "Inicial", description: "Huesos abiertos sobre la parrilla, tortillas calientes y salsa roja tatemada." },
@@ -88,8 +89,8 @@ const recipeSeeds: Omit<Recipe, "categoryLabel" | "tone" | "image" | "preparatio
   { id: 36, title: "Conejo con mostaza y tomillo", category: "directo", level: "Avanzado", description: "Piezas de conejo doradas con mostaza, tomillo y vino blanco." },
   { id: 37, title: "Fajitas de portobello y res", category: "directo", level: "Inicial", description: "Tiras de res y portobello con pimientos sobre plancha humeante." },
   { id: 38, title: "Chuletón con sal de romero", category: "directo", level: "Avanzado", description: "Chuletón grueso con cocción inversa, costra oscura y sal herbal." },
-  { id: 39, title: "Brisket con pimienta y encino", category: "lento", level: "Avanzado", description: "Pecho de res de corteza negra, humo limpio y rebanadas flexibles." },
-  { id: 40, title: "Pulled pork con manzana", category: "lento", level: "Intermedio", description: "Cerdo deshebrado con humo de manzano, vinagre y col crujiente." },
+  { id: 39, title: "Brisket ahumado", searchAliases: ["Brisket con pimienta y encino", "Brisket al encino"], category: "lento", level: "Avanzado", description: "Pecho de res cocido lentamente hasta que cede a la sonda; el encino es una opción para el humo." },
+  { id: 40, title: "Pulled pork", searchAliases: ["Pulled pork con manzana", "Espaldilla de cerdo deshebrada"], category: "lento", level: "Intermedio", description: "Espaldilla ahumada y deshebrada con sus jugos y col crujiente. Puedes añadir manzana o usar manzano para el humo." },
   { id: 41, title: "Chamorro adobado al humo", category: "lento", level: "Intermedio", description: "Chamorro suave con adobo de guajillo y jugos concentrados." },
   { id: 42, title: "Cabrito en caja de brasas", category: "lento", level: "Avanzado", description: "Cabrito dorado lentamente, piel quebradiza y carne jugosa." },
   { id: 43, title: "Barbacoa de borrego en penca", category: "lento", level: "Avanzado", description: "Borrego envuelto en maguey, cocido con vapor y brasas durante la noche." },
@@ -150,6 +151,8 @@ const recipeSeeds: Omit<Recipe, "categoryLabel" | "tone" | "image" | "preparatio
   { id: 98, title: "Plátanos machos con crema", category: "vegetales", level: "Inicial", description: "Plátano caramelizado en su piel con crema, canela y cacao." },
   { id: 99, title: "Piña con chile pasilla", category: "vegetales", level: "Inicial", description: "Rodajas de piña con marcas oscuras, chile pasilla y limón." },
   { id: 100, title: "Membrillos con miel de mezquite", category: "vegetales", level: "Intermedio", description: "Membrillos tiernos y fragantes con miel, clavo y humo ligero." },
+  { id: 101, title: "Costillas de cerdo BBQ clásicas", category: "lento", level: "Intermedio", description: "Costillar a fuego indirecto con sazonador Lumbre para cerdo y una capa fina de salsa BBQ al final.", image: "" },
+  { id: 102, title: "Alitas de pollo ahumadas", searchAliases: ["Alitas ahumadas"], category: "lento", level: "Inicial", description: "Alitas con sazonador Lumbre para pollo, humo suave y limón para servir. No llevan glaseado.", image: "" },
 ];
 
 const categoryLabels: Record<Recipe["category"], string> = {
@@ -170,5 +173,5 @@ export const recipes: Recipe[] = recipeSeeds.map((recipe) => ({
   preparation: recipePreparations[recipe.id],
   categoryLabel: categoryLabels[recipe.category],
   tone: categoryTones[recipe.category],
-  image: `/editorial/recipes/recipe-${String(recipe.id).padStart(3, "0")}.jpg`,
+  image: recipe.image ?? `/editorial/recipes/recipe-${String(recipe.id).padStart(3, "0")}.jpg`,
 }));

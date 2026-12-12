@@ -4,7 +4,7 @@ from playwright.sync_api import expect
 pytestmark = [pytest.mark.ui, pytest.mark.portal, pytest.mark.almanac, pytest.mark.regression]
 
 
-@pytest.mark.case("UI-093", "Zoom enables contained image scrolling and resets on page change")
+@pytest.mark.case("UI-093", "Zoom keeps its mode and resets scroll position on page change")
 @pytest.mark.parametrize("document", [1, 11, 49, 59, 74, 105])
 def test_zoom_and_reset(almanac, document):
     reader = almanac
@@ -21,7 +21,10 @@ def test_zoom_and_reset(almanac, document):
     zoom.click()
     expect(reader.page.get_by_test_id("almanac-book")).to_have_class("almanac-book")
     reader.dialog.locator(".almanac-zoom").click()
+    scroll.evaluate("e => {e.scrollTop = 200; e.scrollLeft = 200;}")
+    assert scroll.evaluate("e => e.scrollTop > 0 || e.scrollLeft > 0")
     reader.select(2 if document == 1 else 1)
-    expect(reader.page.get_by_test_id("almanac-book")).to_have_class("almanac-book")
-    expect(reader.dialog.locator(".almanac-zoom")).to_have_attribute("aria-pressed", "false")
+    expect(reader.page.get_by_test_id("almanac-book")).to_have_class("almanac-book is-zoomed")
+    expect(reader.dialog.locator(".almanac-zoom")).to_have_attribute("aria-pressed", "true")
+    assert scroll.evaluate("e => e.scrollTop === 0 && e.scrollLeft === 0")
     reader.close()

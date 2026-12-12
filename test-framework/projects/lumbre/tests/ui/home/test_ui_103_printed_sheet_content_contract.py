@@ -69,11 +69,11 @@ def test_print_content(page, app_url, feature, request):
     else:
         planner = FirePlanner(page)
         planner.configure("asar", "kettle", "briquetas")
-        page.locator(".planner-customize summary").click()
+        planner.editor.locator(".planner-customize summary").click()
         planner.add_stage(1, name="Sellado PDF", notes="Marcar ambos lados")
         planner.add_stage(2, name="Reposo PDF", kind="pausa", notes="Fuera del fuego")
         planner.build()
-        page.get_by_role("button", name="Imprimir / PDF", exact=True).click()
+        planner.editor.get_by_role("button", name="Imprimir / PDF", exact=True).click()
         tokens = [
             "PLAN DE FUEGO",
             "Sellado PDF",

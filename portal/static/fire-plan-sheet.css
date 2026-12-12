@@ -1,5 +1,6 @@
 .planner-help { color: #ddd; font-size: 13px; line-height: 1.7; }
-.planner-controls .planner-temperature-reset { justify-self: start; padding: 8px 0; min-height: 44px; background: transparent; color: inherit; border: 0; text-decoration: underline; font: inherit; cursor: pointer; }
+.planner-temperature-field { min-width: 0; }
+.planner-temperature-reset { margin-top: 8px; }
 .planner-controls input[type="checkbox"] { width: 18px; height: 18px; display: inline-block; vertical-align: middle; margin-right: 8px; accent-color: #7b251b; }
 .fire-plan-guide { color: #111; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .fire-plan-guide p, .fire-plan-guide small, .fire-plan-guide details { font-size: 13px; line-height: 1.6; }
@@ -32,11 +33,19 @@
 .planner-stage-editor fieldset { min-width: 0; border: 1px solid #888; padding: 16px; margin: 16px 0; }
 .planner-stage-editor fieldset label { display: block; margin-bottom: 14px; }
 .planner-stage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.planner-stage-editor button, .preset-confirm button, .preset-undo button { padding: 12px; border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.planner-stage-editor button:disabled { opacity: .45; cursor: not-allowed; }
+.planner-stage-editor button:not(.action-red), .preset-confirm button:not(.action-red) { padding: 12px; border: 1px solid #8e8379; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.planner-stage-editor button:not(.action-red):disabled { opacity: .45; cursor: not-allowed; }
 .planner-validation { border: 1px solid #edb8ae; padding: 18px; color: #fff; font-size: 14px; line-height: 1.6; margin-bottom: 18px; }
 .planner-validation ul { padding-left: 20px; }
-.planner-output:focus, .planner-validation:focus { outline: 2px solid #7b251b; outline-offset: 4px; }
+.planner-output:focus { outline: 2px solid #7b251b; outline-offset: 4px; }
+.planner-validation:focus { outline: 2px solid #ffc0b1; outline-offset: 4px; }
+.planner-validation a, .planner-fuel-notice a { color: #ffc0b1; text-decoration: underline; text-underline-offset: .16em; }
+.planner-validation a:focus-visible, .planner-fuel-notice a:focus-visible { outline: 2px solid #ffc0b1; outline-offset: 3px; }
+.planner-controls [aria-invalid="true"] { border-color: #ffc0b1; outline: 1px solid #ffc0b1; outline-offset: 1px; }
+.planner-controls [aria-invalid="true"]:focus-visible { outline-width: 2px; outline-offset: 3px; }
+.planner-fuel-notice { color: #fff; border-inline-start: 2px solid #ffc0b1; padding: 8px 10px; margin: 12px 0; font-size: 13px; line-height: 1.45; }
+.planner-linked-choice p { margin: 0 0 8px; }
+.planner-linked-choice > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .quick-plans button small { display: block; font-size: 10px; line-height: 1.5; letter-spacing: 0; margin-top: 8px; }
 .fire-plan-facts { display: grid; grid-template-columns: 1fr 1fr; margin: 18px 0; border-top: 1px solid #111; }
 .fire-plan-facts > div { border-bottom: 1px solid #bbb; padding: 12px 8px 12px 0; min-width: 0; }
@@ -61,7 +70,7 @@
    Keep the physical print layout independent of these touch-target rules. */
 @media screen {
   .fire-planner-section .planner-form-grid { align-items: start; }
-  .fire-planner-section .planner-form-grid > label { grid-template-rows: minmax(33px, auto) 48px auto; }
+  .fire-planner-section .planner-form-grid > label, .fire-planner-section .planner-temperature-field > label { grid-template-rows: minmax(33px, auto) 48px auto; }
   .fire-planner-section .planner-controls label,
   .fire-planner-section .preset-create label { display: grid; gap: 8px; align-content: start; font-size: 11px; font-weight: 600; line-height: 1.5; letter-spacing: .04em; }
   .fire-planner-section .planner-controls :is(input:not([type="checkbox"]), select),
@@ -79,10 +88,11 @@
   .fire-planner-section :is(.planner-stage-editor, .preset-confirm, .preset-undo) button,
   .fire-planner-section .preset-create button,
   .fire-planner-section .preset-list article button { min-height: 44px; height: auto; padding: 12px; font-size: 12px; font-weight: 600; line-height: 1.5; letter-spacing: .02em; }
-  .fire-planner-section .quick-plans button { flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 0; font-size: 12px; text-align: left; }
+  #planificador .fire-planner-section .quick-plans { gap: 6px; }
+  .fire-planner-section .quick-plans button { flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 0; font-size: 12px; text-align: left; overflow-wrap: anywhere; }
   .fire-planner-section .quick-plans button small { font-size: 12px; font-weight: 400; }
   .fire-planner-section .preset-list article > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .fire-planner-section .preset-list article button { border: 1px solid #777; }
+  .fire-planner-section .preset-list article button:not(.action-red) { border: 1px solid #8e8379; }
   .fire-planner-section .preset-create button { min-height: 48px; }
   .fire-planner-section .preset-list article > :is(span, p) { font-size: 12px; line-height: 1.6; letter-spacing: 0; }
   .fire-planner-section .preset-list h4 { font-size: 16px; line-height: 1.45; letter-spacing: 0; overflow-wrap: anywhere; }
@@ -95,12 +105,39 @@
   :is(.planner-output, .fire-plan-print) .fire-plan-guide h3 { margin: 24px 0 12px; font-size: 17px; font-weight: 700; line-height: 1.4; letter-spacing: -.02em; }
   :is(.planner-output, .fire-plan-print) .fire-plan-guide h4 { font-size: 14px; line-height: 1.5; letter-spacing: 0; }
   :is(.planner-output, .fire-plan-print) .fire-plan-guide details { margin-top: 24px; padding-top: 16px; border-top: 1px solid #bbb; }
-  :is(.planner-output, .fire-plan-print) .fire-plan-guide summary { cursor: pointer; font-weight: 600; }
+  .fire-planner-section .planner-controls details > summary,
+  :is(.planner-output, .fire-plan-print) .fire-plan-guide details > summary {
+    display: list-item;
+    list-style-position: inside;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid #756d64;
+    background: #f4f2ee;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.55;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .fire-planner-section .planner-controls details > summary { border-color: #8e8379; background: #252321; color: #fff; }
+  .fire-planner-section .planner-controls details[open] > summary,
+  .fire-planner-section .planner-controls details > summary:hover { background: #37302c; }
+  :is(.planner-output, .fire-plan-print) .fire-plan-guide details[open] > summary,
+  :is(.planner-output, .fire-plan-print) .fire-plan-guide details > summary:hover { background: #eae4de; }
+  .fire-planner-section :is(.planner-controls, .preset-library) :is(button:not(.action-red), summary):focus-visible {
+    outline: 2px solid #ffad9e;
+    outline-offset: 3px;
+  }
   :is(.planner-output, .fire-plan-print) .fire-plan-guide details ul { list-style: disc; padding-left: 20px; }
   :is(.planner-output, .fire-plan-print) .fire-plan-facts { column-gap: 20px; }
   :is(.planner-output, .fire-plan-print) .fire-plan-facts dt { font-size: 11px; line-height: 1.5; }
   :is(.planner-output, .fire-plan-print) .fire-plan-facts dd { font-weight: 400; }
   .product-sheet:has(.fire-plan-print) .product-sheet-toolbar button { min-height: 44px; font-size: 12px; }
+}
+@media screen and (max-width: 359px) {
+  .fire-planner-section .planner-stage-actions { grid-template-columns: minmax(0, 1fr); }
+  .fire-planner-section .preset-list article button { padding-inline: 8px; overflow-wrap: anywhere; }
 }
 @media screen and (max-width: 600px) {
   .fire-plan-print header { flex-direction: column; align-items: flex-start; padding-bottom: 18px; gap: 12px; }

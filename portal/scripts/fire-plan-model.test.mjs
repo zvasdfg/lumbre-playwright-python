@@ -32,7 +32,7 @@ test('MATRIX-001 exhaustive goal/equipment/fuel/method/smoke/surface/unit contra
   console.log(`MATRIX-001: ${checked} combinations; ${accepted} accepted; ${checked-accepted} rejected`);
 });
 import { stageConfiguration, stageSchema, surfaceGuidance } from '../static/fire-plan-model.ts';
-import { defaultTemperature, capability, goalLabels, equipmentLabels, fuelLabels, hasSmoke, needsOvenCheck } from '../static/fire-plan-model.ts';
+import { defaultTemperature, capability, goalLabels, equipmentLabels, fuelLabels, hasSmoke, needsOvenCheck, convertTemperature, configurationIssues } from '../static/fire-plan-model.ts';
 import { initialConfiguration as base, configurationSchema, presetSchema, issues, guide, decodePresets, safeRecipeUrl, compatibleFuels, needsCapability } from '../static/fire-plan-model.ts';
 
 test('base guide has an explicitly suggested temperature, without inventing duration or recipe stages', () => {
@@ -92,6 +92,28 @@ test('temperature, duration and URLs validated for build/save/import', () => {
   for(const url of ['javascript:alert(1)','data:text/html,test','https://user:pass@example.com','file:///etc/passwd']) assert.equal(safeRecipeUrl(url),false,url);
   assert.equal(safeRecipeUrl('https://www.weber.com/a?b=1'),true);
   assert.equal(presetSchema.safeParse({id:'x',name:'x',configuration:{...base,notes:'x'.repeat(3001)}}).success,false);
+});
+
+test('unit conversion preserves physical temperature and ranges, never reinterpreting an invalid draft', () => {
+  assert.equal(convertTemperature('180', 'C', 'F'), '356');
+  assert.equal(convertTemperature('180', 'F', 'C'), '82.22');
+  assert.equal(convertTemperature(' 120,5 - 140,5 ', 'C', 'F'), '248.9–284.9');
+  assert.equal(convertTemperature('248.9–284.9', 'F', 'C'), '120.5–140.5');
+  assert.equal(convertTemperature('600', 'C', 'F'), '1112');
+  assert.equal(convertTemperature('1112', 'F', 'C'), '600');
+  assert.equal(convertTemperature('', 'C', 'F'), '');
+  for (const invalid of ['180–', '150–140', '0', '601', ' 500 C '])
+    assert.equal(convertTemperature(invalid, 'C', 'F'), null, invalid);
+  assert.equal(convertTemperature('10', 'F', 'C'), null);
+});
+
+test('configuration diagnostics point at the exact controls, even after a paused stage', () => {
+  const bad = {...base, temperature:'0', stages:[
+    stageSchema.parse({name:'Reposar',kind:'pausa',method:'directo'}),
+    stageSchema.parse({name:'Cocinar',method:'directo',temperature:'80–40'}),
+  ]};
+  assert.deepEqual(configurationIssues(bad).map(issue => issue.field), ['temperature','stage-1-temperature']);
+  assert.deepEqual(issues(bad), configurationIssues(bad).map(issue => issue.message));
 });
 test('legacy migration retains fields, does not mutate originals, and flags unsafe plans', () => {
   const old={id:'old',name:'Domingo',configuration:{equipment:'abierta',fuelType:'carbon',cookingStyle:'lento',durationHours:'6',guests:'8',weather:'viento',customField:'retain'}};

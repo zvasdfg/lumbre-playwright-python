@@ -16,20 +16,21 @@ pytestmark = [pytest.mark.ui, pytest.mark.regression, pytest.mark.planner, pytes
 )
 def test_stale_result(planner, label, value, expected_fuel):
     page = planner.page
-    expect(page.get_by_role("button", name="Imprimir / PDF", exact=True)).to_be_visible()
-    control = page.get_by_label(label, exact=True)
+    editor = planner.editor
+    expect(editor.get_by_role("button", name="Imprimir / PDF", exact=True)).to_be_visible()
+    control = editor.get_by_label(label, exact=True)
     if label == "Horas de cocción":
         control.fill(value)
     else:
         control.select_option(value)
-    expect(page.get_by_role("button", name="Imprimir / PDF", exact=True)).to_have_count(0)
-    expect(page.get_by_label("Combustible principal", exact=True)).to_have_value(expected_fuel)
+    expect(editor.get_by_role("button", name="Imprimir / PDF", exact=True)).to_have_count(0)
+    expect(editor.get_by_label("Combustible principal", exact=True)).to_have_value(expected_fuel)
     for name in ("capabilityVerified", "fuelVerified", "smokeVerified"):
-        for checkbox in page.locator(f'[name="{name}"]').all():
+        for checkbox in editor.locator(f'[name="{name}"]').all():
             checkbox.check()
     planner.build()
-    expect(page.get_by_role("status", name="Plan de fuego listo")).to_be_visible()
-    page.get_by_role("button", name="Imprimir / PDF", exact=True).click()
+    expect(editor.get_by_role("status", name="Plan de fuego listo")).to_be_visible()
+    editor.get_by_role("button", name="Imprimir / PDF", exact=True).click()
     expect(page.get_by_role("dialog")).to_be_visible()
     if label == "Horas de cocción":
         expect(page.get_by_role("dialog")).to_contain_text("3 h")

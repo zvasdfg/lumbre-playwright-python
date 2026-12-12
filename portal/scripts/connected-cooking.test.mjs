@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { COOK_CASES, getCookCase } from "../static/cook-cases.ts";
+import { configurationForCook } from "../static/linked-fire-plan.ts";
+import { initialConfiguration, issues, configurationSchema } from "../static/fire-plan-model.ts";
+import { recipes } from "../data/data.ts";
+import { recipeBlendRecommendations } from "../data/recipe-blends.ts";
+import { QUICK_COOKS } from "../data/quick-cooks.ts";
+import { recipeVariantForSearch, searchRecipes } from "../static/recipe-search.ts";
+
+test("connected cook cases resolve to real recipes and editorial rub recommendations", () => {
+  assert.ok(COOK_CASES.length >= 8, "Cover the requested menus, not just one demo");
+  assert.equal(new Set(COOK_CASES.map(c => c.id)).size, COOK_CASES.length);
+  assert.equal(getCookCase("missing"), undefined);
+  for (const cook of COOK_CASES) {
+    assert.equal(getCookCase(cook.id), cook);
+    assert.ok(recipes.some(recipe => recipe.id === cook.recipeId), cook.label);
+    if (cook.productCode) assert.equal(cook.productCode, recipeBlendRecommendations[cook.recipeId]?.productCode, cook.label);
+  }
+});
+
+test("case fuel parameters are valid and do not scale with guest count", () => {
+  for (const cook of COOK_CASES) {
+    if (!cook.fire) continue;
+    const request = { sequence: 1, caseId: cook.id, label: cook.label, guests: 4, profile: cook.fire };
+    const first = configurationForCook(request);
+    const moreGuests = configurationForCook({ ...request, guests: 12 });
+    assert.ok(configurationSchema.safeParse(first).success, cook.label);
+    assert.deepEqual(issues(first), [], cook.label);
+    assert.equal(first.durationHours, moreGuests.durationHours, cook.label);
+    assert.equal(first.temperature, moreGuests.temperature, cook.label);
+    assert.match(moreGuests.notes, /12 personas.*una tanda/);
+  }
+});
+
+test("manual cook cases do not carry over another cook's hours or temperature", () => {
+  const manual = getCookCase("birria");
+  assert.ok(manual);
+  assert.equal(manual.fire, undefined);
+  const draft = configurationForCook({ sequence: 2, caseId: manual.id, label: manual.label, guests: 8 });
+  assert.deepEqual(draft, initialConfiguration);
+  assert.equal(draft.durationHours, "");
+});
+
+test("common names and punctuation return the existing canonical recipe", () => {
+  for (const [query, id] of [
+    ["PÉCHO de res, en ahumador", 107], ["cerdo deshebrado", 110],
+    ["hamburguesa", 105], ["rib-eye", 104], ["costillas de cerdo", 108],
+    ["costillas de res", 106], ["piernas al carbón", 112],
+    ["pavo de Navidad", 114], ["camarón a la parrilla", 116], ["arrac", 103],
+    ["costillas de cerdo al horno", 108], ["brochetas de camarón", 116],
+  ]) {
+    const { matches, suggestions } = searchRecipes(query, "todas");
+    assert.deepEqual(matches.map(cook => cook.recipeId), [id], query);
+    assert.deepEqual(suggestions, [], query);
+  }
+});
+
+test("search recovery offers up to three real recipes without presenting them as matches", () => {
+  for (const [query, firstId] of [
+    ["pollo a la naranja", 111], ["hamburgesas", 105], ["huachinango", 115],
+    ["costillas de res BBQ con miel", 106], ["arrachera encebollada", 103],
+  ]) {
+    const { matches, suggestions, outsideGroup } = searchRecipes(query, "todas");
+    assert.deepEqual(matches, [], query);
+    assert.ok(suggestions.length <= 3 && suggestions.every(cook => QUICK_COOKS.includes(cook)), query);
+    assert.equal(suggestions[0]?.recipeId, firstId, query);
+    assert.equal(outsideGroup, false, query);
+  }
+  const chicken = searchRecipes("pollo a la naranja", "todas");
+  assert.ok(chicken.suggestions.every(cook => cook.id.startsWith("pollo-")));
+});
+
+test("unknown queries, conflicting proteins, cuts, methods and diets never suggest a substitute", () => {
+  for (const query of [
+    "zz receta inexistente 12345", "hamburguesas de lentejas", "hamburguesas veganas",
+    "pavo ahumado navideño", "huachinango entero al carbón", "pescado entero",
+    "alitas de pollo ahumadas", "pechugas a la plancha", "costillas de pollo",
+    "pollo frito", "costillar de res sin hueso", "hamburguesas sin res", "camarones sin ajo",
+    "hamburguesas de cordero", "brisket sin ahumar",
+  ]) {
+    assert.deepEqual(searchRecipes(query, "todas"), { matches: [], suggestions: [], outsideGroup: false }, query);
+  }
+});
+
+test("results respect the selected category and suggestions can reveal hidden matches", () => {
+  const filtered = searchRecipes("pecho de res", "Cerdo");
+  assert.deepEqual(filtered.matches, []);
+  assert.equal(filtered.outsideGroup, true);
+  assert.deepEqual(filtered.suggestions.map(cook => cook.recipeId), [107]);
+  assert.deepEqual(searchRecipes("", "Cerdo").matches.map(cook => cook.recipeId), [108, 109, 110]);
+  assert.equal(searchRecipes("", "todas").matches.length, QUICK_COOKS.length);
+});
+
+test("explicit pork rib method selects the verified oven variant in cards and suggestions", () => {
+  for (const query of [
+    "costillas de cerdo al horno", "COSTILLAR DE CERDO, sin humo", "costillas de puerco horneadas", "costillas de cerdo sin ahumar",
+    "costillas de cerdo sin ahumado",
+  ]) {
+    const { matches, suggestions } = searchRecipes(query, "todas");
+    assert.deepEqual(matches.map(cook => cook.recipeId), [108], query);
+    assert.equal(recipeVariantForSearch(query, matches[0]), "horno", query);
+    assert.deepEqual(suggestions, [], query);
+    const hidden = searchRecipes(query, "Res");
+    assert.equal(hidden.outsideGroup, true, query);
+    assert.deepEqual(hidden.suggestions.map(cook => cook.recipeId), [108], query);
+    assert.equal(recipeVariantForSearch(query, hidden.suggestions[0]), "horno", query);
+  }
+  const relatedQuery = "costillas de cerdo al horno con miel";
+  const related = searchRecipes(relatedQuery, "todas");
+  assert.equal(related.matches.length, 0);
+  assert.equal(related.suggestions[0]?.recipeId, 108);
+  assert.equal(recipeVariantForSearch(relatedQuery, related.suggestions[0]), "horno");
+});
+
+test("generic and smoked pork ribs keep the base method; contradictory requirements give no results", () => {
+  for (const query of ["costillar de cerdo", "costillas de cerdo ahumadas", "costillas de cerdo sin horno"]) {
+    const { matches, suggestions } = searchRecipes(query, "todas");
+    const recipe = [...matches, ...suggestions].find(cook => cook.recipeId === 108);
+    assert.ok(recipe, query);
+    assert.equal(recipeVariantForSearch(query, recipe), undefined, query);
+  }
+  for (const query of [
+    "costillas de cerdo ahumadas al horno", "costillas de cerdo ahumadas sin humo", "costillas de cerdo al horno sin horno",
+    "costillas de cerdo sin humo y sin horno", "costillas de res al horno",
+  ]) {
+    assert.deepEqual(searchRecipes(query, "todas"), { matches: [], suggestions: [], outsideGroup: false }, query);
+  }
+});

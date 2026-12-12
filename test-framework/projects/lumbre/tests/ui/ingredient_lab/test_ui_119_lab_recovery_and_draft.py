@@ -1,0 +1,88 @@
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = [pytest.mark.ui, pytest.mark.portal, pytest.mark.regression, pytest.mark.laboratory]
+
+
+@pytest.mark.case("UI-119", "Lab offers relevant filter recovery, preserves drafts and can undo removals")
+def test_lab_recovery_and_draft(lab, test_log):
+    page = lab.page
+    area = page.get_by_role("region", name="Blend Creator", exact=True)
+    search = area.get_by_role("searchbox", name="Buscar componente", exact=True)
+    family = area.get_by_label("Familia", exact=True)
+    cards = area.get_by_test_id("ingredient-card")
+    alias = area.get_by_label("Nombre de tu blend", exact=True)
+    heat = area.get_by_label("Primero, el fuego", exact=True)
+    archived = area.get_by_test_id("session-blends").locator("article")
+    save = area.get_by_role("button", name="Guardar en esta sesión", exact=True)
+
+    with test_log.step("Search with or without accents and reset only the obstructing filter"):
+        for unaccented, accented, ingredient in (("limon", "limón", "cascara_limon"), ("oregano", "orégano", "oregano_mexicano")):
+            search.fill(unaccented)
+            expect(lab.card(ingredient)).to_have_count(1)
+            results = cards.evaluate_all("items => items.map(card => card.querySelector('[data-ingredient-id]').dataset.ingredientId)")
+            search.fill(accented)
+            expect(lab.card(ingredient)).to_have_count(1)
+            assert cards.evaluate_all("items => items.map(card => card.querySelector('[data-ingredient-id]').dataset.ingredientId)") == results
+        family.select_option(label="Sal")
+        search.fill("chile pasilla")
+        area.get_by_role("button", name="Quitar filtro Sal", exact=True).click()
+        expect(search).to_have_value("chile pasilla")
+        expect(search).to_be_focused()
+        expect(page.get_by_text("1 componente encontrado", exact=True)).to_be_visible()
+        expect(lab.family(lab.card("chile_pasilla")).locator("summary")).to_contain_text("1 componente en la búsqueda")
+
+        family.select_option(label="Sal")
+        search.fill("ingredientenosucede")
+        area.get_by_role("button", name="Limpiar búsqueda", exact=True).click()
+        expect(search).to_have_value("")
+        expect(family.locator("option:checked")).to_have_text("Sal")
+        family.select_option("todas")
+
+    with test_log.step("Show how to correct an invalid alias; save one reference blend"):
+        lab.add("sal_kosher")
+        lab.add("pimienta_negra")
+        lab.set_grams("sal_kosher", 45)
+        lab.set_grams("pimienta_negra", 19)
+        alias.fill("AB")
+        expect(alias).to_have_attribute("aria-invalid", "true")
+        expect(alias).to_have_accessible_description("Escribe al menos 3 caracteres.")
+        expect(save).to_be_disabled()
+        lab.save("Ficha original")
+        lab.close_sheet()
+        document_id = archived.locator("span").first.inner_text()
+
+    with test_log.step("Preserve a separate unpublished draft, including its heat setting, across reload"):
+        alias.fill("Borrador de tarde")
+        heat.select_option("indirecto")
+        lab.set_grams("pimienta_negra", 23)
+        expect(page.get_by_text("Borrador sin guardar.", exact=True)).to_be_visible()
+        page.reload()
+        lab.open()
+        expect(alias).to_have_value("Borrador de tarde")
+        expect(heat).to_have_value("indirecto")
+        expect(page.get_by_text("2 ingredientes · Fuego indirecto", exact=True)).to_be_visible()
+        grams = page.get_by_label("Gramos de pimienta negra", exact=True)
+        expect(grams).to_have_value("23")
+        expect(archived).to_contain_text("Ficha original")
+        expect(archived).to_contain_text("19 g")
+        expect(archived).not_to_contain_text("Borrador de tarde")
+
+    with test_log.step("Restore a removed ingredient and a deleted document without losing their identities"):
+        page.get_by_role("button", name="Retirar pimienta negra", exact=True).click()
+        undo_ingredient = page.get_by_role("button", name="Deshacer retirada", exact=True)
+        expect(undo_ingredient).to_be_focused()
+        expect(grams).to_have_count(0)
+        undo_ingredient.click()
+        expect(grams).to_have_value("23")
+        expect(grams).to_be_focused()
+
+        page.get_by_role("button", name="Eliminar blend Ficha original", exact=True).click()
+        undo_document = page.get_by_role("button", name="Deshacer eliminación", exact=True)
+        expect(undo_document).to_be_focused()
+        expect(archived).to_have_count(0)
+        undo_document.click()
+        expect(page.get_by_role("heading", name="Blends de esta sesión", exact=True)).to_be_focused()
+        expect(archived).to_contain_text(document_id)
+        expect(archived).to_contain_text("Ficha original")
+        expect(grams).to_have_value("23")

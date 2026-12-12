@@ -9,3 +9,14 @@ const productUrls: Record<string, string> = {
 export function productStoreUrl(productCode: string): string {
   return storeUrl + (productUrls[productCode] ?? "");
 }
+
+export const PRODUCT_SHEET_PARAM = "sazonador";
+
+// Shared links use the public SKU only, never the session, stock, or cart.
+export function productSheetUrl(productCode: string, currentUrl: string): string {
+  const current = new URL(currentUrl);
+  const url = new URL(current.pathname, current.origin);
+  url.searchParams.set(PRODUCT_SHEET_PARAM, productCode);
+  url.hash = "tienda";
+  return url.href;
+}

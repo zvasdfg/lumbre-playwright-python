@@ -1,58 +1,155 @@
 "use client";
 
 import Image from "./image";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import ModalBackdrop from "./modal-backdrop";
 
 import almanacPages from "../data/almanac-pages.json";
+import { almanacReadingText } from "./almanac-reading-text";
+import "./almanac-reader.css";
+
+const READING_SESSION_KEY = "lumbre:almanac:page";
+
+function documentIndex(document: string | null) {
+  return almanacPages.findIndex((page) => page.document === document) + 1;
+}
+
+function initialPageIndex() {
+  const linked = documentIndex(new URLSearchParams(window.location.search).get("lamina"));
+  if (linked) return linked;
+  try {
+    return documentIndex(window.sessionStorage.getItem(READING_SESSION_KEY));
+  } catch {
+    return 0;
+  }
+}
+
+function normalizeSearch(value: string) {
+  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es").trim();
+}
+
+const searchablePages = almanacPages.map((page, index) => ({
+  page,
+  index: index + 1,
+  searchable: normalizeSearch(`${page.document} ${page.title} ${page.alt}`),
+}));
 
 export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?: boolean } = {}) {
   const [open, setOpen] = useState(initiallyOpen);
-  const [pageIndex, setPageIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(initialPageIndex);
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
   const [zoomed, setZoomed] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [readingText, setReadingText] = useState(false);
+  const [share, setShare] = useState<{ copied: boolean; url: string } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const readerAreaRef = useRef<HTMLDivElement>(null);
+  const shareInputRef = useRef<HTMLInputElement>(null);
+  const shareRequest = useRef(0);
 
   const currentPage = pageIndex > 0 ? almanacPages[pageIndex - 1] : null;
   const lastPageIndex = almanacPages.length;
+  const sections = currentPage ? almanacReadingText[currentPage.document] : undefined;
+  const textMode = Boolean(readingText && sections);
+  const imageZoom = Boolean(currentPage && zoomed && !textMode);
+  const terms = normalizeSearch(search).split(/\s+/).filter(Boolean);
+  const matches = terms.length ? searchablePages.filter(({ searchable }) => terms.every((term) => searchable.includes(term))) : [];
 
   function openAlmanac() {
-    setPageIndex(0);
-    setDirection("forward");
-    setZoomed(false);
     setOpen(true);
   }
 
   const closeAlmanac = useCallback(() => {
     setOpen(false);
-    setZoomed(false);
+    setSearchOpen(false);
+    setSearch("");
+    shareRequest.current++;
+    setShare(null);
   }, []);
 
-  const goToPage = useCallback((nextPage: number) => {
+  function goToPage(nextPage: number) {
     const resolvedPage = Math.min(Math.max(nextPage, 0), lastPageIndex);
+    if (resolvedPage === pageIndex) return;
     setDirection(resolvedPage < pageIndex ? "backward" : "forward");
     setPageIndex(resolvedPage);
-    setZoomed(false);
-  }, [pageIndex, lastPageIndex]);
+    shareRequest.current++;
+    setShare(null);
+  }
 
-  useEffect(() => {
+  function handleReaderKeys(event: KeyboardEvent<HTMLElement>) {
+    // In enlarged or text mode, the focusable scroll region owns the arrows.
+    // Never steal arrows from native form controls or search results.
+    if (imageZoom || textMode || searchOpen || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable]")) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    goToPage(pageIndex + (event.key === "ArrowLeft" ? -1 : 1));
+  }
+
+  function toggleZoom() {
+    if (!zoomed) readerAreaRef.current?.focus({ preventScroll: true });
+    setZoomed((current) => !current);
+  }
+
+  function showSearchResult(index: number) {
+    goToPage(index);
+    setSearchOpen(false);
+    setSearch("");
+    readerAreaRef.current?.focus({ preventScroll: true });
+  }
+
+  async function copyCurrentPageLink() {
+    if (!currentPage) return;
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.searchParams.set("lamina", currentPage.document);
+    url.hash = "metodo";
+    const request = ++shareRequest.current;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      copied = true;
+    } catch {
+      // Without clipboard access the same public link remains manually selectable.
+    }
+    if (request === shareRequest.current) setShare({ copied, url: url.toString() });
+  }
+
+  useLayoutEffect(() => {
     if (!open) return;
+    try {
+      window.sessionStorage.setItem(READING_SESSION_KEY, currentPage?.document ?? "portada");
+    } catch {
+      // A blocked session store should never prevent reading.
+    }
+  }, [open, currentPage]);
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "ArrowLeft") goToPage(pageIndex - 1);
-      if (event.key === "ArrowRight") goToPage(pageIndex + 1);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [closeAlmanac, goToPage, open, pageIndex]);
+  useLayoutEffect(() => {
+    const area = readerAreaRef.current;
+    if (area) {
+      area.scrollTop = 0;
+      area.scrollLeft = 0;
+    }
+  }, [open, pageIndex, imageZoom, textMode]);
+
+  useLayoutEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus({ preventScroll: true });
+  }, [searchOpen]);
+
+  useLayoutEffect(() => {
+    if (share && !share.copied) {
+      shareInputRef.current?.focus({ preventScroll: true });
+      shareInputRef.current?.select();
+    }
+  }, [share]);
 
   return (
     <>
       <button
         ref={triggerRef}
-        className="almanac-trigger"
+        className="almanac-trigger action-red"
         type="button"
         onClick={openAlmanac}
         aria-haspopup="dialog"
@@ -70,15 +167,15 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
           returnFocus={triggerRef}
         >
           <section
-            className="almanac-reader"
+            className={`almanac-reader${currentPage ? " has-editorial-note" : ""}`}
+            onKeyDown={handleReaderKeys}
           >
             <header className="almanac-toolbar">
               <div>
-                <span>ARCHIVO LUMBRE / EDICIÓN 01</span>
+                {currentPage && <span>ARCHIVO LUMBRE / EDICIÓN 01</span>}
                 <strong id="almanac-title">Almanaque de fuego</strong>
               </div>
-              <label>
-                <span className="sr-only">Ir a una página del almanaque</span>
+              <div className="almanac-index-controls">
                 <select
                   value={pageIndex}
                   onChange={(event) => goToPage(Number(event.target.value))}
@@ -91,21 +188,50 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
                     </option>
                   ))}
                 </select>
-              </label>
-              {currentPage && (
+                <button ref={searchToggleRef} type="button" className="almanac-secondary" aria-expanded={searchOpen}
+                  aria-controls={searchOpen ? "almanac-search" : undefined} onClick={() => setSearchOpen((current) => !current)}>
+                  Buscar lámina
+                </button>
+              </div>
+              {currentPage && !textMode && (
                 <button
                   className="almanac-zoom"
                   type="button"
                   aria-pressed={zoomed}
-                  onClick={() => setZoomed((current) => !current)}
+                  aria-label={zoomed ? "Ajustar página" : "Ampliar para leer"}
+                  onClick={toggleZoom}
                 >
-                  {zoomed ? "Ajustar página" : "Ampliar para leer"}
+                  <span className="almanac-zoom-full">{zoomed ? "Ajustar página" : "Ampliar para leer"}</span>
+                  <span className="almanac-zoom-compact">{zoomed ? "Ajustar" : "Ampliar"}</span>
                 </button>
               )}
               <button className="almanac-close" type="button" onClick={closeAlmanac} aria-label="Cerrar almanaque" autoFocus>×</button>
+              {searchOpen && <div id="almanac-search" className="almanac-search" role="search" aria-label="Índice del Almanaque">
+                <label className="sr-only" htmlFor="almanac-search-input">Buscar por número, título o tema</label>
+                <input id="almanac-search-input" ref={searchInputRef} type="search" value={search}
+                  placeholder="Número, título o tema" onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && matches.length === 1) {
+                      event.preventDefault();
+                      showSearchResult(matches[0].index);
+                    } else if (event.key === "Escape") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setSearchOpen(false);
+                      searchToggleRef.current?.focus({ preventScroll: true });
+                    }
+                  }} />
+                <p role="status">{!terms.length ? "Escribe para buscar una lámina." : matches.length === 1
+                  ? "1 lámina encontrada." : `${matches.length} láminas encontradas.`}</p>
+                {matches.length > 0 && <ul>{matches.map(({ page, index }) => (
+                  <li key={page.document}><button type="button" onClick={() => showSearchResult(index)}>
+                    {page.document} · {page.title}
+                  </button></li>
+                ))}</ul>}
+              </div>}
             </header>
 
-            <aside className="almanac-editorial-note" aria-label="Nota editorial">
+            {currentPage && <aside className="almanac-editorial-note" aria-label="Nota editorial">
               {currentPage?.document === "049"
                 ? <>Seguridad: cocina tanto pechuga como muslo de pollo a 74 °C internos, medidos con termómetro. Comprueba la parte más gruesa, sin tocar hueso. <a href="https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures" target="_blank" rel="noreferrer">Referencia: FoodSafety.gov.</a></>
                 : currentPage?.document === "050"
@@ -121,9 +247,9 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
                 : currentPage && Number(currentPage.document) >= 31 && Number(currentPage.document) <= 36
                 ? <>Mapa tradicional ilustrativo: los colores no representan zonas anatómicas exclusivas. Los distintos tipos de células gustativas están distribuidos por la lengua. No es una fórmula ni una escala de sensibilidad. <a href="https://www.nidcd.nih.gov/health/taste-disorders" target="_blank" rel="noreferrer">Referencia: NIDCD.</a></>
                 : <>Láminas normalizadas de archivo. Los tiempos y puntos de cocción ilustrados no sustituyen una guía de seguridad alimentaria ni el manual del equipo. <a href="https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/safe-temperature-chart" target="_blank" rel="noreferrer">Consultar temperaturas seguras.</a></>}
-            </aside>
+            </aside>}
 
-            <div className={`almanac-book${zoomed ? " is-zoomed" : ""}`} data-testid="almanac-book">
+            <div className={`almanac-book${imageZoom ? " is-zoomed" : ""}${textMode ? " is-text" : ""}`} data-testid="almanac-book">
               <button
                 className="almanac-turn previous"
                 type="button"
@@ -134,20 +260,29 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
                 <span aria-hidden="true">←</span><small>Anterior</small>
               </button>
 
-              <div className="almanac-page-scroll">
+              <div className="almanac-page-scroll" ref={readerAreaRef} tabIndex={0} role="region" aria-label="Área de lectura del Almanaque">
                 <article
                   key={pageIndex}
                   className={`almanac-sheet ${direction}`}
                   data-testid="almanac-page"
                   data-page={pageIndex}
                 >
-                  {currentPage ? (
+                  {currentPage && textMode && sections ? (
+                    <div className="almanac-reading-text">
+                      <p>DOC. {currentPage.document} · Versión de lectura</p>
+                      <h2>{currentPage.title}</h2>
+                      {sections.map(([title, content]) => <section key={title}>
+                        <h3>{title}</h3>
+                        <p>{content}</p>
+                      </section>)}
+                    </div>
+                  ) : currentPage ? (
                     <Image
                       src={currentPage.image}
                       alt={currentPage.alt}
                       width={currentPage.width}
                       height={currentPage.height}
-                      sizes={zoomed ? `${currentPage.width}px` : "(max-width: 850px) 92vw, 76vw"}
+                      sizes={imageZoom ? `${currentPage.width}px` : "(max-width: 850px) 92vw, 76vw"}
                       priority={pageIndex === 1}
                       unoptimized
                     />
@@ -160,7 +295,7 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
                         <h2>Almanaque<br /><em>de fuego</em></h2>
                         <span>{almanacPages.length} notas técnicas para observar, encender y cocinar con intención.</span>
                       </div>
-                      <button type="button" onClick={() => goToPage(1)}>Abrir el almanaque <span aria-hidden="true">→</span></button>
+                      <button className="action-red" type="button" onClick={() => goToPage(1)}>Abrir el almanaque <span aria-hidden="true">→</span></button>
                     </div>
                   )}
                 </article>
@@ -177,12 +312,31 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
               </button>
             </div>
 
-            <div className="almanac-progress">
-              <span aria-live="polite" data-testid="almanac-page-status">
-                {currentPage ? `DOC. ${currentPage.document} · ${currentPage.title}` : "PORTADA"}
-              </span>
-              <div aria-hidden="true"><i style={{ width: `${(pageIndex / lastPageIndex) * 100}%` }} /></div>
-              <strong>{String(pageIndex).padStart(2, "0")} / {lastPageIndex}</strong>
+            <div className="almanac-reader-footer">
+              {currentPage && <div className="almanac-reading-actions">
+                <button type="button" className="almanac-secondary" aria-label="Volver a portada" onClick={() => {
+                  goToPage(0);
+                  readerAreaRef.current?.focus({ preventScroll: true });
+                }}>Portada</button>
+                {sections && <button type="button" className="almanac-secondary" aria-pressed={textMode} onClick={() => {
+                  setReadingText((current) => !current);
+                  readerAreaRef.current?.focus({ preventScroll: true });
+                }}>{textMode ? "Ver lámina" : "Leer como texto"}</button>}
+                <button type="button" className="action-red" aria-label="Copiar enlace de esta lámina" onClick={copyCurrentPageLink}>Copiar enlace</button>
+              </div>}
+              {share && <div className="almanac-share-status">
+                {share.copied ? <p role="status">Enlace copiado.</p> : <label>
+                  No se pudo copiar automáticamente. Copia este enlace:
+                  <input ref={shareInputRef} value={share.url} readOnly />
+                </label>}
+              </div>}
+              <div className="almanac-progress">
+                <span className="sr-only" aria-live="polite" aria-atomic="true" data-testid="almanac-page-status">
+                  {currentPage ? `DOC. ${currentPage.document} · ${currentPage.title}` : "PORTADA"}
+                </span>
+                <div aria-hidden="true"><i style={{ width: `${(pageIndex / lastPageIndex) * 100}%` }} /></div>
+                <strong>{String(pageIndex).padStart(2, "0")} / {lastPageIndex}</strong>
+              </div>
             </div>
           </section>
         </ModalBackdrop>

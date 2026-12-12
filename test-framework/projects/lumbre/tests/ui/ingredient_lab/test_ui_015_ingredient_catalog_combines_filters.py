@@ -1,13 +1,16 @@
 import pytest
 from playwright.sync_api import expect
 
+from projects.lumbre.components.ingredient_lab import IngredientLab
+
 pytestmark = [pytest.mark.ui, pytest.mark.regression, pytest.mark.laboratory, pytest.mark.portal]
 
 
 @pytest.mark.case("UI-015", "Lab search, quantities, radar, alias and deletion")
 def test_lab_search_recalculation_and_alias(portal):
     page = portal
-    page.get_by_role("link", name="Entrar al laboratorio", exact=True).click()
+    lab = IngredientLab(page)
+    lab.open()
     search = page.get_by_role("searchbox", name="Buscar componente", exact=True)
     search.fill("zz-no-ingredient-zz")
     expect(page.get_by_test_id("ingredient-card")).to_have_count(0)
@@ -20,7 +23,7 @@ def test_lab_search_recalculation_and_alias(portal):
         if group.get_attribute("open") is None:
             group.locator("summary").click()
         card.get_by_role("button", name="Agregar", exact=True).click()
-        expect(group.locator("summary")).to_contain_text("1 seleccionados")
+        expect(group.locator("summary")).to_contain_text("1 seleccionado")
         name = card.locator("h3").text_content()
         grams = page.get_by_label(f"Gramos de {name}", exact=True)
         expect(grams).to_have_value("")
@@ -45,7 +48,7 @@ def test_lab_search_recalculation_and_alias(portal):
     expect(sheet).not_to_contain_text("codex-clipboard")
     page.get_by_role("button", name="Cerrar ficha técnica", exact=True).click()
     page.reload()
-    page.get_by_role("link", name="Entrar al laboratorio", exact=True).click()
+    lab.open()
     expect(page.get_by_test_id("session-blends")).to_contain_text("Prueba pimientas")
     page.get_by_role("button", name="Eliminar blend Prueba pimientas", exact=True).click()
     expect(page.get_by_test_id("session-blends")).to_have_count(0)

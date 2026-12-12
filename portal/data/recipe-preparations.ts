@@ -10,26 +10,12 @@ export type RecipePreparation = {
   sources: RecipeSourceId[];
 };
 
-export const recipeSources = {
-  handling: { title: "USDA FSIS · Manejo de alimentos y sobrantes", url: "https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/steps-keep-food-safe", scope: "Refrigeración, separación de crudos y recalentado." },
-  outdoor: { title: "CDC · Carbón y monóxido de carbono", url: "https://www.cdc.gov/carbon-monoxide/about/index.html", scope: "Nunca quemar carbón en interiores." },
-  tamales: { title: "Rick Bayless · Tamales de elote", url: "https://www.rickbayless.com/recipe/fresh-corn-tamales/", scope: "Referencia del uso de elote fresco y cocción al vapor; versión y proporciones propias." },
-  pozole: { title: "Rick Bayless · Técnica de pozole", url: "https://www.rickbayless.com/recipe/classic-white-pozole-with-all-the-trimmings/", scope: "Cocción de maíz pozolero y control del líquido; aquí se usa maíz precocido y adobo propio." },
-  plank: { title: "Weber · Salmón sobre tabla", url: "https://www.weber.com/US/en/recipes/seafood/cedar-planked-salmon/weber-106580.html", scope: "Uso de tabla culinaria de cedro, no madera de construcción." },
-  temperatures: { title: "FoodSafety.gov · Temperaturas internas mínimas", url: "https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures", scope: "Temperaturas de seguridad y reposo; no valida esta formulación." },
-  seafood: { title: "FDA · Preparación segura de pescados y mariscos", url: "https://www.fda.gov/food/buy-store-serve-safe-food/selecting-and-serving-fresh-and-frozen-seafood-safely", scope: "Manejo y cocción de pescados y mariscos." },
-  grill: { title: "Weber · Cocción directa e indirecta", url: "https://www.weber.com/US/en/blog/tips-techniques/how-to-cook-anything-on-your-grill-mastering-direct-indirect-and-2-zone-grilling/weber-2417449.html", scope: "Configuración de zonas de calor; cantidades y sazón son propuestas Lumbre." },
-  vegetables: { title: "Weber · Verduras a la parrilla", url: "https://www.weber.com/US/en/blog/tips-techniques/top-tips-for-grilling-vegetables/weber-48939.html", scope: "Corte y manejo de vegetales sobre la parrilla." },
-  smoke: { title: "USDA FSIS · Ahumado de carne y aves", url: "https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/smoking-meat-and-poultry", scope: "Control de temperatura del ahumador y de los alimentos." },
-  brick: { title: "Weber · Pollo bajo peso", url: "https://www.weber.com/US/en/recipes/poultry/chicken-under-bricks/weber-2032.html", scope: "Referencia de técnica; no se reproduce la receta original." },
-} as const;
-export type RecipeSourceId = keyof typeof recipeSources;
+import type { RecipeSourceId } from "./recipe-sources.ts";
+export { recipeSources, recipeEditorialNote, recipeSafetyNote, type RecipeSourceId } from "./recipe-sources.ts";
 export { recipeBlendRecommendations, recipeBlendIngredient, recipeBlendUsage } from "./recipe-blends.ts";
 import { recipeBlendRecommendations, recipeBlendIngredient } from "./recipe-blends.ts";
 // Preserve revision-2 inputs; revision-3 adaptations are explicit below.
 const legacyBlendIngredient = "Sazonador multiuso LMB-F-001 al gusto, en lugar de sal, pimienta y ajo granulado por separado";
-export const recipeEditorialNote = "Propuesta culinaria Lumbre · revisión 1. Cantidades y tiempos orientativos desarrollados para este recetario; todavía no probada en cocina. Las fuentes respaldan técnicas y seguridad, no el resultado de esta receta. La imagen es ilustrativa.";
-export const recipeSafetyNote = "Usa el asador únicamente al aire libre. Lava los vegetales; separa alimentos crudos y listos para comer. Descongela y marina en refrigeración a 4 °C o menos. Usa un termómetro: el color y los minutos no sustituyen la temperatura interna. Refrigera sobrantes antes de 2 horas (1 hora si el ambiente supera 32 °C); recalienta a 74 °C. Usa lácteos pasteurizados y revisa las etiquetas por alérgenos.";
 
 // Each entry is explicit: no fallback recipe or title-driven generation at runtime.
 // Compact authoring helper splits only lists; it never invents ingredients or steps.
@@ -416,17 +402,17 @@ export const baseRecipePreparations: Record<number, RecipePreparation> = {
     "Pasa a directo y dora 1–2 minutos por cara. Termina donde sea necesario hasta al menos 63 °C internos.",
     "Reposa 15 minutos, separa el hueso y corta. Ajusta con parte de la sal restante según gusto, no necesariamente toda.",
   ], "Res: 63 °C y mínimo 3 minutos de reposo; el sellado inverso no elimina ese requisito."),
-  39: recipe(10, "11–15 h", "30 min preparación · 10–14 h cocción · 30 min reposo", "Indirecto estable a 125–140 °C con encino para cocinar.", "4 kg de brisket con grasa recortada a 6 mm | 32 g de sal | 25 g de pimienta gruesa | 250 ml de agua", [
+  39: recipe(10, "11–15 h", "30 min preparación · 10–14 h cocción · 30 min reposo", "Indirecto estable a 125–140 °C, con tapa y aporte de humo. El encino es una opción, no un requisito.", "4 kg de brisket con grasa recortada a 6 mm | 32 g de sal | 25 g de pimienta gruesa | 250 ml de agua", [
     "Retira grasa dura y bordes muy delgados. Sazona con sal y pimienta. Coloca una bandeja para grasa bajo la rejilla.",
-    "Ahúma 5–7 horas hasta que la corteza esté firme. No prometas una hora exacta: temperatura exterior y grosor cambian la duración.",
+    "Ahúma 5–7 horas hasta que la corteza esté firme. Usa la fuente de humo admitida por tu equipo; si admite madera adicional, elige encino u otra madera apta para cocinar, sin tratar. La temperatura exterior y el grosor cambian la duración.",
     "Envuelve en doble aluminio con agua y continúa 4–7 horas. Empieza a comprobar ternura desde 90 °C internos.",
     "Retira cuando la sonda entre fácilmente, orientativamente 93–96 °C. Reposa 30 minutos y rebana contra la fibra; mantén las porciones calientes para servir.",
   ], "La temperatura de ternura no es un mínimo sanitario: res requiere al menos 63 °C y 3 minutos de reposo; este corte necesita más cocción para ablandarse.", ["smoke", "temperatures"]),
-  40: recipe(8, "8–10 h", "25 min preparación · 7–9 h cocción · 35 min reposo", "Indirecto a 130–145 °C con manzano.", "2.5 kg de espaldilla de cerdo | 20 g de sal | 8 g de paprika | 5 g de pimienta | 2 manzanas | 100 ml de vinagre de manzana | 150 ml de agua | 400 g de col | 20 g de miel", [
-    "Sazona cerdo con sal, paprika y pimienta. Ahúma 4 horas lejos de la brasa directa.",
-    "Pon en charola con manzanas en gajos, agua y la mitad del vinagre. Tapa y cocina 3–5 horas hasta muy tierno.",
+  40: recipe(8, "8–10 h", "25 min preparación · 7–9 h cocción · 35 min reposo", "Indirecto a 130–145 °C con tapa y aporte de humo. Puedes elegir manzano u otra madera apta si el equipo la admite.", "2.5 kg de espaldilla de cerdo | 20 g de sal | 8 g de paprika | 5 g de pimienta | 2 manzanas (opcionales) | 100 ml de vinagre suave (p. ej., de manzana) | 150 ml de agua | 400 g de col | 20 g de miel", [
+    "Sazona cerdo con sal, paprika y pimienta. Ahúma 4 horas lejos de la brasa directa con la fuente de humo admitida por tu equipo.",
+    "Pon el cerdo en una charola con el agua y la mitad del vinagre. Para la variante con manzana, agrega aquí los gajos. Tapa y cocina 3–5 horas hasta que esté muy tierno.",
     "Rebana la col limpia y mezcla con el vinagre restante y miel. Refrigera mientras termina la carne.",
-    "Reposa el cerdo 35 minutos, deshebra y mezcla con manzana y jugos desgrasados. Sirve con la col crujiente.",
+    "Reposa el cerdo 35 minutos y deshebra. Ajusta la jugosidad con parte del líquido desgrasado y, si usaste manzana, incorpórala ahora. Sirve con la col crujiente.",
   ], "Busca 93–96 °C y poca resistencia para deshebrar; mínimo sanitario del cerdo: 63 °C y 3 minutos de reposo.", ["smoke", "temperatures"]),
   41: recipe(6, "5–6 h", "30 min preparación · 4–5 h cocción · 30 min reposo", "Indirecto a 140–150 °C.", "2 kg de chamorro de cerdo en piezas | 5 guajillos sin semillas | 300 ml de agua caliente | 3 dientes de ajo | 40 ml de vinagre | 14 g de sal | 2 g de comino", [
     "Remoja guajillos 15 minutos. Licúa con agua, ajo, vinagre, sal y comino; unta el chamorro.",
@@ -524,11 +510,11 @@ export const baseRecipePreparations: Record<number, RecipePreparation> = {
     "Asa 3–4 minutos por lado hasta que se marquen y cedan ligeramente. Evita fuego alto para no quemar los azúcares.",
     "Retira, reposa 2 minutos y baña con la miel de romero. Sirve tibios.",
   ], "La pulpa debe seguir sosteniendo su forma y estar caliente al centro.", ["grill", "vegetables"]),
-  7: recipe(4, "45 min", "20 min preparación · 15 min cocción · 10 min reposo", "Dos zonas, directa alta para dorar e indirecta para terminar.", "2 ribeyes de 400 g y 3 cm de grosor | 8 g de sal | 2 g de pimienta | 50 g de mantequilla suave | 1 chile morita seco | 100 ml de agua caliente | 1 diente de ajo | 10 ml de aceite", [
-    "Remoja el morita 10 minutos en el agua; escurre, quita semillas y pica. Mezcla con mantequilla y ajo rallado.",
+  7: recipe(4, "45 min", "20 min preparación · 15 min cocción · 10 min reposo", "Dos zonas, directa alta para dorar e indirecta para terminar.", "2 ribeyes de 400 g y 3 cm de grosor | 8 g de sal | 2 g de pimienta | 50 g de mantequilla suave (acabado opcional) | 1 chile morita seco (acabado opcional) | 100 ml de agua caliente (acabado opcional) | 1 diente de ajo (acabado opcional) | 10 ml de aceite", [
+    "Prepara el asador para dos zonas. Si quieres el acabado de morita, remoja el chile 10 minutos, escurre, quita semillas, pica y mezcla con mantequilla y ajo rallado.",
     "Seca los ribeyes y sazona con sal, pimienta y aceite. Mantén la mantequilla separada de la carne cruda.",
     "Dora 3–4 minutos por lado y termina en indirecto hasta el punto interno de seguridad. Mide por el costado del corte.",
-    "Reposa 10 minutos y reparte la mantequilla de morita sobre la carne caliente. Rebana para compartir.",
+    "Reposa 10 minutos y rebana para compartir. Si preparaste la mantequilla, repártela sobre la carne caliente.",
   ], "Res: 63 °C como mínimo y reposo de al menos 3 minutos."),
   8: recipe(4, "45 min", "15 min preparación · 20 min cocción · 10 min reposo", "Dos zonas, directa media-alta.", "800 g de arrachera natural sin inyectar | 12 cebollas cambray | 25 ml de aceite | 8 g de sal | 2 g de pimienta | 2 limones", [
     "Limpia las cebollas conservando parte del tallo. Seca la carne y reparte aceite, sal y pimienta entre ambos.",
@@ -638,6 +624,18 @@ export const baseRecipePreparations: Record<number, RecipePreparation> = {
     "Añade el provolone en rebanadas y calienta 5–7 minutos hasta que burbujee y empiece a dorar.",
     "Tuesta el pan en una zona limpia de la parrilla y sirve al momento; coloca el sartén sobre una base térmica.",
   ], "Queso fundido y burbujeante; no dejes enfriar y recalentar repetidamente.", ["grill", "vegetables"]),
+  101: recipe(6, "4 h 30 min–5 h 30 min", "20 min preparación · 4–5 h cocción · 10 min reposo; precalentamiento aparte", "Indirecto con tapa a 115–135 °C; 125 °C como punto de partida. Mantén las costillas fuera de la zona de brasas.", "2 kg de costillar de cerdo crudo con hueso (2 piezas similares) | 10 ml de aceite neutro | 120 ml de salsa BBQ comercial | 12 g de sal de mar | 4 g de pimienta negra", [
+    "Retira la membrana del lado de los huesos si está presente. Seca las costillas, úntalas con una película fina de aceite y sazona con sal y pimienta. Refrigera hasta que el asador esté listo.",
+    "Precalienta el asador en exterior; estabiliza la zona indirecta y coloca una charola apta para recoger grasa. Acomoda los costillares con el hueso hacia abajo y espacio entre piezas, cierra la tapa y vigila la temperatura cerca de la rejilla. Si no caben en la zona indirecta sin apilar, cocina por tandas.",
+    "Comprueba la ternura a partir de las 3½ horas con una sonda entre los huesos. Cuando la carne esté cerca del punto buscado, barniza en capa fina con una porción de salsa. Termina 15–20 minutos en indirecto, vigilando que el barniz no se queme. Este acabado está incluido en el tiempo de cocción.",
+    "Retira solo después de comprobar la temperatura interna mínima y cuando la sonda entre con poca resistencia. Deja reposar 10 minutos, corta entre los huesos y sirve con la salsa reservada por separado, que no haya tocado carne cruda ni utensilios contaminados.",
+  ], "Cerdo en corte entero: al menos 63 °C en la parte más gruesa de la carne, sin tocar el hueso, y reposo de al menos 3 minutos. La ternura tarda más y depende del costillar; el tiempo estimado no sustituye una medición.", ["ribs", "grill", "temperatures", "smoke"]),
+  102: recipe(4, "1 h 35 min–1 h 50 min", "15 min preparación · 75–90 min cocción · 5 min reposo; precalentamiento aparte", "Indirecto con tapa y aporte de humo a 135–145 °C. Prepara 140 °C como punto de partida; evita el contacto con la brasa directa.", "1 kg de alitas de pollo separadas, con hueso | 15 ml de aceite neutro | 8 g de sal de mar | 2 limones", [
+    "No laves el pollo. Seca las alitas con papel, mezcla con una película fina de aceite y sazona con sal. Refrigera hasta que el asador esté listo.",
+    "Estabiliza el asador al aire libre. Usa la fuente de humo compatible con el equipo; si admite madera adicional, utiliza una madera suave apta para cocinar. Distribuye las alitas en una capa separada sobre la zona sin brasas y cierra la tapa. Si no caben sin amontonarse, haz tandas.",
+    "Vigila la temperatura de la rejilla y empieza a medir el interior cerca de los 75 minutos. Inserta la punta del termómetro de lado en la parte más gruesa, sin tocar el hueso; comprueba varias piezas, en especial las más grandes.",
+    "Retira las alitas de la parrilla cuando alcancen el mínimo interno. Pásalas a una fuente limpia, reposa 5 minutos y sirve con los limones lavados y cortados aparte. No hace falta salsa ni glaseado.",
+  ], "Alitas: al menos 74 °C en la parte más gruesa, sin tocar hueso. Retira sólo las piezas que alcancen esa temperatura; los minutos y el color no sustituyen la lectura del termómetro.", ["wings", "smoke", "temperatures"]),
 };
 
 // Only explicitly reviewed records change; optional variants retain the base.
