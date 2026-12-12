@@ -79,3 +79,62 @@ Límites: no se midió conversión, no se probó en teléfonos físicos, lectore
 pantalla ni todos los niveles de zoom. La matriz completa de ingredientes,
 recetas y documentos no se reejecutó para este cambio; no sustituye una auditoría
 de accesibilidad humana. No se ejecutaron pruebas contra la tienda pública.
+
+## Seguimiento del piloto: navegación y sistema visual
+
+La [auditoría de redundancias y primera visita](PORTAL_REDUNDANCY_AUDIT.md)
+registra los ajustes posteriores de navegación y fichas, y el estudio
+sintético reproducible.
+
+- **Orden real y menú.** Tienda → Recetario → Carne → Fuego → Blend Creator →
+  Método. El encabezado y el pie usan la misma lista, con sección actual
+  marcada al desplazarse. Se mantienen los enlaces existentes, incluido
+  `#presentacion` dentro de Método. El acceso al Almanaque sigue en el encabezado.
+- **Saltos.** Un solo manejo de anclas resuelve enlace directo, clic y
+  Atrás/Adelante. El desplazamiento respeta la altura medida del encabezado y
+  pasa el foco al destino. El ancla de Blend Creator permanece montada mientras
+  carga; Carne es ligera y se monta con la página para no desplazar Fuego.
+- **Escala visual.** Carne, Fuego y Recetario usan los mismos márgenes, tamaños
+  de título y controles. Se conserva la monoespaciada del tema de etiqueta
+  (no faltaba un archivo de fuente); la diferencia venía de jerarquía y espaciado.
+  Los campos de los calculadores tienen 48 px de alto y los controles principales
+  al menos 44 px. Blend Creator usa textos de acción y contadores más legibles.
+- **Pantalla compacta.** Se reduce el espacio del bloque de bienvenida en
+  teléfonos estrechos y bajos para que el primer botón de compra se vea
+  completo. No se agregan controles flotantes.
+- **Acciones dentro de fichas.** Los saltos a calculadores, las fichas relacionadas
+  y el regreso tienen texto en frase y flecha decorativa. Conservan el área de
+  44 × 44 px y el foco visible; los grupos se apilan en móvil. UI-116 comprueba
+  presentación, contraste y navegación por teclado en 320 y 1440 px.
+
+UI-111 comprueba 320×568, 390×844, 768×1024 y 1440×900, incluyendo teclado,
+menú, historial, saltos, foco y sección activa. UI-063 cubre el primer salto
+desde un portal recién abierto. La revisión tipográfica se puede repetir con
+`portal/scripts/check-label-typography.py`; incluye vistas de impresión.
+
+## Seguimiento: botones de acción rojos
+
+Regla compartida en `portal/static/action-controls.css`: las acciones disponibles
+usan rojo Lumbre con texto blanco, borde, estados de interacción y foco visible.
+En los fondos oscuros se añade un contorno más claro. Filtros, paginación y
+controles de cerrar, cancelar o eliminar mantienen su distinción. Los botones
+de acción inactivos no conservan el relleno rojo y tienen borde discontinuo.
+Las fuentes y los enlaces de lectura siguen como enlaces, no como llamadas a la acción.
+
+- **Tienda y Recetario:** «Ver ficha» y «Ver receta» ya no parecen texto al pie
+  de la imagen; compra conserva su enlace directo y recibe un foco visible en
+  fondo blanco. Las sugerencias de búsqueda no cambian de contenido.
+- **Fichas y calculadoras:** calcular, copiar, construir, guardar, editar e
+  imprimir comparten el tratamiento. «Usar sugerida» es un botón separado del
+  campo que modifica. «Imprimir ficha» es rojo en pantalla y sus controles se
+  mantienen fuera de la impresión.
+- **Blend Creator:** «Ficha», «Agregar», revisar, guardar e imprimir se
+  distinguen de retirar y eliminar. El sazonador recomendado regresa a la
+  ficha técnica, con la etiqueta correcta.
+- **Almanaque:** el acceso y la acción de abrir la portada son visibles; el
+  control compacto distingue «Ampliar» y «Ajustar», con áreas táctiles y foco
+  visibles. No se alteró el arte de las láminas.
+
+UI-117 comprueba el color, las áreas táctiles, la separación de estados, la
+impresión de ficha y los enlaces de lectura en Chromium a 320 y 1440 px. La
+revisión visual añadió 390 px y cubrió todo el portal local. Sin despliegue.

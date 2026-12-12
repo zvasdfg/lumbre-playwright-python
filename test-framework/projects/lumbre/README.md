@@ -59,16 +59,16 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-028 | home | 3 | Nombre y compra del primer producto sin scroll en 320×640, 390×667 y 390×844; sin overlays ni desbordamiento |
 | UI-029 | recipes | 2 | Escape cierra ficha y devuelve foco al disparador |
 | UI-030 | commerce | 2 | Cuatro productos de producción en catálogo local |
-| UI-031 | ingredient_lab | 2 | Fotografías distintas para los 60 ingredientes |
+| UI-031 | ingredient_lab | 2 | Láminas distintas para los 60 ingredientes: tarjeta A, ficha A/B, carga diferida y rótulos |
 | UI-032 | commerce | 2 | Cuatro fotos de producto distintas y cargadas |
 | UI-033 | fire_planner | 2 | Eliminar/deshacer, recargar, duplicar y cancelar |
-| UI-034 | recipes | 1 M | Las 100 fichas paginadas en dos tamaños, contenido y foco |
+| UI-034 | recipes | 1 M | Las 14 fichas del recetario rápido a 390 px, contenido y foco |
 | UI-052 | home | 2 | Privacidad local y compra externa en footer |
 | UI-053 | recipes | 2 | Paginación, producto vinculado y retorno al contexto |
 | UI-054 | ingredient_lab | 2 | Expandir/contraer familia y encontrar comino |
 | UI-055 | almanac | 2 | Límites del lector e imágenes |
 | UI-060 | ingredient_lab | 2 | Vista A4 guardada y llamada a imprimir |
-| UI-063 | home | 10 | Primera navegación a cinco anclas en dos tamaños |
+| UI-063 | home | 12 | Primera navegación a seis anclas en dos tamaños |
 | UI-064 | fire_planner | 48 M | Equipos, objetivos y combustible válido con presupuesto |
 | UI-065 | fire_planner | 10 | Soportes, unidades y etapas ordenadas |
 | UI-066 | fire_planner | 1 | Máximo de 12 etapas y retiro |
@@ -108,6 +108,19 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-103 | home | 8 | PDF: cuatro productos, receta, dos blends y plan |
 | UI-104 | almanac | 2 | Chunk lento: busy explícito y planificador aún usable |
 | UI-105 | home | 5 | Retícula en 320/390/768/1024/1440 px, atajos visibles, Almanaque sin superposición, Escape, ficha explícita y contraste del resultado |
+| UI-107 | recipes | 2 | De la ficha de cerdo a costillar, compra para 8 y estimación de fuego sin elegir de nuevo |
+| UI-108 | ingredient_lab | 2 | Los gramos se editan junto al ingrediente recién agregado, sin duplicar campos |
+| UI-109 | fire_planner | 2 | Mismas 14 preparaciones, porción y personas en Carne, Fuego y Recetario; acompaña sin cambiar el peso de res |
+| UI-110 | fire_planner | 2 | Fuego rápido por equipo, confirmación de kamado, offset, horneado, incompatibilidades y editor avanzado separado |
+| UI-111 | home | 4 | Orden de menú y secciones, compra sin scroll, teclado, foco e historial |
+| UI-112 | recipes | 2 | Tandas de costillas, brisket y pulled pork, porción cocida frente a compra cruda, guarniciones y marinados |
+| UI-122 | home | 4 por motor | Primer toque o clic del menú móvil en dos tamaños |
+| UI-123 | recipes | 2 por motor | Búsqueda de costillar de cerdo: horno en tarjeta, ficha y sugerencias; método explícito incompatible no se ofrece |
+| UI-124 | recipes | 2 | Ida y vuelta entre receta al horno y calculador sin sustituir equipo |
+| UI-125 | fire_planner | 4 | Equipo y combustible en salto a avanzado para cuatro equipos |
+| UI-126 | home | 4 | Atajos en dos columnas y primera compra sin scroll |
+| UI-132 | home | 1 por motor | Cierre del menú móvil al actuar fuera o pulsar Escape |
+| UI-133–135 | fire_planner | 3 | Protección del borrador, equipo no compatible y confirmación del montaje |
 
 Fuentes ejecutables: [home](tests/ui/home), [recipes](tests/ui/recipes),
 [ingredient_lab](tests/ui/ingredient_lab), [fire_planner](tests/ui/fire_planner),
@@ -139,15 +152,15 @@ seriales. accessibility/print_pdf seleccionan contratos transversales.
 
 | Selección de CI | Ejecuciones |
 | --- | --- |
-| framework_unit or (portal and not matrix and not specialized) | 214 |
-| portal and matrix | 214: planner 48 + ingredientes 60 + recetas 1 + almanaque 105 |
+| framework_unit or (portal and not matrix and not specialized) | 301 |
+| portal and matrix | 319: planner 48 + ingredientes 60 + recetas 1 + almanaque 210 |
 | portal and specialized | 8 |
-| portal and cross_browser | 28 por motor; ya incluidas en Chromium general |
+| portal and cross_browser | 33 por motor; ya incluidas en Chromium general |
 | store | 24, ejecución manual de solo lectura |
 
 Los ocho grupos seriales llaman scripts retenidos mediante support/specialized.py;
-no son otra suite ni ocho únicas interacciones. UI-034 recorre 100 recetas en
-dos tamaños dentro de una ejecución. UI-092 sí parametriza cada documento/tamaño.
+no son otra suite ni ocho únicas interacciones. UI-034 recorre el recetario
+completo en una ejecución. UI-092 sí parametriza cada documento/tamaño.
 Los conteos no deben intercambiarse con el número de comportamientos.
 
 ## Contratos y límites actuales
