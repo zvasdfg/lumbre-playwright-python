@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import expect
 
+from .first_visit_food import review_group_recipe
+
 
 TIMEOUT = 4000
 PRODUCTS = tuple(f"LMB-F-{n:03}" for n in range(1, 5))
@@ -380,20 +382,22 @@ async def print_group_plan(v):
     await v.step("Enviar Hamburguesas al calculador de carne", dialog.get_by_role("button", name="Calcular carne para esta receta", exact=True).click(timeout=TIMEOUT))
     meat = v.page.locator("#carne")
     await v.step("Capturar ocho comensales", meat.get_by_label("Personas", exact=True).fill("8", timeout=TIMEOUT))
+    purchase = await text(meat.locator(".meat-amount strong"))
+    v.observe("Compra para ocho personas", purchase)
     await v.step("Reabrir la receta desde el cálculo de compra", meat.get_by_role("button", name="Ver receta", exact=True).click(timeout=TIMEOUT))
     await expect(dialog).to_be_visible(timeout=TIMEOUT)
-    personal = dialog.locator(".connected-context").filter(has_text="Tu cálculo de compra")
+    personal = dialog.get_by_role("region", name="Herramientas para esta receta", exact=True)
     v.observe("Planeación personalizada en pantalla", await text(personal))
-    labeled_base = await dialog.get_by_role("button", name="Imprimir receta base", exact=True).is_visible()
+    labeled = await dialog.get_by_role("button", name="Imprimir mi receta", exact=True).is_visible()
     await print_view(v)
-    rinde = await text(dialog.locator(".recipe-sheet-meta"))
-    shows_personal = await personal.is_visible()
-    v.observe("Qué imprime", f"{rinde}. Cálculo de los 8 comensales visible: {shows_personal}.")
-    if not shows_personal and not labeled_base:
-        v.friction("impresion-no-lleva-calculo-del-grupo", "En pantalla conviven el cálculo personalizado y la receta base; al imprimir se conserva sólo la ficha base. No se puede inferir que el botón entregue la planeación de ocho personas.")
+    discrepancies = await review_group_recipe(v, dialog, 8, purchase, burgers=True, printing=True)
+    if not labeled:
+        discrepancies.append("no aparece «Imprimir mi receta» antes de imprimir")
+    if discrepancies:
+        v.friction("impresion-no-lleva-calculo-del-grupo", "Hamburguesas para ocho: " + "; ".join(discrepancies) + ".")
         await v.capture("impresion-sin-calculo-personalizado")
     await print_view(v, False)
-    v.recommend("Conservar la receta base sin reescalar temperaturas o tiempos.", "Cambiar el rótulo a «Imprimir receta base» cuando exista un cálculo personal y ofrecer por separado el plan de compra imprimible.")
+    v.recommend("Quiero llevar a la cocina las cantidades que vi al comprar.", "Mantener el grupo, el peso y el pan en la ficha impresa, con los tiempos de cocción como referencia por tanda.")
 
 
 async def print_keyboard(v):
@@ -457,7 +461,7 @@ CASES = [
     case("Diego Solano", 10, "UX de planificación temporal", (1280, 800), "Calcula si puede preparar el pavo según lo leído en tarjeta y ficha", "Diferencia entre tiempo de cocción y preparación total", card_timing, "recetas"),
     case("Sara Nava", 8, "Diseño editorial de impresión", (1440, 900), "Emula la impresión de una ficha comercial compartida", "Identidad conservada sin botones de compra", print_product, "tienda", "impresión"),
     case("Luis Iturbe", 19, "Diseño de documentación de proceso", (1366, 768), "Examina si imprimir una receta elimina la seguridad", "Presencia y orden de controles editoriales", print_recipe_safety, "recetas", "impresión"),
-    case("Lorena Vallejo", 12, "Diseño de formularios y documentos", (1024, 768), "Planea ocho hamburguesas y comprueba qué dice la impresión", "Límite explícito de la receta base", print_group_plan, "recetas", "impresión"),
+    case("Lorena Vallejo", 12, "Diseño de formularios y documentos", (1024, 768), "Planea ocho hamburguesas y comprueba qué dice la impresión", "Compra, personas y panes en la ficha impresa", print_group_plan, "recetas", "impresión"),
     case("Tomás Esparza", 7, "Accesibilidad en flujos de salida", (1280, 800), "Solicita impresión sin ratón; la llamada se intercepta localmente", "Activación por teclado y foco", print_keyboard, "recetas", "teclado e impresión"),
     case("Nadia Murillo", 11, "Diseño de continuidad documental", (768, 1024), "Abre una receta desde producto y verifica que sólo se imprima la actual", "Aislamiento de ficha y jerarquía de impresión", print_nested_sheet, "tienda", "impresión"),
 ]

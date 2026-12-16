@@ -4,7 +4,7 @@ import re
 
 from playwright.async_api import expect
 
-from .first_visit_food import recipe_search
+from .first_visit_food import recipe_search, review_group_recipe
 
 
 # Verified public labels and ordinary Mexican search vocabulary. Additional words
@@ -192,7 +192,7 @@ async def scale_event(v):
         await v.step("Verificar si la propia receta sí pide pan", btn(panel, "Ver receta").click())
         ingredients = await words(v.page.get_by_role("dialog", name=food[1], exact=True).locator(".recipe-ingredients"))
         if re.search(r"\bpan(?:es)?\b", ingredients, re.I):
-            v.friction("cocina-lista-hamburguesa-sin-pan", "La lista copiada de hamburguesas no incluye el pan que pide la ficha. Es lista de carne y guarniciones, no una compra completa de la receta.")
+            v.friction("cocina-lista-hamburguesa-sin-pan", "La lista copiada de hamburguesas no incluye el pan que pide la ficha.")
 
 
 async def cross_cook(v):
@@ -365,27 +365,28 @@ async def build_advanced(v):
 
 async def print_plan(v):
     food = dish(v, 8)
+    count = people(v, minimum=5)
     await v.go("carne")
     await choose(v, meat(v), food)
-    await headcount(v, people(v, minimum=5))
+    await headcount(v, count)
+    purchase = await words(meat(v).locator(".meat-amount strong"))
+    v.observe("Compra antes de imprimir", f"{count} personas · {purchase}")
     await v.step("Abrir receta desde la lista personalizada", btn(meat(v), "Ver receta").click())
     sheet = v.page.get_by_role("dialog", name=food[1], exact=True)
     personalize = sheet.get_by_role("region", name="Herramientas para esta receta", exact=True)
     v.observe("Cálculo en pantalla", await words(personalize))
-    label = btn(sheet, "Imprimir receta base")
+    label = btn(sheet, "Imprimir mi receta")
     if not await label.is_visible():
-        v.friction("cocina-impresion-no-advierte-alcance", "El control no aclara que el cálculo actual no pasa al documento base.")
+        v.friction("cocina-impresion-no-advierte-alcance", "Con una compra calculada no aparece «Imprimir mi receta».")
     else:
         await v.page.evaluate("() => { window.__panel500PrintCalls=0; window.print=()=>window.__panel500PrintCalls++; }")
         await v.step("Pedir impresión en vista de prueba, sin impresora", label.click())
         await v.page.wait_for_function("window.__panel500PrintCalls === 1")
     await v.step("Inspeccionar únicamente el contenido destinado a papel", v.page.emulate_media(media="print"))
-    v.observe("Resumen de la receta base", await words(sheet.locator(".recipe-sheet-meta")))
+    discrepancies = await review_group_recipe(v, sheet, count, purchase, burgers=food[0] == "res-molida", printing=True)
     v.observe("Secciones impresas", " | ".join(await sheet.get_by_role("heading", level=3).all_inner_texts()))
-    if await personalize.is_visible():
-        v.friction("cocina-impresion-confunde-guia-y-compra", "La planeación personalizada sigue en el documento, aunque el rótulo dice receta base.")
-    if mode(v) in {"sistematico", "comparador"} and not await personalize.is_visible():
-        v.friction("cocina-compra-no-imprimible", "La ficha base no imprime la compra personalizada y el calculador ofrece Copiar lista, sin una impresión conjunta. Para una salida de papel del grupo se requiere otro paso fuera del portal.")
+    if discrepancies:
+        v.friction("cocina-compra-no-imprimible", "Al imprimir: " + "; ".join(discrepancies) + ".")
     await v.step("Regresar a la vista de pantalla", v.page.emulate_media(media="screen"))
 
 
@@ -401,5 +402,5 @@ SCENARIOS = {
     "compare_cuts": ("Cortes para un mismo evento", "Comparar dos proteínas para los mismos comensales y volver a la alternativa elegida.", "Estado restaurable, porción manual, decisiones con hueso y límite de un solo plato por lista."),
     "rescue_input": ("Recuperación del cálculo", "Corregir un número fuera de rango sin perder la receta ni tomar un estimado aislado por completo.", "Mensaje visible, respuesta al plegar, botones reactivables y paso claro para verificar al grupo."),
     "build_advanced": ("Editor de fuego avanzado", "Preparar una sesión de fuego propia, a veces utilizando otra unidad de termómetro.", "Compatibilidad, duración, temperatura de trabajo y tratamiento del equipo no verificado."),
-    "print_plan": ("Impresión y cocina sin pantalla", "Conservar una receta legible en papel; distinguir el documento de la compra personalizada.", "Rótulo honesto, contenido que sí aparece al imprimir y utilidad fuera de línea."),
+    "print_plan": ("Impresión y cocina sin pantalla", "Llevar al asador una receta con la compra calculada para el grupo.", "Comensales, peso crudo e ingredientes personalizados en papel, sin botones de pantalla."),
 }

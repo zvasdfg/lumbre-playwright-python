@@ -31,9 +31,10 @@ def prioritize(data):
             "D035", "D025", "D030", "D034", "D029")
 
     if includes("D048", "impresion-no-lleva-calculo-del-grupo"):
-        add("Ganancia pequeña y clara", "Decir qué se imprime antes de imprimir",
-            "Lorena tenía un cálculo para ocho comensales; en modo impresión se mostró la receta base para cuatro y no el cálculo de compra. El documento base es válido, pero el botón no distingue esos alcances.",
-            "Usar «Imprimir receta base» si hay cálculo personal activo. Evaluar una salida de compra aparte que no haga pasar los tiempos base por tiempos personalizados.",
+        mismatch = next(f["observacion"] for f in by_id["D048"]["fricciones"] if f["id"] == "impresion-no-lleva-calculo-del-grupo")
+        add("Recetario", "La impresión debe corresponder a la compra personalizada",
+            mismatch,
+            "Para una compra calculada, rotular «Imprimir mi receta», conservar el grupo, la carne y los panes, y ocultar los controles en papel.",
             "D048")
 
     if includes("D076", "lab-busqueda-tildes"):

@@ -24,23 +24,31 @@ mientras dura la visita. No se transfieren datos de cálculo a Tiendanube.
   sazonador se indica al gusto. Se incluyen solo los acompañamientos activos,
   sin sumar ingredientes opcionales de la receta ni marinados. El modo de peso
   disponible identifica la carne que ya se tiene en vez de pedir comprarla.
-  La impresión de la lista es independiente de la ficha de receta base.
+  La lista y la ficha personalizada se imprimen por separado desde el mismo cálculo.
 - **Fuego.** La vista rápida solo pide preparación y equipo, y ofrece ahumar
   u hornear para el costillar de cerdo. Usa un kettle de 57 cm con briquetas
   por defecto, las referencias Weber cuando corresponden y los rangos
   aproximados de Lumbre en los demás casos. El nivel de combustible es para
   una tanda y no escala automáticamente con el peso. En offset, el estimado
   es únicamente de leña; la carga inicial de carbón depende del equipo y no
-  se suma como otra cocción completa. Los montajes no compatibles no muestran
-  cantidades. El horno eléctrico no genera un cálculo de combustible.
+  se suma como otra cocción completa. Si el equipo es incompatible, no se
+  muestran cantidades: se ofrecen equipos válidos para el método activo
+  y se distingue cuáles requieren confirmación. Elegir otro conserva corte,
+  método y peso, pero no hereda la confirmación del montaje anterior.
+  El horno eléctrico no genera un cálculo de combustible.
 - **Recetario.** La búsqueda precede a los filtros; el encabezado indica el
   número de resultados y «Limpiar» conserva la categoría. Fichas 103–116, redactadas para este flujo en
   `portal/data/quick-recipes.ts`: ingrediente principal por peso, método,
   punto de cocción, mini recetas de guarniciones, marinados opcionales en
   tres preparaciones, producto Lumbre y fuentes. Cada receta muestra la
   cocción en un rango separado de preparación y reposo. Las personas iniciales
-  son las de la tanda; el cálculo de un grupo personalizado se distingue en
-  pantalla sin reescribir las cantidades de la ficha. Son propuestas
+  son las de la tanda. Sin cálculo personalizado válido se conserva la ficha
+  de referencia. Con un grupo o peso disponible, «Imprimir mi receta» reproduce
+  las cantidades de la pantalla. Carne, aceite y marinado siguen el peso crudo;
+  pan y guarniciones siguen las personas o porciones completas, no el sobrante
+  de una pieza entera. Se respetan el recorte del brisket, el método de cocción,
+  la porción manual y los acompañamientos elegidos, incluido el chorizo opcional.
+  Las indicaciones «al gusto» se mantienen sin dosificar. Son propuestas
   no probadas en cocina y no publican fórmulas ni presentan sus dibujos a tinta
   como resultados de cocina. Cada tarjeta y ficha (incluido el PDF) usa una
   [ilustración técnica propia](RECIPE_ILLUSTRATIONS.md). Las fichas antiguas 001–102 y sus fotos se conservan en el
@@ -83,5 +91,5 @@ fuente y las aproximaciones. Los valores son de planeación, no garantías.
   una preferencia de planeación, no una recomendación nutricional. Cualquier
   porción manual sustituye a la sugerencia, no se multiplica de nuevo.
 - Recetario y Fuego comparten el cálculo activo. La receta impresa conserva
-  su tanda de referencia. Ni las horas de cocción ni el combustible se
+  el tiempo orientativo por tanda y la temperatura. Ni las horas de cocción ni el combustible se
   multiplican por persona o por kg.

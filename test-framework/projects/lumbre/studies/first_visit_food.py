@@ -29,6 +29,35 @@ async def visible_text(locator) -> str:
     return " ".join((await locator.inner_text(timeout=TIMEOUT)).split())
 
 
+async def review_group_recipe(visit, sheet, guests, purchase, *, burgers=False, printing=False):
+    """Compare visible recipe facts with the actual calculator result, not a second yield model."""
+    meta = sheet.locator(".recipe-sheet-meta")
+    ingredients = sheet.locator(".recipe-ingredients ul")
+    summary = await visible_text(meta) if await meta.is_visible() else ""
+    items = await visible_text(ingredients) if await ingredients.is_visible() else ""
+    context = sheet.get_by_role("region", name="Herramientas para esta receta", exact=True)
+    visit.observe("Rendimiento de la ficha", summary)
+    visit.observe("Ingredientes de la ficha", items)
+    discrepancies = []
+    group = f"{guests} {'persona' if guests == 1 else 'personas'}"
+    if not re.search(rf"\b{group}\b", summary):
+        discrepancies.append(f"encabezado sin {group}")
+    if not items.startswith(f"{purchase} de "):
+        discrepancies.append(f"ingredientes sin el peso de compra ({purchase})")
+    if burgers and f"Pan para hamburguesa: {guests} {'pza.' if guests == 1 else 'pzas.'}" not in items:
+        discrepancies.append(f"pan para hamburguesa distinto de {guests} piezas")
+    if not await context.is_visible():
+        discrepancies.append("resumen de compra oculto")
+    elif printing:
+        visit.observe("Resumen de compra impreso", await visible_text(context))
+    if printing:
+        controls = await sheet.locator("button:visible").count()
+        visit.observe("Botones visibles en papel", str(controls))
+        if controls:
+            discrepancies.append("botones visibles en papel")
+    return discrepancies
+
+
 def recipe_search(page):
     return page.locator("#recetas").get_by_role("textbox", name="Buscar recetas", exact=True)
 

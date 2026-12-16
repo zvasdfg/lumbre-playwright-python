@@ -35,7 +35,7 @@ antiguo checkpoint por su hash ni se debe mezclar historia previa a la limpieza.
 En la tabla, **N** cuenta ejecuciones Chromium de la colección actual. Salvo
 STORE, todos son portal. **M** va a la matriz, **S** al grupo serial y **C** se
 repite además en Firefox/WebKit. Sin letra: lane general. C no es otro caso.
-La colección completa tiene 659 ejecuciones: 635 framework/portal y 24 STORE
+La colección completa tiene 661 ejecuciones: 637 framework/portal y 24 STORE
 opt-in. Descubrir/coleccionar no demuestra PASS.
 
 ## Casos UI, en orden de ID
@@ -94,7 +94,7 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-085 | recipes | 1 S | Ir al producto y volver a receta |
 | UI-086 | commerce | 16 STORE | Cuatro destinos de compra × dos tamaños × tarjeta/ficha |
 | UI-087 | commerce | 8 STORE | Galerías de cuatro productos × dos tamaños |
-| UI-092 | almanac | 210 M | 105 láminas normalizadas × dos tamaños: asset cuadrado, ordinal,059 único y overflow |
+| UI-092 | almanac | 210 M | 105 láminas × dos tamaños: imagen cuadrada, ordinal, 059 único, lectura en texto, nota editorial, desborde y vuelta a la imagen |
 | UI-093 | almanac | 14 | Siete láminas × dos tamaños: zoom, fit y reset |
 | UI-094 | almanac | 2 C | Flechas, límites, Escape y foco en disparador |
 | UI-095 | almanac | 2 C | Cerrar/reabrir, scroll y backdrop de escritorio |
@@ -109,22 +109,25 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-104 | almanac | 2 | Chunk lento: busy explícito y planificador aún usable |
 | UI-105 | home | 5 | Retícula en 320/390/768/1024/1440 px, atajos visibles, Almanaque sin superposición, Escape, ficha explícita y contraste del resultado |
 | UI-107 | recipes | 2 | De la ficha de cerdo a costillar, compra para 8 y estimación de fuego sin elegir de nuevo |
-| UI-108 | ingredient_lab | 2 | Los gramos se editan junto al ingrediente recién agregado, sin duplicar campos |
+| UI-108 | ingredient_lab | 2 | Edición de gramos sin duplicar campos, ejemplo opcional de 20 g, completar solo vacíos y límite de 150 g |
 | UI-109 | fire_planner | 2 | Mismas 14 preparaciones, porción y personas en Carne, Fuego y Recetario; acompaña sin cambiar el peso de res |
 | UI-110 | fire_planner | 2 | Fuego rápido por equipo, confirmación de kamado, offset, horneado, incompatibilidades y editor avanzado separado |
-| UI-111 | home | 4 | Orden de menú y secciones, compra sin scroll, teclado, foco e historial |
+| UI-111 | home | 4 | Orden de menú y secciones, compra sin scroll, accesos de Método, teclado, foco e historial |
 | UI-112 | recipes | 2 | Tandas de costillas, brisket y pulled pork, porción cocida frente a compra cruda, guarniciones y marinados |
+| UI-119 | ingredient_lab | 2 | Búsqueda por alias y tildes, recuperación de filtros, borradores y deshacer |
+| UI-120 | almanac | 2 | Diez consultas cotidianas, resultado vacío, búsqueda por título y desplazamiento con zoom |
 | UI-122 | home | 4 por motor | Primer toque o clic en 320 y 390 px, sin desborde en los calculadores ni al cargar Blend Creator |
 | UI-123 | recipes | 2 | Búsqueda de costillar de cerdo: horno en tarjeta, ficha y sugerencias; método explícito incompatible no se ofrece |
 | UI-124 | recipes | 2 por motor | Horno → ahumado → horno en la misma sesión, directo y vía Carne, sin sustituir el equipo |
 | UI-125 | fire_planner | 4 | Equipo y combustible en salto a avanzado para cuatro equipos |
 | UI-126 | home | 4 | Atajos en dos columnas y primera compra sin scroll |
 | UI-132 | home | 1 por motor | Cierre del menú móvil al actuar fuera o pulsar Escape |
-| UI-133–135 | fire_planner | 3 | Protección del borrador, equipo no compatible y confirmación del montaje |
+| UI-133–135 | fire_planner | 3 | Protección del borrador, equipos alternativos sin perder el peso ni cambiar el método y confirmación del montaje |
 | UI-136 | recipes | 2 | «Ya tengo la carne» en 390 y 1440 px: kg/g, porciones y guarniciones, peso inválido o insuficiente, receta, combustible y borradores por corte |
 | UI-137 | recipes | 2 | Buscador visible antes de los filtros, teclado, limpieza y conservación de categoría en 320 y 390 px |
 | UI-138 | recipes | 2 | Lista personalizada en pantalla, copia e impresión de una hoja, con pan, guarniciones y peso disponible |
 | UI-139 | home | 1 | Entrada móvil directa al Recetario sin descargar frascos; Tienda usa miniaturas y la ficha, el original |
+| UI-140 | recipes | 2 | Receta y PDF por grupo o peso disponible: hamburguesas, costillar, carne asada, selección de guarniciones y símbolo en tinta |
 
 Fuentes ejecutables: [home](tests/ui/home), [recipes](tests/ui/recipes),
 [ingredient_lab](tests/ui/ingredient_lab), [fire_planner](tests/ui/fire_planner),
@@ -156,7 +159,7 @@ seriales. accessibility/print_pdf seleccionan contratos transversales.
 
 | Selección de CI | Ejecuciones |
 | --- | --- |
-| framework_unit or (portal and not matrix and not specialized) | 308 |
+| framework_unit or (portal and not matrix and not specialized) | 310 |
 | portal and matrix | 319: planner 48 + ingredientes 60 + recetas 1 + almanaque 210 |
 | portal and specialized | 8 |
 | portal and cross_browser | 35 por motor; ya incluidas en Chromium general |

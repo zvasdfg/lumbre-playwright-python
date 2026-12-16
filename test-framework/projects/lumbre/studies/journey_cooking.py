@@ -4,7 +4,7 @@ import re
 
 from playwright.async_api import expect
 
-from .first_visit_food import open_recipe, visible_text
+from .first_visit_food import open_recipe, review_group_recipe, visible_text
 
 
 def _meat(v):
@@ -180,18 +180,17 @@ async def event_change(v):
     else:
         list_text = await v.page.evaluate("window.__journeyCopiedList || ''")
         v.observe("Lista de compra entregada al portapapeles aislado", list_text)
+    purchase = await visible_text(meat.locator(".meat-amount strong"))
     await v.step("Reabrir la receta después de ajustar la compra", _button(meat, "Ver receta").click())
     recipe = v.page.get_by_role("dialog", name=p["dish_name"], exact=True)
     v.observe("Compra en la ficha tras el cambio", await visible_text(recipe.get_by_role("region", name="Herramientas para esta receta")))
-    unchanged_batch = await visible_text(recipe.locator(".recipe-sheet-meta"))
-    v.observe("Rendimiento de la ficha después del cambio", unchanged_batch)
-    card_servings = re.search(r"Rinde con guarniciones\s*(\d+)", unchanged_batch, re.I)
-    if card_servings and int(card_servings.group(1)) != p["revised_people"]:
-        v.friction("recipe-unscaled-after-headcount", f"El cálculo ya usa {p['revised_people']} personas; la ficha sigue mostrando una tanda de {card_servings.group(1)}. La ficha avisa que sus ingredientes y tiempos son de referencia; no los recalcula.")
+    discrepancies = await review_group_recipe(v, recipe, p["revised_people"], purchase, burgers=p["dish"] == "res-molida")
+    if discrepancies:
+        v.friction("recipe-unscaled-after-headcount", "Al ajustar la compra: " + "; ".join(discrepancies) + ".")
     if action == "menu":
-        base_ingredients = await visible_text(recipe.locator(".recipe-ingredients"))
-        if re.search(r"\bpan(?:es)?\b", base_ingredients.lower()) and not re.search(r"\bpan(?:es)?\b", list_text.lower()):
-            v.friction("staple-not-in-shopping-list", "La ficha incluye pan, pero la lista copiada sólo reúne carne y guarniciones. Para la compra, quedó un ingrediente base fuera de ese resumen.")
+        ingredients = await visible_text(recipe.locator(".recipe-ingredients"))
+        if re.search(r"\bpan(?:es)?\b", ingredients.lower()) and not re.search(r"\bpan(?:es)?\b", list_text.lower()):
+            v.friction("staple-not-in-shopping-list", "La ficha incluye pan, pero la lista copiada no.")
     if action in {"capacidad", "racks", "guarniciones", "without_sides", "varias_piezas", "two_mains"}:
         await v.step("Desde la ficha actualizada, comprobar el combustible", _button(recipe, "Calcular combustible").click())
         await _arrive(v, "planificador")
@@ -202,7 +201,10 @@ async def event_change(v):
             v.friction("quick-estimate-single-batch", "Después de ajustar comensales, la cifra sigue siendo para la tanda de referencia; la ayuda pide ajustar manualmente si no cabe la compra.")
     if first == revised:
         v.observe("Misma compra para distinto grupo", "Cambió el número de personas, pero el peso redondeado mostrado no cambió; revisar también piezas o peso servido.")
-    v.decision("Lista del evento", "Conserva la lista actualizada", "La ficha conserva su tanda original; se puede compartir el resultado de compra de un platillo, no un menú sumado.")
+    if discrepancies:
+        v.decision("Lista del evento", "Revisa la compra antes de compartir", "; ".join(discrepancies))
+    else:
+        v.decision("Lista del evento", "Conserva la lista actualizada", f"La ficha conserva la compra de {purchase} para el grupo de {p['revised_people']}.")
 
 
 async def limited_equipment(v):

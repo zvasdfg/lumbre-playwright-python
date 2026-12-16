@@ -40,7 +40,7 @@ VOICES = {
     "advanced-no-prefill-from-quick": "Si paso al avanzado, quiero ajustar la parte especial de mi parrilla; no empezar con otros datos de cocción.",
     "single-main-in-shopping-list": "Para un asado con varios platos, me serviría una sola compra para el grupo en vez de anotar cada corte por separado.",
     "staple-not-in-shopping-list": "La receta de hamburguesas trae pan, pero la lista que copié no. Si uso esa lista en el súper, me gustaría verla marcada como parcial.",
-    "recipe-unscaled-after-headcount": "La compra ya usa mi número de invitados, pero las cantidades de la ficha siguen en la tanda base. Quiero ver qué puedo escalar y qué no cambia automáticamente.",
+    "recipe-unscaled-after-headcount": "Después de ajustar los invitados, la ficha no coincide con todos los datos de mi compra. Quiero poder revisarla sin volver a hacer el cálculo.",
     "quick-diameter-fixed": "Si no sé la medida exacta del kettle prestado, necesito distinguir la referencia de 57 cm de una estimación para mi equipo.",
     "equipment-confirmation-needed": "Está bien que no invente una cifra. Me ayudaría saber qué revisar en el asador o qué otra cocción puedo elegir.",
     "equipment-no-estimate": "Prefiero que me diga que no puede estimarlo. Si puedo salvar la comida cambiando de técnica, quiero ver esa opción ahí mismo.",

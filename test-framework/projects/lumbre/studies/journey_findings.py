@@ -61,11 +61,20 @@ def synthesize_insights(study):
 
     batch = count("quick-estimate-single-batch")
     fixed = count("recipe-unscaled-after-headcount")
-    if batch or fixed:
-        add("La herramienta más útil sería un plan de asado, no otra calculadora aislada",
-            f"En {fixed} cambios de comensales la compra se ajustó y la receta conservó su tanda base. En {batch} casos se registró además la diferencia entre toda la compra y el alcance de combustible. La lista copiable ya existe; al probar el menú de hamburguesas, la copia contenía carne y guarniciones, pero no el pan de la receta.",
-            "Empezar con una tarjeta «Mi asado»: lista completa para el grupo, ingredientes que pertenecen a la receta base y combustible etiquetado por tanda. Primero pedir cuántas tandas planea o qué cabe; no multiplicar combustible ni tiempos por invitado. Sumar varios platillos puede venir después.",
-            ["J028", "J031", "J032", "J034"])
+    missing_bread = count("staple-not-in-shopping-list")
+    if batch or fixed or missing_bread:
+        facts = []
+        if fixed:
+            facts.append(f"En {fixed} recorridos la ficha no reflejó todos los datos de la compra ajustada.")
+        if missing_bread:
+            facts.append(f"En {missing_bread} recorridos el pan de la receta faltó en la lista copiada.")
+        if batch:
+            facts.append(f"En {batch} recorridos la estimación de combustible cubrió una tanda, no toda la compra.")
+        codes = {"recipe-unscaled-after-headcount", "staple-not-in-shopping-list", "quick-estimate-single-batch"}
+        add("Distinguir la compra del grupo y el combustible por tanda",
+            " ".join(facts),
+            "Conservar las cantidades del grupo al copiar o imprimir. No multiplicar tiempos ni combustible por invitado; indicar el alcance por tanda.",
+            [row["id"] for row in rows if any(f["id"] in codes for f in row["fricciones"])][:5])
 
     yield_note = count("compra-rendimiento-sin-referencia")
     if yield_note:

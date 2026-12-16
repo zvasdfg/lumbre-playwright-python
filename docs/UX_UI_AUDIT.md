@@ -112,22 +112,24 @@ menú, historial, saltos, foco y sección activa. UI-063 cubre el primer salto
 desde un portal recién abierto. La revisión tipográfica se puede repetir con
 `portal/scripts/check-label-typography.py`; incluye vistas de impresión.
 
-## Seguimiento: botones de acción rojos
+## Seguimiento: jerarquía de acciones en fichas y herramientas
 
-Regla compartida en `portal/static/action-controls.css`: las acciones disponibles
-usan rojo Lumbre con texto blanco, borde, estados de interacción y foco visible.
-En los fondos oscuros se añade un contorno más claro. Filtros, paginación y
-controles de cerrar, cancelar o eliminar mantienen su distinción. Los botones
-de acción inactivos no conservan el relleno rojo y tienen borde discontinuo.
+En `portal/static/action-controls.css`, las acciones técnicas usan tinta sobre
+papel o su inverso sobre fondo oscuro. Los controles secundarios llevan
+contorno, los deshabilitados borde discontinuo y las selecciones una marca
+además del color. La compra directa conserva el rojo sólido.
 Las fuentes y los enlaces de lectura siguen como enlaces, no como llamadas a la acción.
 
 - **Tienda y Recetario:** «Ver ficha» y «Ver receta» ya no parecen texto al pie
   de la imagen; compra conserva su enlace directo y recibe un foco visible en
   fondo blanco. Las sugerencias de búsqueda no cambian de contenido.
-- **Fichas y calculadoras:** calcular, copiar, construir, guardar, editar e
-  imprimir comparten el tratamiento. «Usar sugerida» es un botón separado del
-  campo que modifica. «Imprimir ficha» es rojo en pantalla y sus controles se
-  mantienen fuera de la impresión.
+- **Recetas · B Ligera:** carne en negro, combustible con borde negro y
+  sazonador con borde rojo. Dos columnas en escritorio y una hasta 620 px.
+  Índice subrayado en tinta; los títulos de lectura conservan el rojo.
+- **Producto y herramientas · A Tinta:** en la ficha solo Comprar queda
+  en rojo sólido. Imprimir ficha usa icono, texto y contorno negro y queda
+  fuera de la impresión. En la lista de compras, combustible aparece primero
+  tanto visualmente como con teclado. En fondos oscuros se invierte el contraste.
 - **Blend Creator:** «Ficha», «Agregar», revisar, guardar e imprimir se
   distinguen de retirar y eliminar. El sazonador recomendado regresa a la
   ficha técnica, con la etiqueta correcta.

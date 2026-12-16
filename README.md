@@ -31,21 +31,23 @@ las auditorías oficiales y el resultado del despliegue de cada revisión están
 
 | Módulo | Qué permite |
 | --- | --- |
-| Inicio y Método | Bienvenida breve y Provisiones primero; navegación por secciones en móvil/escritorio, anclas al primer clic, menú móvil, foco visible y respeto a movimiento reducido. |
-| Calculador de fuego | Elige una preparación y tu equipo: método, temperatura, tiempo y presupuesto de combustible de una tanda, sin llenar un formulario de parámetros. |
+| Inicio y Método | Provisiones primero, navegación con teclado y menú móvil. Los cuatro principios de Método llevan al cálculo de combustible, a la distribución de brasas, al color del humo y a Blend Creator. |
+| Calculador de fuego | Método, temperatura, tiempo y combustible para una tanda. Si la preparación no es viable en el equipo elegido, ofrece alternativas sin cambiarlo automáticamente. |
 | Planificador avanzado | Opción separada para editar etapas, soportes, horas y unidades °C/°F; conserva tus planes locales y fichas imprimibles. |
-| Laboratorio | 60 ingredientes en familias, búsqueda, fichas y selección de 2–12 componentes; gramos manuales y lote máximo de 150 g; radar dinámico de los cinco sabores en boca. |
+| Laboratorio | 60 ingredientes por familias, búsqueda por nombres comunes, fichas y selección de 2–12 componentes; lote máximo de 150 g y radar dinámico de los cinco sabores en boca. |
 | Blends del usuario | Alias y documento SES; guardar en la sesión, reabrir, crear variantes, eliminar e imprimir cantidades en gramos. Recomendaciones LMB-F solo desde 80 % de coincidencia de ingredientes, no de proporciones. |
 | Recetario | 14 fichas nuevas para las mismas preparaciones de Carne y Fuego. Filtro por proteína, búsqueda, guarniciones, fuentes, sazonadores Lumbre y PDF. El catálogo anterior queda en el repositorio, fuera del portal estático. |
 | Calculador de carne | «Voy a comprar» calcula el peso crudo para un grupo. «Ya tengo la carne» convierte el peso disponible en porciones cocidas completas. Ambos distinguen el hueso, permiten ajustar porciones y comparten guarniciones, preparación y método con Recetario y Fuego. |
-| Almanaque | 105 láminas normalizadas más portada: documentos001–105; el059 es el sartén y se excluye el cepillo con número duplicado. Índice, anterior/siguiente, teclado, zoom, notas editoriales de seguridad y recuperación de imágenes/módulos interrumpidos. Inventario vigente y hashes en `portal/data/almanac-release.json`; decisiones en `docs/almanac-normalization-2026-11-04.md`. |
+| Almanaque | Portada y 105 láminas con lectura en texto, búsqueda por número, título o lenguaje cotidiano, teclado, zoom, enlaces y notas de seguridad. La 059 es el sartén; se excluye el cepillo con número duplicado. Inventario y hashes de imágenes en `portal/data/almanac-release.json`; decisiones en `docs/almanac-normalization-2026-11-04.md`. |
 | Provisiones | Cuatro rubs LMB-F con ficha, ingredientes declarados, radar orientativo, sugerencias de uso y enlace al producto correspondiente en Tiendanube. La disponibilidad final se consulta en la tienda. |
 | Resiliencia | Módulos diferidos con recuperación explícita, diálogos con foco contenido y restaurado, manejo de almacenamiento corrupto/denegado y PDF autocontenido. |
 
-**Laboratorio manual temporal:** se retiraron las referencias internas de
-formulación. Agregar ingredientes no inventa gramos ni redistribuye cantidades;
-retirarlos conserva los gramos restantes y recalcula total/radar. Los registros
-anteriores válidos siguen legibles, pero sus cantidades no son recomendaciones.
+**Laboratorio:** agregar o retirar un ingrediente conserva los gramos de los
+demás. Con la mesa vacía se puede probar una adaptación de 20 g de la lámina
+didáctica 017, con ajo y cebolla granulados en vez de polvos. En una mezcla
+propia, un control opcional previsualiza el total antes de completar solo los
+campos vacíos a igual peso. Ninguna opción usa fórmulas comerciales. Los
+registros anteriores válidos siguen legibles, sin recomendar sus cantidades.
 El radar pondera los perfiles por los gramos introducidos y escala el mayor
 de los cinco sabores al máximo del gráfico. No representa una cata ni porcentajes
 de fabricación. La coincidencia comercial usa ingredientes compartidos divididos
@@ -83,7 +85,11 @@ identidad del primer producto y su botón deben caber sin scroll en 320×640,
 Esto se comprueba por coordenadas, centro y esquinas libres de overlays,
 no sólo con `to_be_visible()`. No es garantía para todo dispositivo/zoom.
 
-El logo vuelve a `#inicio`; `#tienda`, `#metodo`, `#planificador`, `#recetas` y
+El símbolo de Lumbre vuelve a `#inicio` con el nombre accesible «Lumbre, inicio».
+Se usa el símbolo solo, sin texto: rojo en el encabezado y el Almanaque,
+blanco sobre el pie oscuro y negro en fichas, listas y planes impresos.
+Los PNG web corresponden a los originales de marca 11, 10 y 8, respectivamente.
+Las rutas `#tienda`, `#metodo`, `#planificador`, `#recetas` y
 `#laboratorio` se conservan. Compra e inventario siguen en Tiendanube. La
 disponibilidad no se deduce del botón del portal. No se alteran dependencias,
 perfiles aislados ni pasos de despliegue por este cambio de presentación.
@@ -294,7 +300,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 | Job | Qué ejecuta | Dónde / destino |
 | --- | --- | --- |
 | static-build | Auditoría del árbol público, workspace aislado, npm ci, tipos, recetas, modelos, auditorías npm y build | Ubuntu 24.04; sin publicar |
-| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 308 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
+| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 310 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
 | Serial browser and PDF validation | portal and specialized, ocho grupos, sin xdist | Otro contenedor/servidor local, archivos PDF seriales |
 | Component configuration matrix | portal and matrix más planner_matrix, ingredients_matrix, recipes_matrix o almanac_matrix; 319 ejecuciones | Cuatro jobs separados, mismo artefacto; Chromium local |
 | Keyboard and recovery | portal and cross_browser | Dos jobs: Firefox y WebKit, mismo artefacto local |
@@ -303,7 +309,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 
 El build se produce **una sola vez**. Todos los jobs descargan ese mismo artifact;
 no validan versiones reconstruidas distintas. El grupo general, el serial y las
-matrices suman 635 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
+matrices suman 637 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
 en otros motores; no son más funcionalidades independientes.
 
 Workflow separado: [.github/workflows/store-ui.yml](.github/workflows/store-ui.yml),
@@ -313,9 +319,9 @@ automáticamente en cada deploy ni habilita transacciones.
 ## Cobertura y límites
 
 La [colección de pruebas](test-framework/projects/lumbre/README.md) contiene
-635 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
+637 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
 planificador, 60 ingredientes, 14 recetas, 105 láminas del almanaque a dos tamaños y ocho
-escenarios de fichas PDF, además de las listas de compra personalizadas.
+escenarios de fichas PDF, además de las listas y recetas personalizadas.
 Modelos puros incluyen 8,640 configuraciones y 1,770 pares.
 No implica todos los subconjuntos de ingredientes, gramos o secuencias posibles.
 UI-077 combina móvil/escritorio y aborto/HTTP 503: compara el espacio reservado

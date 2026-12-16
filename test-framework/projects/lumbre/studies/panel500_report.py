@@ -52,15 +52,21 @@ def report(data, performance):
                 "Que el resultado de búsqueda presente primero la variante de horno cuando proceda, con ambas variantes disponibles. No crear otra ficha ni cambiar los tiempos ya validados para el caso.",
                 evidence("cocina-consulta-horno-abre-asador"), "Primero"),
     )
+    print_codes = ("cocina-lista-hamburguesa-sin-pan", "cocina-compra-no-imprimible", "cocina-impresion-no-advierte-alcance")
+    shopping_issues = for_codes(*print_codes)
+    shopping = ()
+    if shopping_issues:
+        examples = dict.fromkeys(f["observacion"] for row in shopping_issues for f in row["fricciones"] if f["id"] in print_codes)
+        shopping = (finding("La compra y la ficha deben coincidir",
+                            " ".join(list(examples)[:3]),
+                            "Contrastar los ingredientes de la lista y la ficha con la compra calculada. Mantener las cantidades en papel sin imprimir los controles ni multiplicar tiempos por comensal.",
+                            evidence(*print_codes)),)
     utility = (
         finding("El cálculo por tanda es útil; una parrillada no siempre es una sola tanda",
                 "La compra para el grupo y la referencia de combustible se distinguen. Para grupos grandes sí se muestra un aviso, pero no se sabe cuántas tandas caben. Cambiar de proteína sustituye la anterior: útil para comparar, no para repartir el menú.",
                 "Antes de crear otra herramienta, probar un resumen que conserve compras separadas y diga qué falta para estimar tandas (capacidad/equipo). No multiplicar combustible por invitado.",
                 evidence("cocina-combustible-no-calcula-capacidad", "cocina-comparacion-proteinas-no-acumula")),
-        finding("La lista de carne no es la lista completa de la receta",
-                "En hamburguesas, el pan aparece en Ingredientes pero no en la lista copiada. La impresión de receta base está bien rotulada; la compra personalizada se puede copiar, no imprimir desde el portal.",
-                "Diferenciar «Copiar carne y guarniciones» de una futura salida «Lista para esta receta»; permitir imprimir esta última sin reescalar tiempos de cocción por la cantidad de personas.",
-                evidence("cocina-lista-hamburguesa-sin-pan", "cocina-compra-no-imprimible")),
+        *shopping,
         finding("Blend Creator funciona bien para registrar; menos para arrancar",
                 "Las mezclas registradas conservan gramos y variantes, y el radar responde al cambiar ingredientes. Los 19 recorridos que intentaron iniciar una mezcla encontraron el mismo dilema: tras elegir ingredientes, deben saber qué gramos ingresar.",
                 "Ofrecer dos o tres fórmulas base opcionales, distinguidas de las LMB-F comerciales. Mantener el modo libre y no llenar ni inventar datos al guardar.", evidence("blend-sin-punto-de-partida")),
