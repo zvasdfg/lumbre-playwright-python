@@ -66,6 +66,7 @@
 .preset-confirm, .preset-undo { grid-column: 1 / -1; padding: 20px; border: 1px solid #7b251b; margin-block: 16px; }
 .preset-confirm button, .preset-undo button { margin: 6px; }
 .fire-plan-print header img { flex-shrink: 0; }
+.planner-choice { display: none; }
 /* Screen hierarchy is shared by the editor, saved plans and printable preview.
    Keep the physical print layout independent of these touch-target rules. */
 @media screen {
@@ -75,6 +76,32 @@
   .fire-planner-section .preset-create label { display: grid; gap: 8px; align-content: start; font-size: 11px; font-weight: 600; line-height: 1.5; letter-spacing: .04em; }
   .fire-planner-section .planner-controls :is(input:not([type="checkbox"]), select),
   .fire-planner-section .preset-create input { height: 48px; min-height: 48px; font-size: 14px; font-weight: 400; letter-spacing: 0; }
+  /* Size each select by its wrapped value. Keep the native control and
+     its keyboard, dropdown, validation and focus behavior. */
+  .planner-controls > .planner-form-grid > label:has(.planner-choice) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(33px, auto) auto;
+  }
+  .planner-controls > .planner-form-grid select:has(+ .planner-choice) {
+    grid-area: 2 / 1; height: 100%; white-space: normal; line-height: 1.25; padding-block: 4px;
+  }
+  .planner-choice {
+    display: grid; grid-area: 2 / 1; align-items: center; visibility: hidden; pointer-events: none;
+    padding: 8px 32px 8px 12px; margin: 1px; overflow-wrap: anywhere;
+    font-size: 14px; font-weight: 400; line-height: 1.25; letter-spacing: 0; text-transform: none;
+  }
+  /* Firefox forces the selected option onto a single line. Show the sizing
+     text inside the native border instead; never mask forced system colors. */
+  @supports (-moz-appearance: none) {
+    @media (forced-colors: none) {
+      .planner-choice { visibility: visible; position: relative; margin: 2px; background: #191919; color: #fff; }
+      .planner-choice::after {
+        content: ""; position: absolute; right: 12px; top: calc(50% - 5px);
+        width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+      }
+      select:disabled + .planner-choice { color: #ccc; }
+    }
+  }
   .fire-planner-section .planner-controls textarea { font-size: 14px; font-weight: 400; line-height: 1.6; letter-spacing: 0; }
   .fire-planner-section .planner-controls :is(small, .planner-help) { font-size: 13px; font-weight: 400; line-height: 1.6; letter-spacing: 0; text-transform: none; }
   .fire-planner-section .planner-controls .planner-check { display: flex; font-size: 13px; font-weight: 400; letter-spacing: 0; }
@@ -134,6 +161,9 @@
   :is(.planner-output, .fire-plan-print) .fire-plan-facts dt { font-size: 11px; line-height: 1.5; }
   :is(.planner-output, .fire-plan-print) .fire-plan-facts dd { font-weight: 400; }
   .product-sheet:has(.fire-plan-print) .product-sheet-toolbar button { min-height: 44px; font-size: 12px; }
+}
+@media screen and (max-width: 620px) {
+  .planner-controls > .planner-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media screen and (max-width: 359px) {
   .fire-planner-section .planner-stage-actions { grid-template-columns: minmax(0, 1fr); }

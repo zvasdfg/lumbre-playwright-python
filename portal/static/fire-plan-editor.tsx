@@ -305,6 +305,14 @@ export default function FirePlanner({ sectionId = "planificador", linkedConfigur
         pauseTemperatureDraft.current.splice(index, 1);
         update("stages", configuration.stages.filter((_, i) => i !== index));
     }
+    function equipmentText(value: Equipment) {
+        const status = capability(value, configuration.goal);
+        const note = status === "condicionado" ? " · verificar montaje"
+            : status === "no_compatible" && value !== "no_soportado" ? " · no compatible" : "";
+        return equipmentLabels[value] + note;
+    }
+    const fuels = compatibleFuels[configuration.equipment];
+    const fuelText = (value: FuelType) => fuelLabels[value] + (requiresFuelCheck(configuration.equipment, value) ? " · verificar modelo" : "");
     return <section className="fire-planner-section" id={sectionId} aria-labelledby="fire-planner-title" data-testid="fire-planner">
     <div className="planner-heading"><div><h2 id="fire-planner-title">Personaliza<br />tu plan de fuego.</h2></div><p>Configura el montaje y las etapas. Puedes guardar o imprimir tu plan.</p></div>
     <div className="quick-plans" role="group" aria-label="Planes rápidos"><span>PUNTO DE PARTIDA</span>{quickPlans.map(p => <button className="action-red action-inverse" key={p.name} type="button" onClick={() => apply(p.configuration)}>{p.name}<small>{p.description}</small></button>)}</div>
@@ -317,9 +325,26 @@ export default function FirePlanner({ sectionId = "planificador", linkedConfigur
       {linkedNotice && !incomingLink && <p className="planner-help" role="status">{linkedNotice === "loaded" ? "Punto de partida del calculador cargado. Confirma el montaje y ajusta el tiempo si no cabe en una tanda." : "Se conservó tu borrador. No se aplicaron los ajustes del calculador."}</p>}
       <div className="planner-form-grid">
         <label>¿Qué quieres hacer?<select {...fieldProps("goal")} aria-label="Objetivo de cocción" name="goal" value={configuration.goal} onChange={e => update("goal", e.target.value as Goal)}>{Object.entries(goalLabels).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
-        <label>Equipo<select {...fieldProps("equipment")} aria-label="Equipo" name="equipment" value={configuration.equipment} onChange={e => update("equipment", e.target.value as Equipment)}>{Object.entries(equipmentLabels).map(([v, l]) => <option key={v} value={v} disabled={v !== "no_soportado" && capability(v as Equipment, configuration.goal) === "no_compatible"}>{l}{capability(v as Equipment, configuration.goal) === "condicionado" ? " · verificar montaje" : capability(v as Equipment, configuration.goal) === "no_compatible" && v !== "no_soportado" ? " · no compatible" : ""}</option>)}</select></label>
-        <label>Combustible<select {...fieldProps("fuelType")} aria-label="Combustible principal" name="fuelType" disabled={compatibleFuels[configuration.equipment].length <= 1} value={configuration.fuelType} onChange={e => update("fuelType", e.target.value as FuelType)}>{!compatibleFuels[configuration.equipment].includes(configuration.fuelType) && <option value={configuration.fuelType}>Revisar combustible</option>}{compatibleFuels[configuration.equipment].map(v => <option key={v} value={v}>{fuelLabels[v]}{requiresFuelCheck(configuration.equipment, v) ? " · verificar modelo" : ""}</option>)}</select></label>
-        <label>Montaje del calor<select disabled={configuration.goal !== "asar" || configuration.stages.some(s => s.kind !== "pausa")} aria-label="Tipo de cocción" name="cookingStyle" value={configuration.cookingStyle} onChange={e => update("cookingStyle", e.target.value as Method)}>{Object.entries(methodLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <label>Equipo
+          <select {...fieldProps("equipment")} aria-label="Equipo" name="equipment" value={configuration.equipment} onChange={e => update("equipment", e.target.value as Equipment)}>
+            {(Object.keys(equipmentLabels) as Equipment[]).map(value =>
+              <option key={value} value={value} disabled={value !== "no_soportado" && capability(value, configuration.goal) === "no_compatible"}>{equipmentText(value)}</option>)}
+          </select>
+          <span className="planner-choice" aria-hidden="true">{equipmentText(configuration.equipment)}</span>
+        </label>
+        <label>Combustible
+          <select {...fieldProps("fuelType")} aria-label="Combustible principal" name="fuelType" disabled={fuels.length <= 1} value={configuration.fuelType} onChange={e => update("fuelType", e.target.value as FuelType)}>
+            {!fuels.includes(configuration.fuelType) && <option value={configuration.fuelType}>Revisar combustible</option>}
+            {fuels.map(value => <option key={value} value={value}>{fuelText(value)}</option>)}
+          </select>
+          <span className="planner-choice" aria-hidden="true">{fuels.includes(configuration.fuelType) ? fuelText(configuration.fuelType) : "Revisar combustible"}</span>
+        </label>
+        <label>Montaje del calor
+          <select disabled={configuration.goal !== "asar" || configuration.stages.some(s => s.kind !== "pausa")} aria-label="Tipo de cocción" name="cookingStyle" value={configuration.cookingStyle} onChange={e => update("cookingStyle", e.target.value as Method)}>
+            {Object.entries(methodLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <span className="planner-choice" aria-hidden="true">{methodLabels[configuration.cookingStyle]}</span>
+        </label>
         <label>Horas de cocción<input {...fieldProps("durationHours")} aria-label="Horas de cocción" name="durationHours" type="number" min="0.1" max="48" step="any" placeholder="Ej. 2" value={configuration.durationHours} onChange={e => update("durationHours", e.target.value)}/><small>Tiempo previsto cocinando; no incluye encendido ni precalentamiento.</small></label>
         <div className="planner-temperature-field" role="group" aria-label="Temperatura del asador">
           <label>Temperatura del asador (°{configuration.unit})<input {...fieldProps("temperature", `${sectionId}-temperature-note`)} aria-label="Temperatura de trabajo" name="temperature" maxLength={40} value={configuration.temperature} onChange={e => update("temperature", e.target.value)}/><small id={`${sectionId}-temperature-note`}>{configuration.temperatureSuggested ? "Punto de partida sugerido, editable." : "Temperatura personalizada; se conserva al cambiar de método."}</small></label>

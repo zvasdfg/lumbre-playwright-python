@@ -6,13 +6,14 @@ export type RecipeVariant = "horno";
 
 // Search vocabulary, not alternate recipe titles. Don't claim an untested
 // preparation (like pollo a la naranja) is equivalent to the one in the catalog.
+const ribNames = "costilla costillas costillita costillitas costillares ribs ahumado ahumada ahumados ahumadas";
 const aliases: Readonly<Record<string, string>> = {
   "res-sin-hueso": "carne asada mexicana arrachera bisteces bistek",
   ribeye: "rib eye ojo de bife",
   "res-molida": "hamburguesa burger burgers carne molida de res",
-  "costilla-res": "costilla costillas de res costillar de res ahumado beef ribs",
+  "costilla-res": `${ribNames} beef short`,
   brisket: "pecho de res en ahumador brisket entero pecho de res ahumado",
-  "costilla-cerdo": "costilla costillas de cerdo puerco baby back ribs costillas bbq horno",
+  "costilla-cerdo": `${ribNames} puerco baby back bbq horno`,
   "cerdo-sin-hueso": "lomo de cerdo puerco bistec bisteces de cerdo",
   "espaldilla-cerdo": "cerdo deshebrado puerco deshebrado cerdo desmenuzado espaldilla de cerdo paleta de cerdo",
   "pollo-entero": "pollo asado pollo a la parrilla",
@@ -52,10 +53,13 @@ const requirements: readonly QueryRule[] = [
   only(/\b(?:hamburguesas?|burgers?|carne molida)\b/, "res-molida"),
   only(/\b(?:rib\s?eye|ojo de bife)\b/, "ribeye"),
   only(/\barrachera\b/, "res-sin-hueso"),
-  only(/\b(?:costillar(?:es)?|costillas?|baby back)\b/, "costilla-res", "costilla-cerdo"),
+  only(/\b(?:costillar(?:es)?|costill(?:it)?as?|ribs)\b/, "costilla-res", "costilla-cerdo"),
+  only(/\bbaby back\b/, "costilla-cerdo"),
+  only(/\bshort ribs\b/, "costilla-res"),
   only(/\b(?:brisket|pecho de res)\b/, "brisket"),
   only(/\b(?:pulled pork|espaldillas?|paleta de cerdo|(?:cerdo|puerco) des(?:hebrad[oa]|menuzad[oa]))\b/, "espaldilla-cerdo"),
-  only(/\b(?:lomo|biste[ck](?:es)?)\b/, "cerdo-sin-hueso", "res-sin-hueso", "costilla-cerdo"),
+  only(/\bbiste[ck](?:es)?\b/, "cerdo-sin-hueso", "res-sin-hueso"),
+  only(/\blomo\b/, "cerdo-sin-hueso"),
   only(/\bpechugas?\b/, "pollo-sin-hueso"),
   only(/\b(?:muslos?|piernas?)\b/, "pollo-hueso"),
   only(/\b(?:pollo en piezas|piezas de pollo)\b/, "pollo-hueso", "pollo-sin-hueso"),
@@ -74,7 +78,7 @@ const requirements: readonly QueryRule[] = [
 // The current catalogue has no verified matches for these explicit cuts,
 // ingredients or methods. Don't infer a safe substitution or allergen claim.
 const notCovered = /\b(?:vegan[oa]s?|vegetarian[oa]s?|vegetal|plant based|sin carne|lentejas?|garbanzos?|legumbres?|soya|tofu|seitan|tempeh|alitas?|alas?|chuletas?|higado|cordero|borrego|cabrito|chivo|venado|conejo|pato|codorniz|pulpo|calamar(?:es)?|langosta|sin (?:gluten|lactosa|ajo|cebolla|sal|azucar)|alergia|alergic[oa]|plancha|frit[oa]s?|freir|freidora|vapor|sous vide|ceviche|guisad[oa]s?)\b/;
-const omission = /\b(?:sin|ni|no (?:como|uso|usar|consumo|quiero)) (?:usar |anadir |agregar |incluir )?(?:nada de )?(?:(?:el|la|los|las) )?/g;
+const omission = /\b(?:sin|ni|no (?:como|uso|usar|consumo|quiero)) (?:(?:usar|utilizar|anadir|agregar|incluir|poner|ponerle|llevar) )?(?:nada de )?(?:(?:el|la|los|las) )?/g;
 
 function tokens(text: string) {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -82,8 +86,13 @@ function tokens(text: string) {
 
 function searchIntention(normalized: string) {
   const forbidden: QueryRule[] = [];
-  const exclusions: string[] = [];
-  const original = normalized.replace(omission, "sin ")
+  // A rack from the loin is not a request for loin steaks.
+  const request = normalized.replace(/\b(costill(?:ar(?:es)?|(?:it)?as?)) de lomo\b/g, "$1 de cerdo")
+    .replace(omission, "sin ");
+  // Also check the second ingredient in "sin lechuga y pan". Do not turn
+  // positive method words after "y" into exclusions of that method.
+  const exclusions = Array.from(request.matchAll(/\bsin [a-z]+ y ([a-z]+)\b/g), match => match[1]);
+  const original = request
     .replace(/\bsin (?:carne de )?([a-z]+)\b/g, (phrase, word: string) => {
       const protein = proteins.find(([pattern]) => pattern.test(word));
       if (protein) {
@@ -125,9 +134,19 @@ const blendTerms = new Map(productionProducts.map(({ details }) => [
 
 const index = QUICK_COOKS.map(cook => {
   const names = `${cook.label} ${aliases[cook.id] ?? ""}`;
+  // The same batch flags drive the recipe and the shopping list. Never use the
+  // description here: it can mention optional toppings or side dishes.
+  const requiredIngredients = new Set(blendTerms.get(cook.productCode));
+  if (cook.recipeBatch.burgerBun) {
+    for (const word of ["pan", "panes", "bollo", "bollos", "bun", "buns"]) requiredIngredients.add(word);
+  }
+  if (cook.recipeBatch.oilGrams) {
+    requiredIngredients.add("aceite");
+    requiredIngredients.add("aceites");
+  }
   return {
     cook,
-    seasoning: blendTerms.get(cook.productCode),
+    requiredIngredients,
     relatedNames: new Set(tokens(`${names} ${relatedWords[cook.id] ?? ""}`)),
     words: [...new Set(tokens(`${names} ${cook.description}`))],
   };
@@ -154,8 +173,8 @@ export function searchRecipes(query: string, group: RecipeGroup) {
   const { intention, forbidden, exclusions, noOven, wantsRibsOven, conflict } = searchIntention(normalized);
   if (conflict || notCovered.test(intention)) return noResults;
   const required = requirements.filter(([pattern]) => pattern.test(intention));
-  const compatible = index.filter(({ cook, seasoning }) =>
-    !exclusions.some(word => seasoning?.has(word)) &&
+  const compatible = index.filter(({ cook, requiredIngredients }) =>
+    !exclusions.some(word => requiredIngredients.has(word)) &&
     required.every(([, accepts]) => accepts(cook)) && !forbidden.some(([, accepts]) => accepts(cook)) &&
     !(noOven && (cook.fire.goal === "hornear" || (cook.id === "costilla-cerdo" && smokeFreeMethod.test(intention)))));
   // Method words are a requirement, not a name, once the verified rib variant applies.

@@ -173,8 +173,9 @@ export default function MeatCalculator({
           </label>}
         </div> : <div className="meat-field">
           <label htmlFor="meat-guests">Personas</label>
+          {/* Replacing the suggestion with the same number still pins the group. */}
           <input id="meat-guests" type="number" inputMode="numeric" min="1" max={MAX_GUESTS} step="1"
-            value={guestDraft} onChange={e => onGuestsChange(e.currentTarget.value)}
+            value={guestDraft} onInput={e => onGuestsChange(e.currentTarget.value)}
             aria-invalid={!validGuests} aria-describedby={!validGuests ? "meat-guests-error" : undefined} />
           {!validGuests && <p id="meat-guests-error">Escribe un número entero entre 1 y {MAX_GUESTS}.</p>}
         </div>}
@@ -283,7 +284,7 @@ export default function MeatCalculator({
     <nav className="meat-next" aria-label="Continuar con esta preparación">
       <button type="button" className="action-red action-ink" disabled={!result} onClick={onOpenFuel}>Calcular combustible</button>
       {typeof recipeId === "number" && <button type="button" className="action-red action-neutral" onClick={() => onOpenRecipe(recipeId)}>Ver receta</button>}
-      {product && productCode && onOpenProduct && <button type="button" className="action-red" onClick={() => onOpenProduct(productCode)}>Ver {product.name.toLocaleLowerCase("es-MX")}</button>}
+      {product && productCode && onOpenProduct && <button type="button" className="action-red action-outline" onClick={() => onOpenProduct(productCode)}>Ver {product.name.toLocaleLowerCase("es-MX")}</button>}
     </nav>
     {!cut.fire && <p className="meat-note">Esta preparación no precarga una estimación de combustible; elige equipo y horas en el calculador.</p>}
   </div>;

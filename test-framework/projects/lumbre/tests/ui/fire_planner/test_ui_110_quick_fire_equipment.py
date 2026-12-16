@@ -81,3 +81,23 @@ def test_quick_fire_equipment(portal):
     advanced.get_by_role("button", name="Construir plan de fuego", exact=True).click()
     expect(advanced.locator(".fire-fuel-estimate")).to_be_visible()
     expect(advance_availability).to_have_count(0)
+
+    # With "Asar", the native picker appends a long verification note to
+    # offset and vertical smokers. WebKit could overflow the page by 33 px.
+    page.set_viewport_size({"width": 320, "height": 568})
+    advanced.get_by_label("Objetivo de cocción", exact=True).select_option("asar")
+    picker = advanced.get_by_label("Equipo", exact=True)
+    for option in picker.locator("option:enabled").all():
+        value = option.get_attribute("value")
+        picker.select_option(value)
+        expect(picker).to_have_value(value)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), value
+        assert picker.evaluate("el => el.scrollHeight <= el.clientHeight + 1"), value
+        # A native single-line select may clip its label even if its box fits.
+        assert advanced.locator(".planner-choice").evaluate_all("""labels =>
+            labels.length === 3 && labels.every(label => {
+                const select = label.previousElementSibling;
+                return label.textContent === select.selectedOptions[0].textContent
+                    && label.scrollWidth <= label.clientWidth + 1
+                    && label.scrollHeight <= select.clientHeight + 1;
+            })"""), value

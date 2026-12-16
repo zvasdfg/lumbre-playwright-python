@@ -98,6 +98,55 @@ test("excluded seasoning ingredients cannot return a card or a suggestion, inclu
   }
 });
 
+test("required recipe ingredients veto both direct matches and fallback suggestions", () => {
+  for (const query of [
+    "hamburguesas sin pan", "hamburguesas sin usar pan", "hamburguesas no quiero pan",
+    "hamburguesas sin panes", "burger sin bollo", "hamburguesas sin jitomate ni pan",
+    "hamburguesas sin lechuga y pan", "hamburguesas sin ponerle pan", "lomo de cerdo sin aceite",
+    "hamburguesas sin aceite", "arrachera sin aceite", "pollo asado sin aceite",
+    "pavo sin aceite", "camarones sin aceite", "pescado sin aceite", "bistec de cerdo sin aceite",
+    "bistec de puerco sin aceite", "pechuga sin usar el aceite", "pollo sin ajo",
+  ]) {
+    for (const group of ["todas", "Res", "Cerdo"]) {
+      assert.deepEqual(searchRecipes(query, group), { matches: [], suggestions: [], outsideGroup: false }, query);
+    }
+  }
+  // Neither optional toppings nor serving suggestions are required by the recipe.
+  for (const [query, id] of [
+    ["hamburguesas sin jitomate", 105], ["hamburguesa sin lechuga", 105],
+    ["brisket sin aceite", 107], ["brisket sin agua", 107], ["pulled pork sin pan", 110],
+  ]) {
+    const { matches, suggestions } = searchRecipes(query, "todas");
+    assert.deepEqual([...matches, ...suggestions].map(cook => cook.recipeId), [id], query);
+  }
+});
+
+test("rib synonyms preserve the cut, animal, method and exclusions", () => {
+  for (const [query, expected] of [
+    ["costillita", [106, 108]], ["costillitas", [106, 108]], ["costillares", [106, 108]],
+    ["costillitas de res", [106]], ["short ribs", [106]], ["costillitas de puerco", [108]],
+    ["costillitas de cerdo", [108]], ["costillitas BBQ", [108]], ["costillitas ahumadas", [106, 108]],
+    ["costillitas al horno", [108]], ["costillitas sin humo", [108]],
+  ]) {
+    const { matches, suggestions } = searchRecipes(query, "todas");
+    assert.deepEqual(matches.map(cook => cook.recipeId), expected, query);
+    assert.deepEqual(suggestions, [], query);
+    assert.equal(recipeVariantForSearch(query, matches[0]), /horno|sin humo/.test(query) ? "horno" : undefined, query);
+  }
+  for (const query of ["costillitas de res sin cerdo", "costillitas de res con miel", "ribs de res con miel"]) {
+    const { matches, suggestions } = searchRecipes(query, "todas");
+    assert.deepEqual([...matches, ...suggestions].map(cook => cook.recipeId), [106], query);
+  }
+  const loinRibs = searchRecipes("costillitas de lomo", "todas");
+  assert.deepEqual([...loinRibs.matches, ...loinRibs.suggestions].map(cook => cook.recipeId), [108]);
+  for (const query of [
+    "costillitas de res al horno", "costillitas sin hueso", "costillitas de cerdo sin azúcar",
+    "costillitas de pollo", "costillitas ahumadas al horno", "baby back ribs de res", "short ribs de cerdo",
+  ]) {
+    assert.deepEqual(searchRecipes(query, "todas"), { matches: [], suggestions: [], outsideGroup: false }, query);
+  }
+});
+
 test("protein and bone exclusions respect plurals without losing compatible preparations", () => {
   for (const query of [
     "brochetas sin camarón", "brochetas sin camarones", "brochetas sin usar los camarones",

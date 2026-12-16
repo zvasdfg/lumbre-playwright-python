@@ -9,7 +9,9 @@ mientras dura la visita. No se transfieren datos de cálculo a Tiendanube.
 - **Carne · Voy a comprar.** Personas × gramos comestibles por adulto = meta
   de servicio. Se divide entre el rendimiento neto y se compra hacia arriba en
   pasos de 50 g o en piezas completas. La meta no es todo lo que rinde la
-  compra: el excedente no es merma.
+  compra: el excedente no es merma. Hasta que edites «Personas», la sugerencia
+  cambia con el corte. Escribir o pegar un número fija el grupo, incluso si
+  coincide con la sugerencia. Entrar al campo y salir sin editar no lo fija.
 - **Carne · Ya tengo la carne.** Peso crudo disponible × rendimiento = carne
   cocida comestible. Las porciones completas se cuentan hacia abajo, antes de
   redondear las etiquetas. Admite gramos enteros o kg con punto o coma y hasta
