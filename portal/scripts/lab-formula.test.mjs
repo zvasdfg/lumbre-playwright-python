@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import {
   LAB_BATCH_MAX_GRAMS, validStoredAmounts, styles, toggleLabSelection, weightedProfile,
   relativeProfile, validAmounts, formulaSignature, normalizeLabSearch, labSearchIndex,
-  labStarterPreview, dominantTraits, recoverLabEditorDraft,
+  labStarterPreview, dominantTraits, recoverLabEditorDraft, parseLabGrams, labGramTotal,
 } from "../static/lab-formula.ts";
 import { familyLabel } from "../static/ingredient-family-presentation.ts";
 import { ingredientSimilarity, productionMatches } from "../static/lab-product-matches.ts";
@@ -83,6 +83,33 @@ test("quantities reject corrupt, empty, negative, nonfinite and incomplete stora
   assert.equal(validAmounts(["sal_kosher", "sal_kosher"], {sal_kosher: 1}), false);
 });
 
+test("grams accept either decimal mark, block invalid precision and never round an excess into the batch", () => {
+  for (const [text, grams] of [["0,25", .25], ["0.25", .25], [",5", .5], [" 1,5 ", 1.5], [".01", .01]]) {
+    assert.equal(parseLabGrams(text), grams);
+  }
+  for (const text of ["", "0,", "1.235", "1,234", "2..3", "1e1", "1.0,5", "-1", "+2", "2 g"]) {
+    assert.ok(Number.isNaN(parseLabGrams(text)), text);
+  }
+  assert.equal(labGramTotal([.1, .2]), .3);
+  assert.equal(labGramTotal([1.23, 2.34]), 3.57);
+  const ids = ["a", "b"];
+  for (const amounts of [{a: .001, b: .001}, {a: 1.235, b: 2.345}, {a: 149.995, b: .006}]) {
+    assert.equal(validAmounts(ids, amounts, "g"), false);
+    assert.equal(validStoredAmounts(ids, amounts, "g"), true, "a legacy record stays readable");
+  }
+  assert.equal(labGramTotal([.001, .001]), .002);
+  assert.equal(labGramTotal([149.995, .006]), 150.001);
+  const draft = {title: "Manual", heat: "directo", selection: {
+    ids, amounts: {a: 25, b: null}, typed: {a: "0,25", b: "1,235", bad: "10"},
+  }};
+  const recovered = recoverLabEditorDraft(draft, new Set(ids)).selection;
+  assert.deepEqual(recovered.typed, {a: "0,25", b: "1,235"});
+  assert.deepEqual(recovered.amounts, {a: .25, b: NaN});
+  assert.equal(labStarterPreview(recovered, 1), null, "incomplete text is not a blank");
+  const cleared = toggleLabSelection(recovered, "b", ids.map(id => ({id})), "manual");
+  assert.deepEqual(cleared.typed, {a: "0,25"});
+});
+
 test("search ignores accents and draft recovery preserves unfinished values without trusting corrupt entries", () => {
   assert.equal(normalizeLabSearch("  ORÉGANO  "), normalizeLabSearch("oregano"));
   assert.equal(normalizeLabSearch("LIMÓN"), normalizeLabSearch("limon"));
@@ -91,10 +118,14 @@ test("search ignores accents and draft recovery preserves unfinished values with
     .map(item => ({ id: item.id, text: labSearchIndex(item, familyLabel(item.familia)) }));
   for (const [query, expected] of [
     ["chile DE árbol", ["chile_arbol"]], ["PIMENTON ahumado", ["paprika_ahumada"]],
-    ["ajo en grano", ["ajo_granulado"]], ["piloncillo", []],
+    ["ajo en grano", ["ajo_granulado"]], ["piloncillo", []], ["mascabado", []],
+    ["pimienta negra molida", ["pimienta_negra"]], ["pimentón dulce", ["paprika_dulce"]],
+    ["pimientas", ["pimienta_blanca", "pimienta_gorda", "pimienta_larga", "pimienta_negra", "pimienta_rosa", "pimienta_verde"]],
+    ["hongo shiitake", ["shiitake_seco"]], ["hongos porcini", ["porcini_seco"]],
+    ["sal de mar", ["sal_mar_gruesa"]], ["SÉSAMO negro", ["ajonjoli_negro"]],
   ]) {
     const terms = normalizeLabSearch(query).split(/\s+/);
-    assert.deepEqual(indexes.filter(item => terms.every(term => item.text.includes(term))).map(item => item.id), expected);
+    assert.deepEqual(indexes.filter(item => terms.every(term => item.text.includes(term))).map(item => item.id).sort(), expected);
   }
   const catalog = new Set(["sal", "pimienta", "comino"]);
   const draft = { title: "AB", heat: "indirecto", selection: { ids: ["sal", "pimienta", "comino"], amounts: { sal: 155, pimienta: NaN, comino: -2, unknown: 99 } } };

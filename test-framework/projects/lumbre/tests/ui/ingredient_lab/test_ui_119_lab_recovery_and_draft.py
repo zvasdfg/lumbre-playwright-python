@@ -32,10 +32,25 @@ def test_lab_recovery_and_draft(lab, test_log):
             ("chile de árbol", "chile_arbol"),
             ("PIMENTON ahumado", "paprika_ahumada"),
             ("ajo en grano", "ajo_granulado"),
+            ("pimienta negra molida", "pimienta_negra"),
+            ("pimentón dulce", "paprika_dulce"),
+            ("hongo shiitake", "shiitake_seco"),
         ):
             search.fill(query)
             expect(cards).to_have_count(1)
             expect(lab.card(ingredient)).to_be_visible()
+        search.fill("pimientas")
+        expect(cards).to_have_count(6)
+        for query in ("piloncillo", "mascabado", "azúcar mascabado"):
+            search.fill(query)
+            expect(cards).to_have_count(0)
+            expect(area.get_by_role("button", name="Ver endulzantes disponibles")).to_be_visible()
+        area.get_by_role("button", name="Ver endulzantes disponibles").click()
+        expect(search).to_be_focused()
+        expect(search).to_have_value("")
+        expect(family).to_have_value("Endulzante")
+        expect(lab.card("azucar_morena")).to_be_visible()
+        expect(area.locator(".selected-ingredients li")).to_have_count(0)
         family.select_option(label="Sal")
         search.fill("chile de árbol")
         area.get_by_role("button", name="Quitar filtro Sal", exact=True).click()

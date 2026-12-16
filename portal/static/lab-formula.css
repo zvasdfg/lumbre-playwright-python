@@ -10,6 +10,7 @@
 .lab-cook-context > p { margin: 0 0 8px; }
 .lab-catalog-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
 .lab-empty p { margin: 0 0 10px; }
+.lab-empty .action-paper { margin: 0 8px 8px 0; }
 .lab-undo-row, .lab-duplicate-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .lab-undo-row p, .lab-duplicate-actions p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
 .lab-alias-help { display: block; margin: 4px 0 10px; color: var(--text-muted, #59524e); }

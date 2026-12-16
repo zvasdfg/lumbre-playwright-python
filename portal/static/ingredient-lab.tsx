@@ -16,7 +16,7 @@ import { buildExpectedProfile, buildFormulaEvidence } from "../data/flavor-formu
 import type { ExperimentProtocol, Ingredient } from "../data/ingredients";
 import {
   LAB_BATCH_MAX_GRAMS, styles, toggleLabSelection, familyGuidance, validAmounts,
-  validStoredAmounts, formulaSignature, normalizeLabSearch, labSearchIndex,
+  validStoredAmounts, formulaSignature, normalizeLabSearch, labSearchIndex, parseLabGrams, hasGramPrecision, labGramTotal,
   labStarterPreview, dominantTraits, recoverLabEditorDraft, type LabDraft, type LabSelection,
 } from "./lab-formula";
 import LabRadar from "./lab-radar";
@@ -118,7 +118,35 @@ type SessionBlend = {
 const SESSION_BLEND_STORAGE_KEY = "lumbre.ingredient-lab.session-blends.v1";
 const EDITOR_DRAFT_STORAGE_KEY = "lumbre.ingredient-lab.editor-draft.v1";
 const SESSION_BLEND_LIMIT = 20;
-const formatGrams = (value: number) => value.toLocaleString("es-MX", { maximumFractionDigits: 2 });
+const formatGrams = (value: number) => value.toLocaleString("es-MX", { maximumFractionDigits: 20 });
+
+function GramInput({ id, name, value, onChange, description }: {
+  id: string; name: string; value: string; onChange: (raw: string) => void; description?: string;
+}) {
+  const grams = parseLabGrams(value);
+  const invalid = value !== "" && !(grams > 0 && grams <= LAB_BATCH_MAX_GRAMS);
+  const message = grams > LAB_BATCH_MAX_GRAMS
+    ? `Máximo ${LAB_BATCH_MAX_GRAMS} g.`
+    : "Usa una cantidad mayor que cero con hasta dos decimales. Ejemplo: 0,25 o 0.25.";
+  return <>
+    <input id={id} type="text" inputMode="decimal" role="spinbutton" autoComplete="off"
+      aria-label={name} aria-valuemin={0.01} aria-valuemax={LAB_BATCH_MAX_GRAMS}
+      aria-valuenow={Number.isFinite(grams) ? grams : undefined}
+      aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : description}
+      ref={field => field?.setCustomValidity(invalid ? message : "")}
+      value={value} onChange={event => onChange(event.target.value)}
+      onKeyDown={event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        if (invalid) return;
+        const cents = value ? Math.round(grams * 100) : 0;
+        const next = Math.min(LAB_BATCH_MAX_GRAMS * 100, Math.max(1, cents + (event.key === "ArrowUp" ? 1 : -1)));
+        onChange(String(next / 100));
+      }} />
+    {invalid && <small id={`${id}-error`}>{message}</small>}
+  </>;
+}
 
 function LabStarter({ selection, items, onApply }: {
   selection: LabSelection;
@@ -126,7 +154,7 @@ function LabStarter({ selection, items, onApply }: {
   onApply: (amounts: LabSelection["amounts"]) => void;
 }) {
   const [grams, setGrams] = useState("1");
-  const preview = labStarterPreview(selection, Number(grams));
+  const preview = labStarterPreview(selection, parseLabGrams(grams));
   if (!preview) return null;
   const traits = items.flatMap(item => {
     const dominant = dominantTraits(item);
@@ -138,8 +166,8 @@ function LabStarter({ selection, items, onApply }: {
     {traits.length > 0 && <p>Rasgos intensos según el catálogo: {traits.join(" · ")}.</p>}
     <label className="lab-quantity">
       <span>Gramos por campo vacío</span>
-      <input type="number" inputMode="decimal" min="0.01" step="0.01" max={LAB_BATCH_MAX_GRAMS}
-        value={grams} onChange={event => setGrams(event.target.value)} aria-describedby="lab-starter-preview" />
+      <GramInput id="lab-starter-grams" name="Gramos por campo vacío" value={grams}
+        onChange={setGrams} description="lab-starter-preview" />
     </label>
     <p id="lab-starter-preview" aria-live="polite">
       {preview.amounts
@@ -297,7 +325,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   const [family, setFamily] = useState("todas");
   const [openFamilies, setOpenFamilies] = useState<string[]>([]);
   const [selection, setSelection] = useState<LabSelection>({ ids: [], amounts: {} });
-  const [removedIngredient, setRemovedIngredient] = useState<{ id: string; index: number; amount: number; fromBench: boolean } | null>(null);
+  const [removedIngredient, setRemovedIngredient] = useState<{ id: string; index: number; amount: number; typed?: string; fromBench: boolean } | null>(null);
   const [deletedBlend, setDeletedBlend] = useState<{ blend: SessionBlend; index: number } | null>(null);
   const pendingQuantity = useRef<string | null>(null);
   const restoreBenchFocus = useRef(false);
@@ -309,9 +337,6 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   const savedBlendAction = useRef<HTMLButtonElement>(null);
   const [hypothesisReturnFocus, setHypothesisReturnFocus] = useState<RefObject<HTMLElement | null>>();
   const { ids: selectedIds, amounts } = selection;
-  function setAmounts(value: Record<string, number> | ((current: Record<string, number>) => Record<string, number>)) {
-    setSelection(current => ({ ...current, amounts: typeof value === "function" ? value(current.amounts) : value }));
-  }
   const [heat, setHeat] = useState<"directo" | "indirecto">("directo");
   const [baseId, setBaseId] = useState("manual");
   const objective = `Fuego ${heat} · ${styles.find(style => style.id === baseId)!.name}`;
@@ -321,7 +346,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   const [inspectedHypothesis, setInspectedHypothesis] = useState<ExperimentProtocol | null>(null);
   const sheetBlend = sessionBlends.find(blend => blend.id === inspectedHypothesis?.id);
   const sheetDraft = sheetBlend?.draft;
-  const sheetTotal = sheetDraft ? Object.values(sheetDraft.amounts).reduce((sum, amount) => sum + amount, 0) : 0;
+  const sheetTotal = sheetDraft ? labGramTotal(Object.values(sheetDraft.amounts)) : 0;
   const [recommendedProduct, setRecommendedProduct] = useState<typeof productionProducts[number] | null>(null);
   const matchingProducts = inspectedHypothesis?.tipo_registro === "hipotesis_usuario"
     ? productionMatches(inspectedHypothesis.componentes.map(item => item.id)) : [];
@@ -386,6 +411,10 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   }, [search]);
   const filteredIngredients = useMemo(() => searchMatches.filter(ingredient => family === "todas" || ingredient.familia === family), [family, searchMatches]);
   const familyHidesMatches = family !== "todas" && searchMatches.length > 0 && filteredIngredients.length === 0;
+  // Related ingredients are not synonyms. Only offer to browse the family;
+  // never add a different sugar to the user's blend.
+  const offerSweeteners = /^(?:azucar\s+)?(?:mascabad[oa]|mascavad[oa]|piloncillo)$/.test(normalizeLabSearch(search))
+    && families.includes("Endulzante");
 
   const groupedIngredients = useMemo(
     () =>
@@ -424,10 +453,12 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
 
   const currentAmounts = Object.fromEntries(selectedIds.map(id => [id, amounts[id]]));
   const quantitiesValid = validAmounts(selectedIds, currentAmounts, "g") && styles.find(style => style.id === baseId)!.heats.includes(heat);
-  const batchGrams = Object.values(currentAmounts).reduce((sum, grams) => sum + (Number.isFinite(grams) && grams > 0 ? grams : 0), 0);
+  const badDecimal = selectedIds.some(id => !hasGramPrecision(amounts[id]) && (!Number.isNaN(amounts[id]) || selection.typed?.[id]));
+  const batchGrams = labGramTotal(Object.values(currentAmounts).filter(grams => Number.isFinite(grams) && grams > 0));
   const excessGrams = batchGrams - LAB_BATCH_MAX_GRAMS;
-  const batchStatus = excessGrams > .001
-    ? `Lote: ${formatGrams(batchGrams)} / ${LAB_BATCH_MAX_GRAMS} g. Reduce ${formatGrams(excessGrams)} g para guardar.`
+  const batchStatus = badDecimal ? "Anota una cantidad mayor que cero con hasta dos decimales por ingrediente. Puedes usar coma o punto."
+    : excessGrams > 0
+    ? `Lote: ${formatGrams(batchGrams)} / ${LAB_BATCH_MAX_GRAMS} g. Reduce ${formatGrams(Math.round(excessGrams * 100) / 100)} g para guardar.`
     : quantitiesValid ? `Lote: ${formatGrams(batchGrams)} / ${LAB_BATCH_MAX_GRAMS} g. No es la dosis para una porción.`
     : selectedIds.length === 0 ? "Agrega ingredientes para empezar."
     : selectedIds.length === 1 ? "Agrega al menos otro ingrediente."
@@ -443,7 +474,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   function toggleIngredient(id: string, fromBench = false) {
     const index = selectedIds.indexOf(id);
     if (index !== -1) {
-      setRemovedIngredient({ id, index, amount: amounts[id], fromBench });
+      setRemovedIngredient({ id, index, amount: amounts[id], typed: selection.typed?.[id], fromBench });
       if (fromBench) restoreBenchFocus.current = true;
     } else if (removedIngredient?.id === id && selectedIds.length < 12) {
       setRemovedIngredient(null);
@@ -466,6 +497,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
     setSelection(current => ({
       ids: [...current.ids.slice(0, removed.index), removed.id, ...current.ids.slice(removed.index)],
       amounts: { ...current.amounts, [removed.id]: removed.amount },
+      typed: removed.typed ? { ...current.typed, [removed.id]: removed.typed } : current.typed,
     }));
     setRemovedIngredient(null);
     setProtocol(null);
@@ -506,11 +538,20 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   }, [deletedBlend]);
 
   function quantityEditor(ingredient: Ingredient) {
+    const id = ingredient.id;
+    const text = selection.typed?.[id] ?? (Number.isFinite(amounts[id]) ? String(amounts[id]) : "");
     return <label className="lab-quantity">
       <span>Gramos</span>
-      <input id={`lab-grams-${ingredient.id}`} type="number" inputMode="decimal" min="0.01" max={LAB_BATCH_MAX_GRAMS} step="0.01"
-        value={Number.isFinite(amounts[ingredient.id]) ? amounts[ingredient.id] : ""} aria-label={`Gramos de ${ingredient.nombre}`}
-        onChange={event => { setAmounts(current => ({ ...current, [ingredient.id]: event.target.value === "" ? NaN : Number(event.target.value) })); setProtocol(null); setProtocolCreated(null); setSaveNotice(""); }} />
+      <GramInput id={`lab-grams-${id}`} name={`Gramos de ${ingredient.nombre}`} value={text}
+        onChange={raw => {
+          setSelection(current => {
+            const typed = { ...current.typed };
+            if (raw) typed[id] = raw;
+            else delete typed[id];
+            return { ...current, typed, amounts: { ...current.amounts, [id]: parseLabGrams(raw) } };
+          });
+          setProtocol(null); setProtocolCreated(null); setSaveNotice("");
+        }} />
     </label>;
   }
 
@@ -771,7 +812,12 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
           </div>
           {!loading && filteredIngredients.length === 0 && (
             <div className="lab-empty">
-              <p>{familyHidesMatches ? `La familia ${familyLabel(family)} oculta las coincidencias de tu búsqueda.` : "No hay componentes que coincidan con la búsqueda."}</p>
+              <p>{familyHidesMatches ? `La familia ${familyLabel(family)} oculta las coincidencias de tu búsqueda.`
+                : offerSweeteners ? "Este ingrediente no está en el catálogo. Puedes consultar otros endulzantes sin modificar tu mezcla."
+                : "No hay componentes que coincidan con la búsqueda."}</p>
+              {!familyHidesMatches && offerSweeteners && <button type="button" className="action-red action-paper" onClick={() => {
+                setSearch(""); setFamily("Endulzante"); focusEditor(searchInput.current);
+              }}>Ver endulzantes disponibles</button>}
               {familyHidesMatches ? <button type="button" className="action-red action-inverse" onClick={() => { setFamily("todas"); focusEditor(searchInput.current); }}>Quitar filtro {familyLabel(family)}</button>
                 : search.trim() && <button type="button" className="action-red action-inverse" onClick={() => { setSearch(""); focusEditor(searchInput.current); }}>Limpiar búsqueda</button>}
             </div>
@@ -795,7 +841,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
                 <div><strong>{ingredient.nombre}</strong><small>{familyLabel(ingredient.familia)}</small>
                   {inlineQuantityIds.has(ingredient.id)
                     ? <button type="button" className="lab-edit-quantity action-red action-neutral" aria-label={`Editar gramos de ${ingredient.nombre}`} onClick={() => focusQuantity(ingredient.id)}>
-                        {Number.isFinite(amounts[ingredient.id]) ? `${amounts[ingredient.id].toLocaleString("es-MX", { maximumFractionDigits: 2 })} g · Editar` : "Anotar gramos"}
+                        {Number.isFinite(amounts[ingredient.id]) ? `${formatGrams(amounts[ingredient.id])} g · Editar` : selection.typed?.[ingredient.id] ? "Corregir gramos" : "Anotar gramos"}
                       </button>
                     : quantityEditor(ingredient)}
                 </div>
@@ -805,7 +851,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
           </ol>
 
           <LabStarter selection={selection} items={selectedIngredients} onApply={next => {
-            setAmounts(next);
+            setSelection(current => ({ ...current, amounts: next }));
             setProtocol(null);
             setProtocolCreated(null);
             setSaveNotice("");
@@ -1054,9 +1100,9 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
                 <thead><tr><th scope="col">Ingrediente</th><th scope="col">Cantidad</th></tr></thead>
                 <tbody>{inspectedHypothesis.componentes.map(component => <tr key={component.id}>
                   <th scope="row">{component.nombre}</th>
-                  <td>{sheetDraft.amounts[component.id].toLocaleString("es-MX", { maximumFractionDigits: 2 })} g</td>
+                  <td>{formatGrams(sheetDraft.amounts[component.id])} g</td>
                 </tr>)}</tbody>
-                <tfoot><tr><th scope="row">Total del lote</th><td>{sheetTotal.toLocaleString("es-MX", { maximumFractionDigits: 2 })} g</td></tr></tfoot>
+                <tfoot><tr><th scope="row">Total del lote</th><td>{formatGrams(sheetTotal)} g</td></tr></tfoot>
               </table>
               <small>Máximo {LAB_BATCH_MAX_GRAMS} g por lote. Estas cantidades son para preparar el sazonador, no la dosis que debes aplicar a una porción de alimento.</small>
             </section>}
@@ -1069,7 +1115,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
                 <p>En común: {match.product.details.components.filter(item => match.shared.includes(item.id)).map(item => item.nombre).join(", ")}.</p>
                 {match.missing.length > 0 && <p>El producto también incluye: {match.product.details.components.filter(item => match.missing.includes(item.id)).map(item => item.nombre).join(", ")}.</p>}
                 {match.extra.length > 0 && <p>Tu mezcla añade: {inspectedHypothesis.componentes.filter(item => match.extra.includes(item.id)).map(item => item.nombre).join(", ")}.</p>}
-                <button className="lab-product-link action-red" type="button" onClick={() => setRecommendedProduct(match.product)}>Ver ficha de {match.product.details.productCode}</button>
+                <button className="lab-product-link action-red action-outline" type="button" onClick={() => setRecommendedProduct(match.product)}>Ver ficha de {match.product.details.productCode}</button>
               </article>)}
               <small>Comparamos ingredientes idénticos del catálogo: coincidencias divididas entre todos los ingredientes distintos de ambas mezclas. Los ingredientes añadidos y los faltantes reducen la similitud. No conocemos las proporciones de producción: este porcentaje no equivale a sabor, dosificación ni fórmula iguales; distintas sales o chiles no se consideran idénticos.</small>
             </section>}
