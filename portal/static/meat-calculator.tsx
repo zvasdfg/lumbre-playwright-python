@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { productionProducts } from "../data/production-products.ts";
 import type { QuickCook } from "../data/quick-cooks.ts";
 import {
-  availableSummary, batchServings, calculateSide, formatWeight, MAX_GUESTS, MAX_PORTION_GRAMS,
+  batchServings, buildShoppingList, formatWeight, isSideIncluded, MAX_GUESTS, MAX_PORTION_GRAMS,
   MAX_RAW_GRAMS, MEAT_CUTS, meatYield, MIN_PORTION_GRAMS, parseRawGrams, portionCount,
-  rawDescription, suggestedGrams, validGuestCount, validManualPortion,
+  rawDescription, shoppingExtraKey, suggestedGrams, validGuestCount, validManualPortion,
   type MeatMode, type MeatPlan, type WeightDraft, type WeightUnit,
 } from "./meat-portion.ts";
 import "./meat-calculator.css";
@@ -30,7 +31,34 @@ type MeatCalculatorProps = {
 };
 
 const groups = [...new Set(MEAT_CUTS.map(cut => cut.group))];
-type Side = (typeof MEAT_CUTS)[number]["sides"][number];
+type ShoppingList = NonNullable<ReturnType<typeof buildShoppingList>>;
+
+function ShoppingRows({ rows }: { rows: ShoppingList["ingredients"] }) {
+  return <ul>{rows.map(row => <li key={row.id}>
+    <span>{row.label}{row.code && <> <span className="meat-product-code">({row.code})</span></>}</span>
+    <strong>{row.quantity}</strong>
+  </li>)}</ul>;
+}
+
+function ShoppingPrint({ list }: { list: ShoppingList }) {
+  return createPortal(
+    <article className="shopping-print">
+      <p className="section-index">Lumbre · Lista de compras</p>
+      <h2>{list.title}</h2>
+      <p className="shopping-protein">{list.meat}</p>
+      <h3>Para la receta</h3>
+      <ShoppingRows rows={list.ingredients} />
+      {list.sides.length > 0 && <>
+        <h3>Acompañamientos</h3>
+        <ShoppingRows rows={list.sides} />
+      </>}
+      <div className="shopping-yield">
+        <p>{list.yieldLine}</p>
+        <p>{list.target}</p>
+      </div>
+    </article>, document.body,
+  );
+}
 
 export default function MeatCalculator({
   cut, variant, result, mode, weight, onWeightChange, onModeChange, guestDraft, withSides, portion,
@@ -44,6 +72,7 @@ export default function MeatCalculator({
   const guests = result?.guests ?? 0;
   const servings = batchServings(cut, variant);
   const [extras, setExtras] = useState<Record<string, boolean>>({});
+  const [printList, setPrintList] = useState<ShoppingList | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<{ text: string; copied: boolean } | null>(null);
   const manualCopyField = useRef<HTMLTextAreaElement>(null);
   const manualGrams = portion === "" ? undefined : Number(portion);
@@ -52,18 +81,12 @@ export default function MeatCalculator({
   const recipeId = cut.recipeId;
   const productCode = cut.productCode;
   const product = productCode ? productionProducts.find(p => p.details.productCode === productCode) : undefined;
-  const optionalId = (sideId: string) => `${cut.id}/${sideId}`;
-  const included = (item: Side) => withSides && (!item.optional || !!extras[optionalId(item.id)]);
   const piecesLabel = result?.pieces ? `${result.pieces.count} ${result.pieces.label}` : undefined;
   const rawLabel = rawDescription(cut, trimmed);
   const showRecipeBatch = !available && result && (guests !== servings || result.rawGrams !== cut.recipeBatch.rawGrams);
-  const shoppingText = result && guests > 0 ? [
-    `${cut.label}${cut.ovenYield ? (variant === "horno" ? " al horno" : " ahumado") : ""} · ${guests} ${guests === 1 ? "persona" : "personas"}`,
-    available ? availableSummary(result, cut) : `Comprar: ${result.purchaseLabel} ${rawLabel}${piecesLabel ? ` (${piecesLabel})` : ""}`,
-    `Rendimiento estimado: ${result.estimatedCookedLabel} de carne cocida comestible`,
-    `Para servir: ${result.cookedTargetLabel} de carne cocida comestible (${result.cookedGramsPerPerson} g por persona)`,
-    ...cut.sides.filter(included).map(item => `${item.label}: ${calculateSide(item, guests)}`),
-  ].join("\n") : "";
+  const shoppingOptions = { variant, withSides, extras };
+  const list = buildShoppingList(cut, result, shoppingOptions);
+  const shoppingText = list?.text ?? "";
   const feedback = copyFeedback?.text === shoppingText ? copyFeedback : null;
   useEffect(() => {
     if (feedback && !feedback.copied) {
@@ -80,6 +103,15 @@ export default function MeatCalculator({
     } catch {
       setCopyFeedback({ text: shoppingText, copied: false });
     }
+  }
+
+  function printShopping() {
+    if (!list) return;
+    // Commit the sheet before the native print dialog takes its snapshot.
+    // Some mobile browsers return from print() before that dialog closes.
+    flushSync(() => setPrintList(list));
+    window.addEventListener("afterprint", () => setPrintList(null), { once: true });
+    window.print();
   }
 
   return <div className="meat-calculator">
@@ -165,13 +197,13 @@ export default function MeatCalculator({
             ? badPortion ? "Revisa la porción para calcular." : available ? "Ingresa el peso crudo para calcular." : "Completa el número de personas para calcular."
             : available
               ? guests ? <strong>{portionCount(guests)} {guests === 1 ? "completa" : "completas"}</strong> : "No alcanza para una porción completa."
-              : <><strong>{result.purchaseLabel}</strong> {rawLabel}</>}</p>
+              : <><strong>{result.purchaseLabel}</strong> {cut.purchaseCut && `de ${cut.purchaseCut} `}{rawLabel}</>}</p>
           {result && <>
             {piecesLabel && <p className="meat-purchase-cut">{piecesLabel}{result.pieces && result.pieces.count > 1 && <> de {formatWeight(result.pieces.referenceGrams)} aprox.</>}</p>}
             <dl className="meat-weight-facts">
-              <div><dt>Carne cocida comestible</dt><dd>≈ {result.estimatedCookedLabel}{cut.boneIn && " sin hueso"}</dd></div>
-              {!available && <div><dt>Para servir a tu grupo</dt><dd>{result.cookedTargetLabel} cocidos</dd></div>}
-              <div><dt>Por persona · {result.manual ? "manual" : "sugerencia"}</dt><dd>{result.cookedGramsPerPerson} g cocidos</dd></div>
+              <div><dt>Carne cocida comestible</dt><dd><span>≈ {result.estimatedCookedLabel}</span>{cut.boneIn && " sin hueso"}</dd></div>
+              {!available && <div><dt>Para servir a tu grupo</dt><dd><span>{result.cookedTargetLabel}</span> cocidos</dd></div>}
+              <div><dt>Por persona · {result.manual ? "manual" : "sugerencia"}</dt><dd><span>{result.cookedGramsPerPerson} g</span> cocidos</dd></div>
             </dl>
             <p className="meat-note">
               Rendimiento estimado: {yieldInfo.percent} % del peso crudo{cut.boneIn ? ", una vez retirados los huesos" : ""}.
@@ -180,23 +212,34 @@ export default function MeatCalculator({
             </p>
           </>}
         </div>
-        <div className="meat-sides">
+        {list && <div className="meat-items meat-ingredients">
+          <h4>Para la receta</h4>
+          <ShoppingRows rows={list.ingredients} />
+        </div>}
+        <div className="meat-items meat-sides">
           <h4>Acompañamientos sugeridos</h4>
           {!!cut.sides.length && <>
             {!withSides && <p className="meat-note">{available ? "No incluidos en el cálculo." : "No incluidos en la lista de compra."}</p>}
-            <ul>{cut.sides.map(item => <li key={item.id}>
-              {item.optional ? <label className="meat-check meat-side-option">
-                <input type="checkbox" aria-label={item.label} disabled={!withSides} checked={included(item)}
-                  onChange={e => setExtras({ ...extras, [optionalId(item.id)]: e.currentTarget.checked })} />
-                <span>{item.label} <small>· {included(item) ? "incluido" : "opcional, no incluido"}</small></span>
-              </label> : <span>{item.label}</span>}
-              {guests > 0 && included(item) && <strong>{calculateSide(item, guests)}</strong>}
-            </li>)}</ul>
+            <ul>{cut.sides.map(item => {
+              const included = isSideIncluded(cut, item, shoppingOptions);
+              const quantity = list?.sides.find(row => row.id === item.id)?.quantity;
+              return <li key={item.id}>
+                {item.optional ? <label className="meat-check meat-side-option">
+                  <input type="checkbox" aria-label={item.label} disabled={!withSides} checked={included}
+                    onChange={e => setExtras({ ...extras, [shoppingExtraKey(cut, item)]: e.currentTarget.checked })} />
+                  <span>{item.label} <small>· {included ? "incluido" : "opcional, no incluido"}</small></span>
+                </label> : <span>{item.label}</span>}
+                {quantity && <strong>{quantity}</strong>}
+              </li>;
+            })}</ul>
           </>}
           {!cut.sides.length && <p className="meat-note">No hay acompañamientos documentados para esta preparación.</p>}
         </div>
-        {shoppingText && <>
-          <button type="button" className="action-red" onClick={() => void copyShopping()}>Copiar lista</button>
+        {list && <>
+          <div className="shopping-actions">
+            <button type="button" className="action-red" onClick={() => void copyShopping()}>Copiar lista</button>
+            <button type="button" className="action-red" onClick={printShopping}>Imprimir lista</button>
+          </div>
           <p className="meat-note" role="status">{feedback ? (feedback.copied ? "Lista copiada." : "Copia la lista en el campo de abajo.") : ""}</p>
           {feedback && !feedback.copied && <label className="meat-field">
             Lista para copiar
@@ -220,6 +263,7 @@ export default function MeatCalculator({
         </details>
       </div>
     </div>
+    {printList && <ShoppingPrint list={printList} />}
     {showRecipeBatch && <p className="meat-note meat-recipe-reference">Receta base: {formatWeight(cut.recipeBatch.rawGrams)} {rawDescription(cut)} · {portionCount(servings)} con guarniciones.</p>}
     <nav className="meat-next" aria-label="Continuar con esta preparación">
       {typeof recipeId === "number" && <button type="button" className="action-red" onClick={() => onOpenRecipe(recipeId)}>Ver receta</button>}

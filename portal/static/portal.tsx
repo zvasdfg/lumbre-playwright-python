@@ -11,6 +11,7 @@ import { recipeVariantForSearch, searchRecipes, type RecipeVariant } from "./rec
 import type { SheetPosition } from "./printable-sheet";
 const RecipeSheet = lazy(() => importWithRecovery("recipe-sheet", () => import("./recipe-sheet")));
 import { productionProducts } from "../data/production-products";
+import { productCardSrcSet } from "../data/card-images";
 import FirePlanner from "./fire-planner";
 import QuickFirePlanner, { type CookSelection } from "./quick-fire-planner";
 import { PORK_RIB_OVEN_WINDOW_LABEL } from "./quick-fire-estimate";
@@ -27,6 +28,8 @@ type Sheet = { kind: "product"; product: typeof productionProducts[number] } | {
 type SheetFrame = Sheet & { restore?: SheetPosition };
 const sheetKey = (sheet: Sheet) => sheet.kind === "product" ? `product:${sheet.product.details.productCode}` : `recipe:${sheet.recipe.recipeId}`;
 const storefrontUses: Record<string, string> = { "LMB-F-001": "Carnes y vegetales", "LMB-F-002": "Cortes y hamburguesas", "LMB-F-003": "Costillas y espaldilla", "LMB-F-004": "Pollo y pavo" };
+// Match the thumbnail, two-column and four-column layouts in ux-audit.css.
+const productCardSizes = "(max-width: 520px) 112px, (max-width: 850px) calc(50vw - 32px), (max-width: 1100px) calc(45vw - 12px), (max-width: 1440px) calc(22.5vw - 17px), calc(25vw - 53px)";
 function productFromLocation() {
   const code = new URLSearchParams(window.location.search).get(PRODUCT_SHEET_PARAM)?.toUpperCase();
   return productionProducts.find(item => item.details.productCode === code);
@@ -70,6 +73,27 @@ export default function StaticPortal() {
   const [withSides, setWithSides] = useState(true);
   const [portions, setPortions] = useState<Record<string, string>>({});
   const { headerRef, menuRef, currentSection, goToSection, followSectionLink } = usePortalNavigation();
+  // Native lazy loading also fetches nearby images above a deep link. Reuse the
+  // scroll-aware navigation state and keep the photos mounted after the first visit.
+  const [storeVisited, setStoreVisited] = useState(currentSection === "tienda");
+  useEffect(() => {
+    if (currentSection === "tienda") setStoreVisited(true);
+  }, [currentSection]);
+  const recipesRef = useRef<HTMLElement>(null);
+  const [loadRecipeArt, setLoadRecipeArt] = useState(currentSection === "recetas");
+  useEffect(() => {
+    if (loadRecipeArt) return;
+    if (typeof IntersectionObserver === "undefined" || !recipesRef.current) {
+      setLoadRecipeArt(true);
+      return;
+    }
+    // Keep the space for the ink art, but don't fetch it on a phone in Tienda.
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setLoadRecipeArt(true);
+    }, { rootMargin: "0px 0px 200px" });
+    observer.observe(recipesRef.current);
+    return () => observer.disconnect();
+  }, [loadRecipeArt]);
   const sheet = sheets.at(-1);
   const sheetParent = sheets.at(-2);
   const activeCase = getQuickCook(selection.id) ?? QUICK_COOKS[0];
@@ -201,7 +225,7 @@ export default function StaticPortal() {
       <a className="portal-skip-link" href="#tienda">Saltar al contenido</a>
       <header className="site-header" ref={headerRef}>
         <a className="brand" href="#inicio" aria-label="Lumbre, inicio">
-          <Image src="/brand/lumbre-logo-primary.png" alt="" width={72} height={86} priority unoptimized />
+          <Image src="/brand/lumbre-logo-header.png" alt="" width={72} height={86} priority unoptimized />
           <span className="brand-wordmark">LUMBRE</span>
         </a>
         <nav aria-label="Navegación principal">
@@ -243,13 +267,14 @@ export default function StaticPortal() {
               <button className="product-card-open product-visual" type="button"
                 aria-label={`Ver ficha de ${product.name}`} onClick={event => openProduct(product.details.productCode, undefined, event.currentTarget)}>
                 <span className={`product-art product-image-open product-${product.category}`}>
-                  <Image
+                  {storeVisited && <Image
                     src={product.details.image}
+                    srcSet={productCardSrcSet(product.details.image)}
                     alt={product.details.imageAlt}
                     fill
                     priority={index === 0}
-                    sizes="(max-width: 520px) 100vw, 33vw"
-                  />
+                    sizes={productCardSizes}
+                  />}
                 </span>
                 <span className="product-visual-label">Ver ficha <span aria-hidden="true">→</span></span>
               </button>
@@ -266,12 +291,29 @@ export default function StaticPortal() {
         <p className="store-availability" id="store-availability">Precio y disponibilidad se confirman en Tiendanube.</p>
       </section>
 
-      <section className="recipes-section" id="recetas" aria-labelledby="recipes-title">
+      <section className="recipes-section" id="recetas" aria-labelledby="recipes-title" ref={recipesRef}>
         <div className="section-heading">
-          <div><p className="section-index">RECETARIO DE CAMPO</p><h2 id="recipes-title">Recetas para cocinar al fuego.</h2></div>
-          <p>Empieza por el platillo. Consulta el método base, el sazonador Lumbre recomendado y las opciones para darle tu toque.</p>
+          <h2 id="recipes-title">Recetario</h2>
+          <span className="section-index" role="status" aria-atomic="true">
+            {filteredRecipes.length === 1 ? "1 receta" : filteredRecipes.length
+              ? `${filteredRecipes.length} recetas` : <>Sin resultados<span className="sr-only">
+                {suggestions.length ? ". Hay sugerencias disponibles." : ". Sin recetas compatibles."}
+              </span></>}
+          </span>
         </div>
         <div className="recipe-toolbar">
+          <div className="recipe-search-controls" role="search" aria-label="Recetario">
+            <label className="search-field"><span className="sr-only">Buscar recetas</span>
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" /><path d="m12.5 12.5 5.5 5.5" />
+              </svg>
+              <input ref={searchInput} enterKeyHint="search" value={search} onChange={(event) => {
+                setSearch(event.target.value); setRecipePage(event.target.value.trim() ? 1 : browsingRecipePage.current);
+              }} placeholder="Buscar receta..." />
+            </label>
+            <button className="recipe-clear action-red" type="button" aria-label="Limpiar búsqueda" disabled={!search}
+              onClick={() => clearRecipeSearch()}>Limpiar<span className="recipe-clear-context"> búsqueda</span></button>
+          </div>
           <div className="filter-group" role="group" aria-label="Filtrar recetas">
             {(["todas", ...QUICK_COOK_GROUPS] as const).map(value => (
               <button key={value} type="button" aria-pressed={recipeFilter === value} onClick={() => {
@@ -279,21 +321,7 @@ export default function StaticPortal() {
               }}>{value === "todas" ? "Todas" : value}</button>
             ))}
           </div>
-          <div className="recipe-search-controls" role="search" aria-label="Recetario">
-            <label className="search-field"><span className="sr-only">Buscar recetas</span>
-              <input ref={searchInput} value={search} onChange={(event) => {
-                setSearch(event.target.value); setRecipePage(event.target.value.trim() ? 1 : browsingRecipePage.current);
-              }} placeholder="Buscar receta..." />
-            </label>
-            <button className="recipe-clear action-red" type="button" aria-label="Limpiar búsqueda" disabled={!search}
-              onClick={() => clearRecipeSearch()}>Limpiar<span className="recipe-clear-context"> búsqueda</span></button>
-          </div>
         </div>
-        <p className="sr-only" role="status">
-          {filteredRecipes.length === 1 ? "1 receta encontrada." : filteredRecipes.length
-            ? `${filteredRecipes.length} recetas encontradas.` : suggestions.length
-              ? "Sin resultados en la vista actual. Hay sugerencias disponibles." : "Sin recetas compatibles."}
-        </p>
         {filteredRecipes.length ? (
           <>
           <div className="recipe-grid">
@@ -307,7 +335,9 @@ export default function StaticPortal() {
                   <h3>{cook.label}</h3>
                   <div className="quick-recipe-detail">
                     <p>{variant ? "La variante sin humo del costillar de cerdo, preparada en horno doméstico." : cook.description}</p>
-                    <Image {...getRecipeIllustration(cook.recipeId)} className="quick-recipe-illustration" decoding="async" />
+                    {loadRecipeArt
+                      ? <Image {...getRecipeIllustration(cook.recipeId, "card")} className="quick-recipe-illustration" decoding="async" />
+                      : <span className="quick-recipe-illustration" aria-hidden="true" />}
                   </div>
                   <button className="action-red" type="button" onClick={event => openRecipe(cook.recipeId, undefined, event.currentTarget, variant)}
                     aria-label={`Ver receta ${cook.label}`} aria-describedby={timingId}>Ver receta <span aria-hidden="true">→</span></button>

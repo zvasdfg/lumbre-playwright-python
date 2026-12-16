@@ -73,7 +73,10 @@ accesos del pie y las anclas anteriores se conservan.
 Cada tarjeta muestra una foto cuadrada, nombre, precio, enlace de compra y un
 botón explícito de ficha. Las descripciones completas e ingredientes siguen en
 la ficha, sin repetirse en la tarjeta. No hay una capa de botón invisible sobre
-todo el artículo. La primera imagen carga con prioridad. Hay cuatro columnas en
+todo el artículo. La primera imagen carga con prioridad al abrir Tienda. Las
+tarjetas usan miniaturas adaptadas al ancho y la densidad de pantalla; las
+fichas conservan los originales. Entrar directamente por `#recetas` no descarga
+los frascos hasta visitar Tienda o abrir una ficha de producto. Hay cuatro columnas en
 escritorio ancho, dos en tabletas y tarjetas de miniatura/texto en móvil: la
 identidad del primer producto y su botón deben caber sin scroll en 320×640,
 390×667 y 390×844.
@@ -92,7 +95,8 @@ título. UI-105 cubre cinco tamaños, fotos, acciones explícitas, Escape, defer
 contraste del resultado. El Almanaque vive en el encabezado, no flotando sobre
 las herramientas; los encabezados móviles se compactan sin ocultar controles.
 Abrir `#tienda` no debe descargar el módulo del Laboratorio, que ahora se carga
-únicamente por sus destinos o proximidad real. Ver [auditoría UX/UI](docs/UX_UI_AUDIT.md).
+únicamente por sus destinos o proximidad real. Ver [auditoría UX/UI](docs/UX_UI_AUDIT.md)
+y [hallazgos resueltos y pendientes](docs/PORTAL_UX_DESIGN_STUDY.md#seguimiento-vigente).
 La navegación por anclas y la alineación al cargar el Laboratorio son inmediatas:
 no deben seguir moviendo un control mientras el usuario intenta pulsarlo. Las
 acciones explícitas de resultado/variante conservan su desplazamiento suave.
@@ -290,7 +294,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 | Job | Qué ejecuta | Dónde / destino |
 | --- | --- | --- |
 | static-build | Auditoría del árbol público, workspace aislado, npm ci, tipos, recetas, modelos, auditorías npm y build | Ubuntu 24.04; sin publicar |
-| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 303 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
+| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 308 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
 | Serial browser and PDF validation | portal and specialized, ocho grupos, sin xdist | Otro contenedor/servidor local, archivos PDF seriales |
 | Component configuration matrix | portal and matrix más planner_matrix, ingredients_matrix, recipes_matrix o almanac_matrix; 319 ejecuciones | Cuatro jobs separados, mismo artefacto; Chromium local |
 | Keyboard and recovery | portal and cross_browser | Dos jobs: Firefox y WebKit, mismo artefacto local |
@@ -299,7 +303,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 
 El build se produce **una sola vez**. Todos los jobs descargan ese mismo artifact;
 no validan versiones reconstruidas distintas. El grupo general, el serial y las
-matrices suman 630 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
+matrices suman 635 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
 en otros motores; no son más funcionalidades independientes.
 
 Workflow separado: [.github/workflows/store-ui.yml](.github/workflows/store-ui.yml),
@@ -309,9 +313,10 @@ automáticamente en cada deploy ni habilita transacciones.
 ## Cobertura y límites
 
 La [colección de pruebas](test-framework/projects/lumbre/README.md) contiene
-630 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
+635 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
 planificador, 60 ingredientes, 14 recetas, 105 láminas del almanaque a dos tamaños y ocho
-escenarios PDF. Modelos puros incluyen 8,640 configuraciones y 1,770 pares.
+escenarios de fichas PDF, además de las listas de compra personalizadas.
+Modelos puros incluyen 8,640 configuraciones y 1,770 pares.
 No implica todos los subconjuntos de ingredientes, gramos o secuencias posibles.
 UI-077 combina móvil/escritorio y aborto/HTTP 503: compara el espacio reservado
 antes/después del fallo, verifica documentos nuevos en ambas recargas y conserva

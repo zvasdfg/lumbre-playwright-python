@@ -12,7 +12,8 @@ export type QuickCook = {
   label: string;
   group: QuickCookGroup;
   recipeId: number;
-  recipeBatch: { rawGrams: number; servings: number };
+  recipeBatch: { rawGrams: number; servings: number; oilGrams?: number; burgerBun?: true };
+  purchaseCut?: string;
   description: string;
   productCode: ProductCode;
   cookedGramsWithSides: number;
@@ -63,27 +64,29 @@ const porkRibs = {
 };
 const yieldFrom = (percent: number, source: MeatSource, basis: string): MeatYield => ({ percent, source, basis });
 
-const batch = (rawGrams: number, servings: number) => ({ rawGrams, servings });
-const beefPlateBatch = batch(2500, 6);
-const brisketBatch = batch(5000, 16);
-const porkRackBatch = batch(1350, 2);
-const porkShoulderBatch = batch(2400, 8);
-const wholeChickenBatch = batch(1500, 4);
-const wholeTurkeyBatch = batch(4000, 10);
+// The recipe and the shopping list share the required ingredients. Oil is for
+// the full raw batch; a hamburger uses one bun per serving, even for a double.
+const beefPlateBatch = { rawGrams: 2500, servings: 6 };
+const brisketBatch = { rawGrams: 5000, servings: 16 };
+const porkRackBatch = { rawGrams: 1350, servings: 2 };
+const porkShoulderBatch = { rawGrams: 2400, servings: 8 };
+const wholeChickenBatch = { rawGrams: 1500, servings: 4, oilGrams: 12 };
+const wholeTurkeyBatch = { rawGrams: 4000, servings: 10, oilGrams: 18 };
 
 // One shared preparation per choice. Portions are Lumbre planning assumptions, not USDA serving sizes.
 // Yield is edible cooked weight / raw weight purchased; BBQ approximations are explicitly marked.
 // Side amounts are a Lumbre menu suggestion, not mandatory ingredients or universal portions.
 export const QUICK_COOKS: readonly QuickCook[] = [
-  { id: "res-sin-hueso", label: "Carne asada · arrachera o bistec", group: "Res", recipeId: 103, recipeBatch: batch(900, 4), productCode: "LMB-F-002",
+  { id: "res-sin-hueso", label: "Carne asada · arrachera o bistec", group: "Res", recipeId: 103, recipeBatch: { rawGrams: 900, servings: 4, oilGrams: 10 }, productCode: "LMB-F-002",
     description: "Carne asada directa para rebanar y compartir con tortillas, nopales y salsa.", cookedGramsWithSides: 150,
     yield: yieldFrom(68, cookingYields, "Usamos la arrachera exterior limpia a la parrilla como referencia. El bistec y la arrachera interior pueden rendir distinto."),
     sides: [tortillas, nopales, salsa, side("chorizo", "Chorizo fresco", 50, "g", true)], fire: asar("directo", 220, 20) },
-  { id: "ribeye", label: "Ribeye sin hueso", group: "Res", recipeId: 104, recipeBatch: batch(800, 4), productCode: "LMB-F-002",
+  { id: "ribeye", label: "Ribeye sin hueso", group: "Res", recipeId: 104, recipeBatch: { rawGrams: 800, servings: 4, oilGrams: 10 }, productCode: "LMB-F-002",
     description: "Dora el ribeye en directo y termina lejos de las brasas. Sirve con cebollitas, nopales y tortillas.", cookedGramsWithSides: 160,
     yield: yieldFrom(82, cookingYields, "Promedio para ribeye sin hueso y sin grasa exterior a la parrilla. El punto de cocción y la grasa que dejes en el plato cambian el resultado."),
     sides: [tortillas, cebollitas, nopales], fire: asar("dos_zonas", 220, 20) },
-  { id: "res-molida", label: "Hamburguesas", group: "Res", recipeId: 105, recipeBatch: batch(600, 4), productCode: "LMB-F-002",
+  { id: "res-molida", label: "Hamburguesas", group: "Res", recipeId: 105, recipeBatch: { rawGrams: 600, servings: 4, oilGrams: 8, burgerBun: true }, productCode: "LMB-F-002",
+    purchaseCut: "carne molida de res",
     description: "Hamburguesas de res a la parrilla, con papas o ensalada de col.", cookedGramsWithSides: 100, cookedGramsWithoutSides: 200,
     yield: yieldFrom(69, cookingYields, "Carne molida de res con 12–22 % de grasa a la parrilla. Calculamos unos 100 g cocidos por hamburguesa y una doble sin guarniciones."),
     note: "El peso se refiere a carne molida cruda, sin incluir pan ni rellenos.", sides: [papas, col], fire: asar("directo", 220, 20) },
@@ -117,11 +120,12 @@ export const QUICK_COOKS: readonly QuickCook[] = [
     ovenYield: yieldFrom(39, foodBuyingGuide, "Estimación de Lumbre para horno. Tomamos como referencia el magro cocido de costillas de cerdo (spareribs), no una medición de costillar de lomo al horno."),
     wholePiece: { singular: "costillar", plural: "costillares", referenceGrams: porkRackBatch.rawGrams, source: porkRibs },
     note: "El grosor de la carne entre los huesos varía de un costillar a otro.", sides: [elotes, col], fire: ahumar(5) },
-  { id: "cerdo-sin-hueso", label: "Cerdo asado · lomo o bistec", group: "Cerdo", recipeId: 109, recipeBatch: batch(800, 4), productCode: "LMB-F-003",
+  { id: "cerdo-sin-hueso", label: "Cerdo asado · lomo o bistec", group: "Cerdo", recipeId: 109, recipeBatch: { rawGrams: 800, servings: 4, oilGrams: 10 }, productCode: "LMB-F-003",
     description: "Bisteces de lomo a fuego directo para servir con nopales y salsa.", cookedGramsWithSides: 150,
     yield: yieldFrom(79, cookingYields, "Promedio para bisteces de lomo deshuesado a la parrilla, no para una pieza entera."),
     note: "La referencia de cocción es para bisteces, no para un lomo entero.", sides: [tortillas, nopales, salsa], fire: asar("directo", 200, 30) },
   { id: "espaldilla-cerdo", label: "Pulled pork", group: "Cerdo", recipeId: 110, recipeBatch: porkShoulderBatch, productCode: "LMB-F-003",
+    purchaseCut: "espaldilla de cerdo sin hueso",
     description: "Espaldilla ahumada hasta que se pueda deshebrar. Sirve con pan, col y frijoles.", cookedGramsWithSides: 180,
     yield: yieldFrom(60, foodBuyingGuide, "Referencia de espaldilla alta (Boston butt) sin hueso con unos 6 mm de grasa. Es magro cocido, no una medición de este ahumado."),
     wholePiece: { singular: "pieza de espaldilla", plural: "piezas de espaldilla", referenceGrams: porkShoulderBatch.rawGrams, source: {
@@ -133,11 +137,13 @@ export const QUICK_COOKS: readonly QuickCook[] = [
     yield: yieldFrom(44, foodBuyingGuide, "USDA: pollo entero sin cuello ni menudencias; rendimiento cocido sin huesos y contando la piel comestible."),
     wholePiece: { singular: "pollo entero", plural: "pollos enteros", referenceGrams: wholeChickenBatch.rawGrams },
     note: "El peso incluye el hueso. Compra una o más piezas que cubran el total.", sides: [cebollitas, tortillas, salsa], fire: hornear(185, 1.5) },
-  { id: "pollo-hueso", label: "Pollo en piezas", group: "Pollo y pavo", recipeId: 112, recipeBatch: batch(1250, 4), productCode: "LMB-F-004",
+  { id: "pollo-hueso", label: "Pollo en piezas", group: "Pollo y pavo", recipeId: 112, recipeBatch: { rawGrams: 1250, servings: 4, oilGrams: 12 }, productCode: "LMB-F-004",
+    purchaseCut: "muslos o piernas de pollo",
     description: "Muslos o piernas asados con tapa; arroz y verduras para acompañar.", cookedGramsWithSides: 150, boneIn: true,
     yield: yieldFrom(49, foodBuyingGuide, "Piernas o muslos con hueso, contando la piel comestible. Usamos la referencia menor de los dos cortes; sin piel rinden menos."),
     note: "La estimación corresponde a piernas o muslos con hueso.", sides: [arroz, verduras], fire: hornear(190, 1) },
-  { id: "pollo-sin-hueso", label: "Pechuga de pollo", group: "Pollo y pavo", recipeId: 113, recipeBatch: batch(850, 4), productCode: "LMB-F-004",
+  { id: "pollo-sin-hueso", label: "Pechuga de pollo", group: "Pollo y pavo", recipeId: 113, recipeBatch: { rawGrams: 850, servings: 4, oilGrams: 10 }, productCode: "LMB-F-004",
+    purchaseCut: "pechuga de pollo sin hueso",
     description: "Filetes sin hueso, marcados en directo y terminados con tapa.", cookedGramsWithSides: 150,
     yield: yieldFrom(73, foodBuyingGuide, "Aproximación para filetes limpios a partir del solomillo de pechuga de pollo sin piel ni hueso."),
     sides: [arroz, verduras], fire: asar("dos_zonas", 190, 30) },
@@ -146,11 +152,12 @@ export const QUICK_COOKS: readonly QuickCook[] = [
     yield: yieldFrom(47, foodBuyingGuide, "USDA: pavo entero sin cuello ni menudencias; carne cocida comestible sin contar la piel."),
     wholePiece: { singular: "pavo entero", plural: "pavos enteros", referenceGrams: wholeTurkeyBatch.rawGrams },
     note: "El peso incluye el hueso. La duración de referencia es para un pavo de 4 kg.", sides: [puré, verduras], fire: hornear(175, 3.5) },
-  { id: "filete-pescado", label: "Filete de pescado", group: "Pescados y mariscos", recipeId: 115, recipeBatch: batch(900, 4), productCode: "LMB-F-001",
+  { id: "filete-pescado", label: "Filete de pescado", group: "Pescados y mariscos", recipeId: 115, recipeBatch: { rawGrams: 900, servings: 4, oilGrams: 10 }, productCode: "LMB-F-001",
     description: "Filetes firmes a la parrilla, con arroz, verduras y limón.", cookedGramsWithSides: 150,
     yield: yieldFrom(70, foodBuyingGuide, "Referencia USDA para filete de pescado fresco o congelado; no aplica a pescado entero."),
     sides: [arroz, verduras, limon], fire: asar("directo", 195, 20) },
-  { id: "camaron-limpio", label: "Camarones a la parrilla", group: "Pescados y mariscos", recipeId: 116, recipeBatch: batch(1000, 4), productCode: "LMB-F-001",
+  { id: "camaron-limpio", label: "Camarones a la parrilla", group: "Pescados y mariscos", recipeId: 116, recipeBatch: { rawGrams: 1000, servings: 4, oilGrams: 10 }, productCode: "LMB-F-001",
+    purchaseCut: "camarón pelado y desvenado",
     description: "Camarones limpios al fuego directo. Acompaña con arroz, limón y tortillas.", cookedGramsWithSides: 150,
     yield: yieldFrom(62, foodBuyingGuide, "Referencia para camarón crudo pelado y desvenado, fresco o congelado. No es una medición específica de parrilla."),
     note: "Peso de compra sin cabeza, cáscara ni glaseado de hielo.", sides: [arroz, tortillas, limon], fire: asar("directo", 205, 15) },

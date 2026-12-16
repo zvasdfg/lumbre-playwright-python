@@ -15,14 +15,19 @@ function quickRecipe(
 ): QuickRecipePreparation {
   const cook = QUICK_COOKS.find(item => item.recipeId === recipeId);
   if (!cook) throw new Error(`Falta la referencia de la receta ${recipeId}`);
-  const { rawGrams, servings } = cook.recipeBatch;
+  const { rawGrams, servings, burgerBun, oilGrams } = cook.recipeBatch;
   const weight = rawGrams >= 1000 ? `${rawGrams / 1000} kg` : `${rawGrams} g`;
   const phases = [`${time.prep} preparación`, `${time.cook} ${time.action ?? "cocción"}`];
   if (time.rest) phases.push(`${time.rest} reposo`);
   return {
     servings, total: time.total, cookTime: time.cook,
     timing: `${phases.join(" · ")}${time.extra ? `; ${time.extra}` : ""}; encendido y precalentamiento aparte`, fire,
-    ingredients: [`${weight} de ${protein}`, ...extras, `Sazonador Lumbre ${cook.productCode}, al gusto`],
+    ingredients: [
+      `${weight} de ${protein}`,
+      ...(burgerBun ? [`${servings} panes para hamburguesa (aprox. ${servings * 70} g)`] : []),
+      ...(oilGrams ? [`${oilGrams} g de aceite neutro`] : []),
+      ...extras, `Sazonador Lumbre ${cook.productCode}, al gusto`,
+    ],
     steps, doneness,
     sources: [...sources, "handling", "outdoor"],
   };
@@ -32,21 +37,21 @@ function quickRecipe(
 // the calculator models a reference batch and is not a clock for doneness.
 export const quickRecipePreparations: Record<number, QuickRecipePreparation> = {
   103: quickRecipe(103, { total: "27–35 min", prep: "10 min", cook: "12–20 min", action: "asado", rest: "5 min" }, "Fuego directo, alrededor de 220 °C. Conserva un espacio sin brasas para retirar la carne si hay llamaradas.",
-    "arrachera o bistec de res sin hueso, natural y de grosor similar", ["10 g de aceite neutro"], [
+    "arrachera o bistec de res sin hueso, natural y de grosor similar", [], [
       "Seca la carne. Úntala con el aceite y una capa ligera de LMB-F-002 antes de asar; no añadas sal ni pimienta por separado.",
       "Con el asador caliente, coloca las piezas en una sola capa. Dora por ambos lados; para bisteces delgados, empieza a medir desde los primeros minutos.",
       "Mide por el costado hasta llegar al centro de la pieza más gruesa. Retira cada pieza al alcanzar la temperatura mínima; si no caben todas, asa por tandas.",
       "Deja reposar 5 minutos y rebana contra la fibra. Usa un plato limpio para servir.",
     ], "Res en corte entero: mínimo 63 °C y al menos 3 minutos de reposo. Si está inyectada o ablandada mecánicamente, respeta también las indicaciones del envase."),
   104: quickRecipe(104, { total: "35–40 min", prep: "12 min", cook: "15–20 min", rest: "8 min" }, "Dos zonas: alrededor de 220 °C en el asador; directo para dorar, indirecto para terminar.",
-    "ribeye sin hueso (2 piezas de 400 g y 2.5–3 cm de grosor)", ["10 g de aceite neutro"], [
+    "ribeye sin hueso (2 piezas de 400 g y 2.5–3 cm de grosor)", [], [
       "Seca los ribeyes, aceita y aplica una capa ligera de LMB-F-002 antes de cocinarlos. No agregues sal ni pimienta aparte.",
       "Dora en la zona directa por ambos lados. Si sube una llama, mueve el corte a la zona indirecta; no lo dejes sobre la llama.",
       "Termina en indirecto con la tapa puesta. Mide por el costado al centro, sin dejar la punta del termómetro en la grasa.",
       "Reposa 8 minutos en un plato limpio y corta para compartir.",
     ], "Res en corte entero: mínimo 63 °C y al menos 3 minutos de reposo. El grosor y la temperatura del asador modifican el tiempo."),
   105: quickRecipe(105, { total: "25–30 min", prep: "10 min", cook: "15–20 min", action: "cocción por tandas" }, "Directo medio-alto, alrededor de 220 °C; parrilla limpia y ligeramente aceitada.",
-    "carne molida de res refrigerada (4 porciones de 150 g)", ["4 panes para hamburguesa (aprox. 280 g)", "8 g de aceite neutro", "120 g de jitomate lavado en rebanadas (opcional)", "40 g de lechuga lavada (opcional)"], [
+    "carne molida de res refrigerada (4 porciones de 150 g)", ["120 g de jitomate lavado en rebanadas (opcional)", "40 g de lechuga lavada (opcional)"], [
       "Tuesta las caras cortadas del pan en la rejilla limpia y reserva los panes en un plato limpio. Mantén el pan y los vegetales separados de la carne cruda.",
       "Forma cuatro hamburguesas de grosor similar sin apretar de más. Pincela con aceite, aplica LMB-F-002 justo antes de asar sin añadir sal ni pimienta extra, y asa por ambos lados sin presionarlas.",
       "Mide cada hamburguesa por el costado hasta el centro. Si se dora demasiado pronto, termina más lejos de las brasas.",
@@ -74,7 +79,7 @@ export const quickRecipePreparations: Record<number, QuickRecipePreparation> = {
       "Mide en la carne sin tocar hueso y comprueba que la sonda entre con poca resistencia. Reposa 10 minutos y corta entre los huesos.",
     ], "Cerdo en corte entero: mínimo 63 °C y al menos 3 minutos de reposo. Para costillas tiernas necesitas cocción adicional; no decidas por un tiempo fijo.", ["ribs", "grill", "smoke", "temperatures"]),
   109: quickRecipe(109, { total: "33–43 min", prep: "10 min", cook: "18–28 min", rest: "5 min" }, "Directo medio, alrededor de 200 °C. El tiempo corresponde a bisteces, no a un lomo entero.",
-    "lomo de cerdo sin hueso en cuatro bisteces de 2–2.5 cm", ["10 g de aceite neutro"], [
+    "lomo de cerdo sin hueso en cuatro bisteces de 2–2.5 cm", [], [
       "Seca los bisteces, unta el aceite y aplica una capa ligera de LMB-F-003. No añadas sal, pimienta ni azúcar antes de asar.",
       "Dora de ambos lados a calor medio. Si la superficie se oscurece antes de que el centro esté listo, mueve las piezas a una zona de menor calor.",
       "Mide el centro por el costado; revisa primero los bisteces más delgados y retira conforme estén listos.",
@@ -88,42 +93,42 @@ export const quickRecipePreparations: Record<number, QuickRecipePreparation> = {
       "Deja reposar 30 minutos, deshebra y recupera la cantidad de jugos que necesites, sin la grasa sobrante. Sirve caliente.",
     ], "Cerdo en corte entero: mínimo 63 °C y al menos 3 minutos de reposo. Para deshebrar, continúa hasta que la carne ceda con facilidad al separar fibras; no es otro mínimo sanitario.", smokeSources),
   111: quickRecipe(111, { total: "1 h 30 min–1 h 55 min", prep: "15 min", cook: "65–90 min", rest: "10 min" }, "Indirecto con tapa, alrededor de 185 °C; pollo entero sin relleno, sobre rejilla o charola compatible.",
-    "pollo entero crudo, sin menudencias", ["12 g de aceite neutro"], [
+    "pollo entero crudo, sin menudencias", [], [
       "No laves el pollo. Seca con papel, úntalo con aceite y aplica una capa ligera de LMB-F-004 antes de asar; no añadas sal ni pimienta extra.",
       "Acomoda el pollo con la pechuga hacia arriba, apartado de las brasas. Deja la cavidad vacía y cierra la tapa.",
       "Empieza a medir antes del final estimado. Comprueba la parte más gruesa de la pechuga y la parte interna del muslo y del ala, sin tocar hueso.",
       "Si falta temperatura en alguna zona, sigue en indirecto y vuelve a medir. Reposa 10 minutos antes de trinchar sobre una tabla limpia.",
     ], "74 °C en pechuga, parte interna del muslo y del ala. El tamaño del ave y el calor real cambian la duración."),
   112: quickRecipe(112, { total: "1 h 5 min–1 h 20 min", prep: "10 min", cook: "50–65 min", rest: "5 min" }, "Indirecto con tapa, alrededor de 190 °C, sin apilar piezas.",
-    "muslos o piernas de pollo crudos con hueso, de tamaños parecidos", ["12 g de aceite neutro"], [
+    "muslos o piernas de pollo crudos con hueso, de tamaños parecidos", [], [
       "No laves las piezas. Seca, unta con aceite y cubre con una capa ligera de LMB-F-004 antes de cocinar; no añadas sal ni pimienta aparte.",
       "Acomoda las piezas separadas en indirecto. Cocina con tapa y cambia de posición las que estén más cerca de la fuente de calor a mitad de cocción.",
       "Mide en la zona más carnosa, lejos del hueso. Retira solo las piezas que hayan alcanzado el mínimo; las grandes pueden necesitar más tiempo.",
       "Deja reposar 5 minutos en una fuente limpia. No uses las pinzas que tocaron pollo crudo sin lavarlas.",
     ], "Pollo en piezas: 74 °C en la parte más gruesa de cada una."),
   113: quickRecipe(113, { total: "33–48 min", prep: "10 min", cook: "18–33 min", rest: "5 min" }, "Dos zonas, alrededor de 190 °C; directo breve para marcar e indirecto para terminar.",
-    "pechuga de pollo cruda sin hueso (4 filetes de grosor parecido)", ["10 g de aceite neutro"], [
+    "pechuga de pollo cruda sin hueso (4 filetes de grosor parecido)", [], [
       "Iguala el grosor de los filetes para que se cocinen parejo. No los laves: seca, aceita y aplica una capa ligera de LMB-F-004, sin sal ni pimienta extra.",
       "Dora por ambas caras en directo, sin dejar las piezas sobre llamas. Pasa a indirecto y cierra la tapa.",
       "Mide por el costado hasta el centro del filete más grueso y comprueba también los demás. No dejes los delgados esperando a que se cuezan los gruesos.",
       "Retira cada filete cuando esté listo y reposa 5 minutos en un plato limpio.",
     ], "Pechuga de pollo: 74 °C en la parte más gruesa; las piezas delgadas pueden llegar antes."),
   114: quickRecipe(114, { total: "3 h 35 min–4 h 20 min", prep: "20 min", cook: "2 h 45 min–3 h 30 min", rest: "30 min", extra: "descongelación aparte" }, "Indirecto con tapa, alrededor de 175 °C. Pavo completamente descongelado, sin relleno; confirma que cierre la tapa sin tocar el ave.",
-    "pavo entero crudo y sin relleno, descongelado en refrigeración", ["18 g de aceite neutro"], [
+    "pavo entero crudo y sin relleno, descongelado en refrigeración", [], [
       "Quita las menudencias y seca la piel sin lavar el ave. Unta aceite y una capa ligera de LMB-F-004. Si el pavo ya viene salado, aplica poco y no añadas sal extra.",
       "Ponlo con la pechuga arriba sobre una rejilla con charola en la zona indirecta. Mantén vacía la cavidad, cierra la tapa y vigila el calor cerca del ave.",
       "Empieza a medir desde las 2 h 30 min. Revisa la pechuga gruesa y la parte interna del muslo y del ala sin tocar hueso. Sigue cocinando si alguna zona no ha alcanzado 74 °C.",
       "Deja reposar 30 minutos antes de trinchar. Cocina hasta la temperatura indicada, no hasta agotar el tiempo presupuestado.",
     ], "74 °C en pechuga, parte interna del muslo y del ala. La estimación no incluye descongelación y no se extrapola directamente a un pavo de otro peso."),
   115: quickRecipe(115, { total: "22–30 min", prep: "10 min", cook: "12–20 min", action: "cocción por tandas" }, "Directo medio, alrededor de 195 °C; rejilla limpia o canastilla apta para pescado.",
-    "filete de pescado firme crudo (4 filetes de tamaño similar)", ["10 g de aceite neutro"], [
+    "filete de pescado firme crudo (4 filetes de tamaño similar)", [], [
       "Seca los filetes y retira las espinas sueltas. Unta aceite y una capa ligera de LMB-F-001 antes de asar, sin sal ni pimienta extra.",
       "Coloca los filetes en la canastilla o en una rejilla limpia y aceitada. Si tienen piel, empieza con la piel hacia abajo.",
       "Voltea con cuidado cuando la pieza se desprenda. Mide en el centro desde un costado y revisa antes las piezas más delgadas.",
       "Retira a una fuente limpia cuando estén cocidos. Si no caben separados, repite por tandas.",
     ], "Pescado: 63 °C en la parte más gruesa; si no es posible medir un filete fino, la carne debe estar opaca y separarse fácilmente.", seafoodSources),
   116: quickRecipe(116, { total: "17–25 min", prep: "10 min", cook: "7–15 min", action: "cocción por tandas" }, "Directo medio-alto, alrededor de 205 °C, en canastilla o brochetas aptas para asador.",
-    "camarón crudo limpio: pelado y desvenado", ["10 g de aceite neutro"], [
+    "camarón crudo limpio: pelado y desvenado", [], [
       "Seca el camarón con papel. Mezcla con aceite y una capa fina de LMB-F-001 antes de asar; no añadas sal ni pimienta aparte.",
       "Acomoda en una sola capa. Dora por ambos lados y revisa desde los primeros minutos para no pasarte de cocción.",
       "Retira conforme estén firmes y opacos por completo; revisa los más grandes si hay piezas de varios tamaños.",

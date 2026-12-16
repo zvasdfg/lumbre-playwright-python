@@ -25,7 +25,7 @@ Los recuentos del informe corresponden a escenarios diseñados y no se pueden ex
 - La búsqueda reconoce restricciones explícitas de proteína, dieta, corte y preparación. Si no hay alternativa compatible, no muestra otras fichas por defecto; ofrece «Explorar todas las recetas» como una acción aparte. «Limpiar búsqueda» sigue manteniendo el filtro de categoría. Los alias y las variantes documentadas conservan sus fichas oficiales.
 - Se repitieron veinte recorridos dirigidos (diez de cada estudio): pasaron las cinco vueltas al sazonador, los cuatro menús incompatibles sin sugerencia y la alternativa de pollo en los escenarios dirigidos, además de las diez recuperaciones de búsqueda del primer estudio. Los resultados anteriores permanecen como línea base.
 
-«Mi asado» sigue como propuesta. No se desplegaron las correcciones.
+Actualización del 16 de diciembre de 2026: se retiró el prototipo local de «Mi asado». La lista personalizada se copia e imprime desde el calculador individual. Ver el [seguimiento vigente](PORTAL_UX_DESIGN_STUDY.md#seguimiento-vigente).
 
 ## Reproducción
 

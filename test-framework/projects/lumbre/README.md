@@ -35,7 +35,7 @@ antiguo checkpoint por su hash ni se debe mezclar historia previa a la limpieza.
 En la tabla, **N** cuenta ejecuciones Chromium de la colección actual. Salvo
 STORE, todos son portal. **M** va a la matriz, **S** al grupo serial y **C** se
 repite además en Firefox/WebKit. Sin letra: lane general. C no es otro caso.
-La colección completa tiene 654 ejecuciones: 630 framework/portal y 24 STORE
+La colección completa tiene 659 ejecuciones: 635 framework/portal y 24 STORE
 opt-in. Descubrir/coleccionar no demuestra PASS.
 
 ## Casos UI, en orden de ID
@@ -122,6 +122,9 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-132 | home | 1 por motor | Cierre del menú móvil al actuar fuera o pulsar Escape |
 | UI-133–135 | fire_planner | 3 | Protección del borrador, equipo no compatible y confirmación del montaje |
 | UI-136 | recipes | 2 | «Ya tengo la carne» en 390 y 1440 px: kg/g, porciones y guarniciones, peso inválido o insuficiente, receta, combustible y borradores por corte |
+| UI-137 | recipes | 2 | Buscador visible antes de los filtros, teclado, limpieza y conservación de categoría en 320 y 390 px |
+| UI-138 | recipes | 2 | Lista personalizada en pantalla, copia e impresión de una hoja, con pan, guarniciones y peso disponible |
+| UI-139 | home | 1 | Entrada móvil directa al Recetario sin descargar frascos; Tienda usa miniaturas y la ficha, el original |
 
 Fuentes ejecutables: [home](tests/ui/home), [recipes](tests/ui/recipes),
 [ingredient_lab](tests/ui/ingredient_lab), [fire_planner](tests/ui/fire_planner),
@@ -153,7 +156,7 @@ seriales. accessibility/print_pdf seleccionan contratos transversales.
 
 | Selección de CI | Ejecuciones |
 | --- | --- |
-| framework_unit or (portal and not matrix and not specialized) | 303 |
+| framework_unit or (portal and not matrix and not specialized) | 308 |
 | portal and matrix | 319: planner 48 + ingredientes 60 + recetas 1 + almanaque 210 |
 | portal and specialized | 8 |
 | portal and cross_browser | 35 por motor; ya incluidas en Chromium general |

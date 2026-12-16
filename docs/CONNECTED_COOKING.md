@@ -18,6 +18,13 @@ mientras dura la visita. No se transfieren datos de cálculo a Tiendanube.
   cambiar de modo se recupera el grupo sin sobrescribirlo con ese resultado.
   Las guarniciones usan el número de porciones completas; si no alcanza para
   una, no se anuncia una lista para cero personas. El chorizo es opcional.
+- **Lista de compras.** El calculador, «Copiar lista» e «Imprimir lista» usan
+  el mismo cálculo activo. El pan de hamburguesa se cuenta por comensal, aun
+  sin guarniciones; el aceite se ajusta al peso crudo según la receta y el
+  sazonador se indica al gusto. Se incluyen solo los acompañamientos activos,
+  sin sumar ingredientes opcionales de la receta ni marinados. El modo de peso
+  disponible identifica la carne que ya se tiene en vez de pedir comprarla.
+  La impresión de la lista es independiente de la ficha de receta base.
 - **Fuego.** La vista rápida solo pide preparación y equipo, y ofrece ahumar
   u hornear para el costillar de cerdo. Usa un kettle de 57 cm con briquetas
   por defecto, las referencias Weber cuando corresponden y los rangos
@@ -26,7 +33,8 @@ mientras dura la visita. No se transfieren datos de cálculo a Tiendanube.
   es únicamente de leña; la carga inicial de carbón depende del equipo y no
   se suma como otra cocción completa. Los montajes no compatibles no muestran
   cantidades. El horno eléctrico no genera un cálculo de combustible.
-- **Recetario.** Fichas 103–116, redactadas para este flujo en
+- **Recetario.** La búsqueda precede a los filtros; el encabezado indica el
+  número de resultados y «Limpiar» conserva la categoría. Fichas 103–116, redactadas para este flujo en
   `portal/data/quick-recipes.ts`: ingrediente principal por peso, método,
   punto de cocción, mini recetas de guarniciones, marinados opcionales en
   tres preparaciones, producto Lumbre y fuentes. Cada receta muestra la

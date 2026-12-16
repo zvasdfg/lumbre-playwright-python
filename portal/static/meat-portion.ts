@@ -1,5 +1,6 @@
-import { formatWeight, MAX_GUESTS } from "./cook-cases.ts";
-import { DEFAULT_QUICK_COOK_ID, QUICK_COOKS, getQuickCook, type QuickCook } from "../data/quick-cooks.ts";
+import { calculateSide, formatWeight, MAX_GUESTS } from "./cook-cases.ts";
+import { DEFAULT_QUICK_COOK_ID, QUICK_COOKS, getQuickCook, type QuickCook, type QuickCookSide } from "../data/quick-cooks.ts";
+import { productionProducts } from "../data/production-products.ts";
 
 export { formatWeight, MAX_GUESTS, PURCHASE_GUIDE, calculateSide } from "./cook-cases.ts";
 export const DEFAULT_MEAT_CUT = DEFAULT_QUICK_COOK_ID;
@@ -116,4 +117,56 @@ export function availableSummary(plan: MeatPlan, cut: QuickCook) {
   const raw = rawDescription(cut, plan.mode === "available" && plan.trimmed);
   const serves = plan.guests ? portionCount(plan.guests) : "menos de una porción";
   return `Dispones de ${plan.purchaseLabel} ${raw}: ${serves} de ${plan.cookedGramsPerPerson} g cocidos.`;
+}
+
+type ShoppingOptions = {
+  withSides: boolean;
+  extras?: Readonly<Record<string, boolean>>;
+  variant?: "horno";
+};
+type ShoppingItem = { id: string; label: string; quantity: string; code?: string };
+
+export function shoppingExtraKey(cut: QuickCook, side: QuickCookSide) {
+  return `${cut.id}/${side.id}`;
+}
+
+export function isSideIncluded(cut: QuickCook, side: QuickCookSide, { withSides, extras }: ShoppingOptions) {
+  return withSides && (!side.optional || !!extras?.[shoppingExtraKey(cut, side)]);
+}
+
+/** Use the existing plan as-is: never derive a new purchase from the number of portions. */
+export function buildShoppingList(cut: QuickCook, plan: MeatPlan | null, options: ShoppingOptions) {
+  if (!plan || !plan.guests) return null;
+  const { guests, pieces } = plan;
+  const { recipeBatch } = cut;
+  const method = cut.ovenYield ? (options.variant === "horno" ? " al horno" : " ahumado") : "";
+  const title = `${cut.label}${method} · ${guests} ${guests === 1 ? "persona" : "personas"}`;
+  const protein = cut.purchaseCut ? ` de ${cut.purchaseCut}` : "";
+  const units = pieces ? ` (${pieces.count} ${pieces.label})` : "";
+  const meat = plan.mode === "available" ? availableSummary(plan, cut)
+    : `Comprar: ${plan.purchaseLabel}${protein} ${rawDescription(cut)}${units}`;
+  const yieldLine = `Rendimiento estimado: ${plan.estimatedCookedLabel} de carne cocida comestible`;
+  const target = `Para servir: ${plan.cookedTargetLabel} de carne cocida comestible (${plan.cookedGramsPerPerson} g por persona)`;
+
+  // Serving accompaniments are based on the group, not on the surplus of a whole piece.
+  const ingredients: ShoppingItem[] = [];
+  if (recipeBatch.burgerBun) {
+    ingredients.push({ id: "pan", label: "Pan para hamburguesa", quantity: guests === 1 ? "1 pza." : `${guests} pzas.` });
+  }
+  if (recipeBatch.oilGrams) {
+    const oil = recipeBatch.oilGrams * plan.rawGrams / recipeBatch.rawGrams;
+    ingredients.push({ id: "aceite", label: "Aceite neutro", quantity: oil < 1 ? "menos de 1 g" : formatWeight(Math.round(oil)) });
+  }
+  const seasoning = productionProducts.find(item => item.details.productCode === cut.productCode);
+  ingredients.push({ id: "sazonador", label: `${seasoning?.name ?? "Sazonador"} Lumbre`, code: cut.productCode, quantity: "al gusto" });
+  const sides = cut.sides.filter(side => isSideIncluded(cut, side, options)).map(side => ({
+    id: side.id, label: side.label, quantity: calculateSide(side, guests),
+  }));
+  const line = ({ label, code, quantity }: ShoppingItem) => `${label}${code ? ` (${code})` : ""}: ${quantity}`;
+  const text = [
+    title, meat, ...ingredients.map(line),
+    ...(sides.length ? ["", "Acompañamientos", ...sides.map(line)] : []),
+    "", yieldLine, target,
+  ].join("\n");
+  return { title, meat, yieldLine, target, ingredients, sides, text };
 }

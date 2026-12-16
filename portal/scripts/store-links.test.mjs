@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { productStoreUrl, storeUrl } from "../static/store-links.ts";
 import { productionProducts, productionArchiveRecord } from "../data/production-products.ts";
+import { productCardSrcSet } from "../data/card-images.ts";
+import { QUICK_COOKS } from "../data/quick-cooks.ts";
+import { getRecipeIllustration } from "../data/recipe-illustrations.ts";
 import { PORTAL_SECTIONS } from "../static/portal-navigation.ts";
 
 test("all four production rubs use the current owner-approved 99 MXN unit price", () => {
@@ -30,6 +33,33 @@ test("production covers use the current 150 g packaging and keep the original as
     assert.ok(readFileSync(new URL(`../public/editorial/products/r011/${code}.jpg`, import.meta.url)).length > 0);
     assert.ok(readFileSync(new URL(`../public/editorial/products/${code}.jpeg`, import.meta.url)).length > 0);
     assert.ok(readFileSync(new URL(`../public/editorial/products/r008/${code}.jpg`, import.meta.url)).length > 0);
+  }
+});
+
+test("responsive product and recipe thumbnails are smaller JPEGs at the advertised sizes", () => {
+  const read = path => readFileSync(new URL(`../public${path}`, import.meta.url));
+  function checkCard(original, srcSet, ratio) {
+    const candidates = srcSet.split(", ").map(item => item.split(" "));
+    assert.ok(candidates.some(([path]) => path !== original));
+    for (const [path, descriptor] of candidates) {
+      if (path === original) continue;
+      const image = read(path);
+      assert.ok(image.length < read(original).length, path);
+      // Baseline JPEG start-of-frame stores height and width after the sample precision.
+      const frame = image.indexOf(Buffer.from([0xff, 0xc0]));
+      assert.ok(frame >= 0, path);
+      const width = image.readUInt16BE(frame + 7);
+      assert.equal(`${width}w`, descriptor, path);
+      assert.equal(width / image.readUInt16BE(frame + 5), ratio, path);
+    }
+  }
+  for (const { details } of productionProducts) checkCard(details.image, productCardSrcSet(details.image), 1);
+  for (const { recipeId } of QUICK_COOKS) {
+    const card = getRecipeIllustration(recipeId, "card");
+    const sheet = getRecipeIllustration(recipeId);
+    assert.equal(sheet.src, card.src);
+    assert.equal(sheet.srcSet, undefined);
+    checkCard(card.src, card.srcSet, 1.5);
   }
 });
 

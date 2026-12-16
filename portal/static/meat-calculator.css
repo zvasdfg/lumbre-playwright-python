@@ -92,11 +92,12 @@
 }
 .meat-weight-facts dt { color: var(--text-muted, #444); font-size: .8125rem; }
 .meat-weight-facts dd { margin: 3px 0 0; font-weight: 700; }
-.meat-sides { margin: 20px 0 14px; }
-.meat-sides h4 { margin: 0 0 4px; font: 800 1rem/1.4 var(--font-exo), sans-serif; }
+.meat-weight-facts dd span, .meat-product-code { white-space: nowrap; }
+.meat-items { margin: 20px 0 14px; }
+.meat-items h4 { margin: 0 0 4px; font: 800 1rem/1.4 var(--font-exo), sans-serif; }
 .meat-sides p { margin: 0 0 6px; }
-.meat-sides ul { padding: 0; margin: 8px 0 0; list-style: none; }
-.meat-sides li {
+.meat-items ul { padding: 0; margin: 8px 0 0; list-style: none; }
+.meat-items li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -105,8 +106,13 @@
   border-bottom: 1px solid var(--cook-panel-line, #ccc);
 }
 .meat-sides li:has(.meat-side-option) { padding-block: 0; }
-.meat-sides li > :first-child { overflow-wrap: anywhere; }
-.meat-sides strong { text-align: right; white-space: nowrap; }
+.meat-items li > :first-child { overflow-wrap: anywhere; }
+.meat-items strong { text-align: right; white-space: nowrap; }
+@media screen {
+  .meat-product-code { display: inline-block; color: var(--text-muted); font-size: .875rem; }
+}
+.shopping-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.shopping-actions .action-red { flex: 1 1 9rem; }
 .meat-side-option {
   min-width: 0;
   padding-block: 6px;
@@ -135,6 +141,35 @@
 @media screen and (max-width: 520px) {
   .meat-next .action-red { width: 100%; }
   .meat-weight-facts { grid-template-columns: 1fr; }
-  .meat-weight-facts div { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; }
-  .meat-weight-facts dd { text-align: right; }
+  .meat-weight-facts div { display: grid; align-items: baseline; grid-template-columns: 1fr auto; gap: 8px; }
+  .meat-weight-facts dt { overflow-wrap: anywhere; }
+  .meat-weight-facts dd { text-align: right; max-width: 12ch; }
+}
+
+.shopping-print { display: none; }
+@media print {
+  /* Mount as a sibling of the full portal so hidden sections take up no pages. */
+  html:has(.shopping-print), body:has(> .shopping-print) {
+    width: auto !important;
+    min-height: 0 !important;
+    background: white !important;
+  }
+  body:has(> .shopping-print) > :not(.shopping-print) { display: none !important; }
+  body > .shopping-print, .shopping-print * { visibility: visible !important; }
+  .shopping-print { display: block; color: #111; font-size: 11pt; line-height: 1.45; }
+  .shopping-print .section-index { font-size: 10pt; color: #7b251b; }
+  .shopping-print h2 { margin: 3mm 0; font-weight: 800; font-size: 18pt; line-height: 1.2; }
+  .shopping-print .shopping-protein { border-block: 1pt solid; padding-block: 4mm; font-weight: 700; }
+  .shopping-print h3 { margin: 6mm 0 1mm; font-size: 12pt; font-weight: 700; break-after: avoid; }
+  .shopping-print li {
+    display: grid;
+    grid-template-columns: 4mm 1fr auto;
+    gap: 3mm;
+    align-items: baseline;
+    padding-block: 3mm;
+    border-bottom: .5pt solid #aaa;
+    break-inside: avoid;
+  }
+  .shopping-print li::before { content: ""; width: 3mm; height: 3mm; border: 1pt solid; }
+  .shopping-yield { margin-top: 8mm; font-size: 10pt; break-inside: avoid; }
 }

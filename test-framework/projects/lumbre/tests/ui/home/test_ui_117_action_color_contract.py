@@ -92,6 +92,7 @@ def test_portal_action_color_contract(portal, app_url, test_log):
         page.goto(base + "/#carne")
         meat = page.locator("#carne")
         assert_red_action(page, meat.get_by_role("button", name="Copiar lista", exact=True))
+        assert_red_action(page, meat.get_by_role("button", name="Imprimir lista", exact=True))
         calculate_fuel = meat.get_by_role("button", name="Calcular combustible", exact=True)
         assert_red_action(page, calculate_fuel)
         people = meat.get_by_label("Personas", exact=True)

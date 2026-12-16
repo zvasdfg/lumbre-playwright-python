@@ -6,7 +6,9 @@
 
 Se usó la lámina 043 del Almanaque (`portal/public/editorial/almanac/page-043.jpeg`) como referencia de trazo, no como fuente de un dato. Se generó un dibujo independiente por receta con ImageGen, con contornos en tinta negra, tramas, retícula de construcción tenue y papel blanco. No se reutilizó la composición de la lámina. Las líneas de cota no indican medidas reales.
 
-Las imágenes de las fichas 103–116 están en `portal/public/editorial/recipe-illustrations/ink-r001/`, con el nombre `recipe-<id>.jpg`. Los originales PNG de 1536 × 1024 quedan preservados en el historial local de generación; las copias para web e impresión se exportaron a 900 × 600 px. Las tarjetas cargan las imágenes de forma diferida y las fichas reutilizan la misma lámina con texto alternativo. Las fotos de recetas 001–102 se conservan como archivo; no se sirven en esta edición.
+Las imágenes de las fichas 103–116 están en `portal/public/editorial/recipe-illustrations/ink-r001/`, con el nombre `recipe-<id>.jpg`. Los originales PNG de 1536 × 1024 quedan preservados en el historial local de generación; las fichas y la impresión conservan los JPEG de 900 × 600 px. Las tarjetas cargan la misma lámina con texto alternativo al acercarse al Recetario y ofrecen una variante `recipe-<id>-450.jpg` de 450 × 300 px. Las fotos de recetas 001–102 se conservan como archivo; no se sirven en esta edición.
+
+Para reproducir las miniaturas de recetas y productos y la copia pequeña del logo desde sus originales, ejecutar en macOS desde la raíz `node --experimental-strip-types portal/scripts/resize-card-images.mjs`. Los derivados se versionan; el build no necesita herramientas de imagen.
 
 ### Prompt común
 

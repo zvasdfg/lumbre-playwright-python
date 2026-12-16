@@ -1,3 +1,5 @@
+import { recipeCardSrcSet } from "./card-images.ts";
+
 const inkSubjects: Readonly<Record<number, string>> = {
   103: "carne asada en rebanadas",
   104: "un corte de ribeye sin hueso",
@@ -15,13 +17,16 @@ const inkSubjects: Readonly<Record<number, string>> = {
   116: "camarones a la parrilla",
 };
 
-export function getRecipeIllustration(recipeId: number) {
+export function getRecipeIllustration(recipeId: number, placement: "card" | "sheet" = "sheet") {
   const subject = inkSubjects[recipeId];
   if (!subject) throw new Error(`Falta la ilustración de la receta ${recipeId}`);
+  const src = `/editorial/recipe-illustrations/ink-r001/recipe-${recipeId}.jpg`;
   return {
-    src: `/editorial/recipe-illustrations/ink-r001/recipe-${recipeId}.jpg`,
+    src,
+    // A card is at most 150 CSS pixels wide. Sheets and print use the original.
+    srcSet: placement === "card" ? recipeCardSrcSet(src) : undefined,
+    sizes: placement === "card" ? "150px" : undefined,
     alt: `Ilustración a tinta de ${subject}`,
-    // Intrinsic presentation ratio; the same raster serves cards, sheets and print.
     width: 360,
     height: 240,
   };

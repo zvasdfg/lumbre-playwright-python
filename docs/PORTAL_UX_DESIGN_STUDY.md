@@ -1,5 +1,7 @@
 # Evaluación UX/UI simulada del portal · r001
 
+**[Lista vigente de hallazgos y pendientes](#seguimiento-vigente)** · actualizada el 16 de diciembre de 2026. Las observaciones originales se conservan como referencia.
+
 Segunda perspectiva sobre [los recorridos de decisión de primera visita](PORTAL_JOURNEY_STUDY.md), después de unificar los botones rojos y corregir sugerencias incompatibles y el regreso a la ficha del sazonador. Se evalúa la compilación local posterior a esos cambios; no se cambió el portal para este estudio.
 
 ## Método y alcance
@@ -40,6 +42,34 @@ La portada móvil agrupa Recetario, Calculador de carne, Calculador de combustib
 - **Menú general móvil (UI-122 y UI-132):** los enlaces reciben el toque antes de cerrar el desplegable en WebKit. Escape, seleccionar un destino y actuar fuera del menú siguen cerrándolo. No cambia la cuadrícula de Herramientas.
 - **Combustible → planificador avanzado (UI-125, UI-133–135):** el atajo conserva equipo, combustible y método compatibles para la tanda de referencia. No multiplica el combustible por invitado ni calcula hornos eléctricos. Un formulario que ya tiene cambios ofrece conservarlos o cargar la estimación, sin modificar planes guardados automáticamente.
 - **Costillar de cerdo al horno (UI-123 y UI-124):** las búsquedas explícitas conservan la variante y su intervalo de **1 h 30 min–2 h** en tarjeta, sugerencia y ficha. Al volver de la ficha al cálculo rápido se conserva el método, sin sustituir el equipo. La búsqueda genérica mantiene el método de asador.
+
+## Seguimiento vigente
+
+Actualización del 16 de diciembre de 2026. Los paneles de 500 y 640 recorridos son simulaciones, no entrevistas ni métricas de demanda. Los recuentos entre paréntesis corresponden a casos de la matriz de 640, **antes** de las correcciones. No se volvieron a ejecutar los paneles completos.
+
+### Pendientes por prioridad
+
+| Prioridad | Área | Próximo cambio y criterio para cerrarlo |
+| --- | --- | --- |
+| Alta | Combustible | Si el montaje es incompatible, ofrecer equipos viables para esa preparación. Cambiar solo al elegir una alternativa, conservar el corte y el peso, y mantener las confirmaciones necesarias. |
+| Media | Blend Creator · primer uso (10) | Ofrecer un punto de partida opcional, independiente de las mezclas comerciales. No reemplazar cantidades escritas ni superar el límite del lote. |
+| Media | Blend Creator · búsqueda (3) | Reconocer «chile de árbol», «pimentón ahumado» y «ajo en grano» sin mezclar ingredientes diferentes. |
+| Media | Almanaque · búsqueda (9) | Encontrar la lámina correcta con «grasa infiltrada», «cómo acomodar las brasas», «qué hacer con las sobras» y «tabla de picar». Conservar búsqueda por número y título. |
+| Media | Almanaque · accesibilidad (14) | Ampliar la lectura en texto verificada: 004, 024 y 074 ya la tienen; faltan 102 de 105. Empezar por 050, 058 y 079. Las notas parciales no sustituyen una transcripción. |
+| Media | Método (20) | Dar un siguiente paso junto a cada principio. Por ejemplo, enlazar Combustible con el calculador y Geometría con la lámina de distribución del carbón, sin duplicar el menú. |
+| Baja | Catálogo | Evaluar por separado adaptar «Alitas de pollo ahumadas» (ficha histórica 102, fuera de las 14 activas) e incorporar piloncillo como ingrediente propio (1), no como sinónimo de azúcar morena. |
+
+### Resuelto en la versión local
+
+- **Descarga móvil:** al entrar por Recetario no se descargan fotos de frascos. Las tarjetas usan miniaturas y las fichas conservan los originales (UI-139). En la comparación local, la mediana de recursos iniciales pasó de 2.63 MB a 217 kB en Tienda y a 396 kB en Recetario. [Medición](../test-framework/projects/lumbre/studies/panel500_performance.py): Chromium, 390 × 844, caché fría, cinco aperturas por ruta y condición. Es una reducción de bytes, no de tiempo garantizado: con 120 ms de demora por solicitud el primer control visible pasó de 316 a 358 ms y de 319 a 353 ms, respectivamente. Conviene medir con ancho de banda limitado antes de atribuir mejoras de velocidad.
+- **Recetario:** buscador antes de los filtros, contador de resultados y limpieza que conserva la categoría (UI-137, 320 y 390 px). Las tarjetas se adaptan al espacio disponible.
+- **Lista de compras (4):** las 14 preparaciones comparten el cálculo visible, la copia y la impresión. El pan no depende de las guarniciones; el peso disponible no se redondea para comprar. UI-138 verifica una hoja personalizada para hamburguesas y costillar, independiente de la ficha base. [Reglas de cálculo](CONNECTED_COOKING.md).
+- **Continuidad y desborde:** alternar horno y ahumado sin arrastrar el método anterior (5) y mantener los controles dentro de la pantalla (2). Ver UI-124 y UI-122. UI-136 cubre también «Ya tengo la carne».
+
+### Decisiones fuera de la lista de implementación
+
+- **Requiere medición:** rendimiento de cada frasco por kg de carne. Validar la aplicación en cocina antes de sugerir cuántos frascos comprar; el contenido neto no es una dosis.
+- **Retirado por decisión del usuario:** «Mi asado». El prototipo reconstruía la compra desde porciones y perdía el peso ingresado. Se mantienen los calculadores individuales y la referencia de combustible por tanda.
 
 ## Reproducción
 

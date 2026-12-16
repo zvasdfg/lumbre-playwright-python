@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { recipePreparations } from "../data/recipe-preparations.ts";
+import { quickRecipePreparations } from "../data/quick-recipes.ts";
 import { calculateMeat, calculateSide, COOK_CASES, getCookCase, MAX_GUESTS } from "../static/cook-cases.ts";
-import { calculateAvailableMeat, calculateFreeMeat, DEFAULT_MEAT_CUT, getMeatCut, MAX_PORTION_GRAMS, MAX_RAW_GRAMS, MEAT_CUTS, MIN_PORTION_GRAMS, parseRawGrams } from "../static/meat-portion.ts";
+import { buildShoppingList, calculateAvailableMeat, calculateFreeMeat, DEFAULT_MEAT_CUT, getMeatCut, MAX_PORTION_GRAMS, MAX_RAW_GRAMS, MEAT_CUTS, MIN_PORTION_GRAMS, parseRawGrams, shoppingExtraKey } from "../static/meat-portion.ts";
 
 test("cook-case purchase inputs match the public recipe's weight and servings", () => {
   for (const c of COOK_CASES) {
@@ -231,4 +232,75 @@ test("every quick preparation has measured, unambiguous accompaniment suggestion
   assert.equal(chorizos.length, 1);
   assert.equal(chorizos[0].cut.id, "res-sin-hueso");
   assert.equal(chorizos[0].side.optional, true);
+});
+
+test("shopping, copy and print share each recipe's required items without adding optional ingredients", () => {
+  for (const cut of MEAT_CUTS) {
+    const recipe = quickRecipePreparations[cut.recipeId];
+    const plan = calculateFreeMeat(cut.id, recipe.servings, true);
+    const list = buildShoppingList(cut, plan, { withSides: true });
+    const required = recipe.ingredients.slice(1).filter(line => !line.includes("opcional"));
+    assert.equal(list.ingredients.length, required.length, cut.label);
+    assert.equal(list.ingredients.find(item => item.id === "sazonador")?.quantity, "al gusto");
+    assert.ok(list.text.includes(cut.productCode), cut.label);
+    const oil = required.find(line => line.includes("aceite neutro"));
+    assert.equal(list.ingredients.find(item => item.id === "aceite")?.quantity, oil?.split(" de ")[0], cut.label);
+    assert.ok(list.meat.includes(plan.purchaseLabel), cut.label);
+    assert.deepEqual(list.sides.map(item => item.id), cut.sides.filter(side => !side.optional).map(side => side.id));
+    for (const row of [...list.ingredients, ...list.sides]) {
+      const label = row.code ? `${row.label} (${row.code})` : row.label;
+      assert.ok(list.text.includes(`${label}: ${row.quantity}`), cut.label);
+    }
+  }
+});
+
+test("hamburgers need one bun per guest even for doubles and custom portions, not one per patty", () => {
+  const cut = getMeatCut("res-molida");
+  for (const withSides of [true, false]) for (const portion of [undefined, 250]) {
+    const plan = calculateFreeMeat(cut.id, 7, withSides, portion);
+    const list = buildShoppingList(cut, plan, { withSides });
+    assert.match(list.meat, /carne molida de res/);
+    assert.match(list.text, /Pan para hamburguesa: 7 pzas\./);
+    assert.equal(list.text.includes("Papas:"), withSides);
+    assert.equal(list.text.includes("Ensalada de col:"), withSides);
+    assert.doesNotMatch(list.text, /jitomate|lechuga/i);
+    assert.equal(list.text.includes("250 g por persona"), !!portion);
+  }
+  const available = buildShoppingList(cut, calculateAvailableMeat(cut.id, 1200, false), { withSides: false });
+  assert.match(available.text, /Pan para hamburguesa: 4 pzas\./);
+  assert.match(available.text, /Aceite neutro: 16 g/);
+  assert.doesNotMatch(available.text, /Comprar:/);
+});
+
+test("shopping counts only the chosen sides and the guests served, not a whole piece's surplus", () => {
+  const cut = getMeatCut(DEFAULT_MEAT_CUT);
+  const chorizo = cut.sides.find(side => side.id === "chorizo");
+  const extras = { [shoppingExtraKey(cut, chorizo)]: true };
+  const plan = calculateFreeMeat(cut.id, 7, true);
+  assert.match(buildShoppingList(cut, plan, { withSides: true, extras }).text, /Chorizo fresco: 350 g/);
+  assert.doesNotMatch(buildShoppingList(cut, plan, { withSides: false, extras }).text, /Chorizo|Tortillas|Acompañamientos/);
+  const turkey = getMeatCut("pavo-entero");
+  const list = buildShoppingList(turkey, calculateFreeMeat(turkey.id, 2, true), { withSides: true, extras });
+  assert.match(list.meat, /4 kg.*1 pavo entero/);
+  assert.match(list.text, /Aceite neutro: 18 g/);
+  assert.match(list.text, /Puré de papa: 240 g/);
+  assert.doesNotMatch(list.text, /Chorizo/);
+});
+
+test("shopping never re-rounds the raw weight on hand, loses the method, or suggests buying a piece", () => {
+  const brisket = getMeatCut("brisket");
+  const options = { withSides: true };
+  assert.equal(buildShoppingList(brisket, null, options), null);
+  assert.equal(buildShoppingList(brisket, calculateAvailableMeat(brisket.id, 50, true), options), null);
+  const have = calculateAvailableMeat(brisket.id, 1005, true, 200, { trimmed: true });
+  const list = buildShoppingList(brisket, have, options);
+  assert.match(list.meat, /Dispones de 1\.005 kg en crudo, ya recortado: 3 porciones/);
+  assert.doesNotMatch(list.text, /Comprar:|brisket entero/);
+  assert.match(list.text, /Frijoles cocidos: 270 g/);
+  const ribs = getMeatCut("costilla-cerdo");
+  const oven = calculateAvailableMeat(ribs.id, 4050, true, undefined, { variant: "horno" });
+  const roasted = buildShoppingList(ribs, oven, { ...options, variant: "horno" });
+  assert.match(roasted.title, /al horno · 8 personas/);
+  assert.match(roasted.meat, /4\.05 kg en crudo con hueso/);
+  assert.match(roasted.text, /Elotes: 4 pzas\./);
 });
