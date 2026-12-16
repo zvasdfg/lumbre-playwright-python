@@ -67,6 +67,7 @@ export function usePortalNavigation() {
     if (!header) return;
     const lab = document.getElementById("laboratorio");
     let scrollFrame = 0;
+    let layoutFrame = 0;
     const getCurrentSection = () => {
       scrollFrame = 0;
       const top = header.getBoundingClientRect().bottom + 4;
@@ -81,7 +82,11 @@ export function usePortalNavigation() {
       if (!scrollFrame) scrollFrame = window.requestAnimationFrame(getCurrentSection);
     };
     const measureHeader = () => {
-      document.documentElement.style.setProperty("--portal-header-offset", `${header.getBoundingClientRect().height}px`);
+      const style = document.documentElement.style;
+      const height = `${header.getBoundingClientRect().height}px`;
+      if (style.getPropertyValue("--portal-header-offset") !== height) {
+        style.setProperty("--portal-header-offset", height);
+      }
       onScroll();
     };
     const onHash = () => {
@@ -94,10 +99,10 @@ export function usePortalNavigation() {
     measureHeader();
     // React sections do not exist when the browser first parses the route.
     if (window.location.hash) onHash();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(entries => {
-      if (entries.some(entry => entry.target === header)) measureHeader();
+    const settleLayout = () => {
+      layoutFrame = 0;
+      measureHeader();
       const pending = awaitingLabLayout.current;
-      onScroll();
       if (!pending || labIsLoading(lab)) return;
       // The lab can settle over several frames. Keep the original destination
       // only while it still has focus and the visitor hasn't started scrolling.
@@ -114,6 +119,11 @@ export function usePortalNavigation() {
       } else if (Math.abs(target.getBoundingClientRect().top - header.getBoundingClientRect().bottom) > 1) {
         target.scrollIntoView({ block: "start", behavior: "instant" });
       }
+    };
+    // The header can reflow as the lazy reader and fonts load. Don't change
+    // the observed layout or scroll anchors during ResizeObserver delivery.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (!layoutFrame) layoutFrame = window.requestAnimationFrame(settleLayout);
     });
     observer?.observe(header);
     if (lab) observer?.observe(lab, { box: "border-box" });
@@ -132,6 +142,7 @@ export function usePortalNavigation() {
     }
     return () => {
       observer?.disconnect();
+      window.cancelAnimationFrame(layoutFrame);
       window.cancelAnimationFrame(scrollFrame);
       window.cancelAnimationFrame(navigationFrame.current);
       window.removeEventListener("scroll", onScroll);

@@ -10,7 +10,7 @@ export type ReadingRequest = { document: string; trigger: HTMLAnchorElement };
 export default function DeferredAlmanac({ request }: { request?: ReadingRequest }) {
   const [requested, setRequested] = useState(() => {
     const documentId = new URLSearchParams(window.location.search).get("lamina");
-    return almanacPages.some((page) => page.document === documentId);
+    return documentId === "portada" || almanacPages.some((page) => page.document === documentId);
   });
   const loadReader = requested || !!request;
   const trigger = <button className="almanac-trigger action-red action-outline" type="button" aria-haspopup="dialog"

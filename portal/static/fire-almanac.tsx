@@ -2,6 +2,7 @@
 
 import Image from "./image";
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import ModalBackdrop from "./modal-backdrop";
 
 import almanacPages from "../data/almanac-pages.json";
@@ -18,13 +19,26 @@ function documentIndex(document: string | null) {
 }
 
 function initialPageIndex() {
-  const linked = documentIndex(new URLSearchParams(window.location.search).get("lamina"));
+  const id = new URLSearchParams(window.location.search).get("lamina");
+  if (id === "portada") return 0;
+  const linked = documentIndex(id);
   if (linked) return linked;
   try {
     return documentIndex(window.sessionStorage.getItem(READING_SESSION_KEY));
   } catch {
     return 0;
   }
+}
+
+// Only an incoming reading link owns the URL. Ordinary reading stays in the
+// tab's session, and advancing never adds a history entry for each plate.
+function updateReadingLink(documentId: string | null) {
+  const url = new URL(window.location.href);
+  const current = url.searchParams.get("lamina");
+  if (current === documentId || (current !== "portada" && !documentIndex(current))) return;
+  if (documentId === null) url.searchParams.delete("lamina");
+  else url.searchParams.set("lamina", documentId);
+  window.history.replaceState(window.history.state, "", url);
 }
 
 export default function FireAlmanac({ initiallyOpen = false, request }: { initiallyOpen?: boolean; request?: ReadingRequest } = {}) {
@@ -65,7 +79,7 @@ export default function FireAlmanac({ initiallyOpen = false, request }: { initia
     setOpen(true);
   }
 
-  const closeAlmanac = useCallback(() => {
+  const dismissReader = useCallback(() => {
     setOpen(false);
     setSearchOpen(false);
     setSearch("");
@@ -73,9 +87,28 @@ export default function FireAlmanac({ initiallyOpen = false, request }: { initia
     setShare(null);
   }, []);
 
+  function closeAlmanac() {
+    updateReadingLink(null);
+    dismissReader();
+  }
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    // Release native modality before the portal focuses the destination.
+    // The browser owns its new URL; do not edit it as if the user clicked X.
+    const onNavigation = () => flushSync(dismissReader);
+    window.addEventListener("popstate", onNavigation);
+    window.addEventListener("hashchange", onNavigation);
+    return () => {
+      window.removeEventListener("popstate", onNavigation);
+      window.removeEventListener("hashchange", onNavigation);
+    };
+  }, [open, dismissReader]);
+
   function goToPage(nextPage: number) {
     const resolvedPage = Math.min(Math.max(nextPage, 0), lastPageIndex);
     if (resolvedPage === pageIndex) return;
+    updateReadingLink(almanacPages[resolvedPage - 1]?.document ?? "portada");
     setDirection(resolvedPage < pageIndex ? "backward" : "forward");
     setPageIndex(resolvedPage);
     shareRequest.current++;
@@ -83,6 +116,13 @@ export default function FireAlmanac({ initiallyOpen = false, request }: { initia
   }
 
   function handleReaderKeys(event: KeyboardEvent<HTMLElement>) {
+    if (searchOpen && event.key === "Escape" && !event.defaultPrevented) {
+      event.preventDefault();
+      event.stopPropagation();
+      setSearchOpen(false);
+      searchToggleRef.current?.focus({ preventScroll: true });
+      return;
+    }
     // In enlarged or text mode, the focusable scroll region owns the arrows.
     // Never steal arrows from native form controls or search results.
     if (textMode || searchOpen || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -226,11 +266,6 @@ export default function FireAlmanac({ initiallyOpen = false, request }: { initia
                     if (event.key === "Enter" && matches.length === 1) {
                       event.preventDefault();
                       showSearchResult(matches[0].index);
-                    } else if (event.key === "Escape") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setSearchOpen(false);
-                      searchToggleRef.current?.focus({ preventScroll: true });
                     }
                   }} />
                 <p role="status">{!search.trim() ? "Prueba con «grasa infiltrada» o «cómo acomodar las brasas»." : matches.length === 1
@@ -302,14 +337,16 @@ export default function FireAlmanac({ initiallyOpen = false, request }: { initia
                     />
                   ) : (
                     <div className="almanac-cover">
-                      <Image className="almanac-cover-art" src="/editorial/almanac/cover-art.png" alt="" fill priority sizes="(max-width: 850px) 90vw, 620px" />
-                      <div className="almanac-cover-copy">
-                        <Image src="/brand/lumbre-mark-header.png" alt="Lumbre" width={90} height={91} unoptimized />
-                        <p>EDICIÓN 01 · CUADERNO DE CAMPO</p>
-                        <h2>Almanaque<br /><em>de fuego</em></h2>
-                        <span>{almanacPages.length} notas técnicas para observar, encender y cocinar con intención.</span>
+                      <div className="almanac-cover-face">
+                        <Image className="almanac-cover-art" src="/editorial/almanac/cover-art.png" alt="" fill priority sizes="(max-width: 850px) 90vw, 620px" />
+                        <div className="almanac-cover-copy">
+                          <Image src="/brand/lumbre-mark-header.png" alt="Lumbre" width={90} height={91} unoptimized />
+                          <p>EDICIÓN 01 · CUADERNO DE CAMPO</p>
+                          <h2>Almanaque<br /><em>de fuego</em></h2>
+                        </div>
                       </div>
-                      <button className="action-red" type="button" onClick={() => goToPage(1)}>Abrir el almanaque <span aria-hidden="true">→</span></button>
+                      <p className="almanac-cover-description">{almanacPages.length} notas técnicas para observar, encender y cocinar con intención.</p>
+                      <button className="action-red action-ink" type="button" onClick={() => goToPage(1)}>Abrir el almanaque <span aria-hidden="true">→</span></button>
                     </div>
                   )}
                 </article>
@@ -336,7 +373,7 @@ export default function FireAlmanac({ initiallyOpen = false, request }: { initia
                   setReadingText((current) => !current);
                   readerAreaRef.current?.focus({ preventScroll: true });
                 }}>{textMode ? "Ver lámina" : "Leer como texto"}</button>}
-                <button type="button" className="action-red" aria-label="Copiar enlace de esta lámina" onClick={copyCurrentPageLink}>Copiar enlace</button>
+                <button type="button" className="action-red action-inverse" aria-label="Copiar enlace de esta lámina" onClick={copyCurrentPageLink}>Copiar enlace</button>
               </div>}
               {share && <div className="almanac-share-status">
                 {share.copied ? <p role="status">Enlace copiado.</p> : <label>

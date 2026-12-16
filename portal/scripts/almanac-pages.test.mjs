@@ -28,7 +28,7 @@ test("all published plates have structured reading equivalents, not just safety 
 
 test("the reader resolves every number and title; unrelated words never trigger a suggestion", () => {
   for (const { document, title } of pages) {
-    for (const query of [title, document, String(Number(document))]) {
+    for (const query of [title, document, String(Number(document)), `DOC. ${document}`, `DOC. ${document} · ${title}`]) {
       assert.deepEqual(findPlates(query).map(entry => entry.page.document), [document], query);
     }
   }
@@ -38,6 +38,51 @@ test("the reader resolves every number and title; unrelated words never trigger 
   for (const [query, expected] of [["termómetro inalámbrico", "107"], ["agua fría", "112"],
     ["sal por kilo", "121"], ["pollo abierto", "127"], ["sellado inverso", "130"], ["chimichurri", "132"]]) {
     assert.deepEqual(findPlates(query).map(entry => entry.page.document), [expected], query);
+  }
+});
+
+test("ordinary questions find the intended plate without dropping unfamiliar constraints", () => {
+  const questions = {
+    "106": "¿Qué necesito para empezar a asar?",
+    "107": "Qué termómetro me conviene",
+    "108": "cómo separar las brasas",
+    "109": "para qué sirve un inyector",
+    "110": "cuchillo para deshuesar",
+    "111": "plancha o parrilla",
+    "112": "cómo descongelo la carne rápido",
+    "113": "puedo usar el mismo plato para carne cruda y cocida",
+    "114": "¿A qué temperatura es seguro comer pollo?",
+    "115": "puedo asar en la cochera",
+    "116": "cómo prender un asador de gas",
+    "117": "cómo apagar un incendio de grasa",
+    "118": "diferencia entre adobo y marinada",
+    "119": "cuánto tiempo puedo marinar con limón",
+    "120": "poner sal desde un día antes",
+    "121": "cuánto rub por kilo",
+    "122": "cómo ponerle rub a la carne",
+    "123": "cómo suavizar la carne con piña",
+    "124": "costillitas de cerdo a fuego indirecto",
+    "125": "carne para hamburguesas 80/20",
+    "126": "cómo asar salchichas sin que revienten",
+    "127": "cómo abrir el pollo en mariposa",
+    "128": "cuántos minutos por lado los camarones",
+    "129": "cuándo envolver el brisket",
+    "130": "sellado inverso",
+    "131": "elotes con hoja",
+    "132": "con qué acompañar la carne asada",
+  };
+  for (const [document, query] of Object.entries(questions)) {
+    assert.deepEqual(findPlates(query).map(entry => entry.page.document), [document], query);
+  }
+  for (const [query, document] of [
+    ["doc004", "004"], ["lámina #4", "004"], ["Documento 80", "080"], ["80/20", "125"],
+    ["COSTILLITAS DE PUERCO A FUEGO INDIRECTO", "124"], ["temperatura segura para pavo", "114"],
+  ]) {
+    assert.deepEqual(findPlates(query).map(entry => entry.page.document), [document], query);
+  }
+  for (const query of ["DOC. 133", "DOC. 000", "DOC. 106 · tinta", "DOC. 080 hamburguesas",
+    "costillitas de res a fuego indirecto", "costillitas de cerdo al microondas", "cómo suavizar con mango"]) {
+    assert.deepEqual(findPlates(query), [], query);
   }
 });
 

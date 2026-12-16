@@ -80,7 +80,7 @@
 
 .almanac-reader-footer { background: #171a17; }
 .almanac-reading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 12px; }
-.almanac-reading-actions .action-red { border: 1px solid #e7a094; font-size: .75rem; padding: 0 10px; }
+.almanac-reading-actions .action-red { font-size: .75rem; padding: 0 10px; }
 .almanac-share-status { padding: 0 12px 8px; }
 .almanac-share-status p { margin: 0; }
 .almanac-share-status input { display: block; margin-top: 4px; }
