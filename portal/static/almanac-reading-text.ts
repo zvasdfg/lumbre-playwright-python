@@ -1,6 +1,12 @@
-// Reading equivalents for the selected, published plates. The original artwork
+import { readings001 } from "./almanac-text-001-036.ts";
+import { readings037 } from "./almanac-text-037-060.ts";
+import { readings061 } from "./almanac-text-061-090.ts";
+import { readings091 } from "./almanac-text-091-105.ts";
+
+// Reading equivalents for the published plates. The original artwork
 // and the separate current editorial notes remain authoritative as displayed.
 export const almanacReadingText: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> = {
+  ...readings001, ...readings037, ...readings061, ...readings091,
   "004": [
     ["Fuego directo", "El dibujo sitúa el carbón en el centro, debajo del alimento. El calor se concentra en una zona; la lámina lo asocia con el sellado y los cortes delgados."],
     ["Fuego indirecto", "El dibujo separa el carbón hacia los lados y deja libre el centro. La lámina lo asocia con calor envolvente y cocción más lenta de piezas grandes."],

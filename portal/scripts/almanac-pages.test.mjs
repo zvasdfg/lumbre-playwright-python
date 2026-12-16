@@ -2,9 +2,39 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { createHash } from "node:crypto";
+import { findPlates } from "../static/almanac-search.ts";
+import { almanacReadingText } from "../static/almanac-reading-text.ts";
 
 const pages = JSON.parse(readFileSync(new URL("../data/almanac-pages.json", import.meta.url)));
 const release = JSON.parse(readFileSync(new URL("../data/almanac-release.json", import.meta.url)));
+
+test("all published plates have structured reading equivalents, not just safety notes", () => {
+  assert.deepEqual(Object.keys(almanacReadingText).sort(), pages.map(page => page.document));
+  for (const { document } of pages) {
+    const parts = almanacReadingText[document];
+    assert.ok(parts.length >= 3, document);
+    assert.equal(new Set(parts.map(([title]) => title)).size, parts.length, document);
+    for (const pair of parts) {
+      assert.equal(pair.length, 2);
+      assert.ok(pair.every(value => typeof value === "string" && value.trim()), document);
+    }
+  }
+  for (const document of ["031", "032", "033", "034", "035", "036"]) {
+    assert.match(almanacReadingText[document].flat().join(" "), /no (?:son |indica|representa|hay|se limita|existen|delimita)|exclusiv/i);
+  }
+  assert.match(almanacReadingText["105"].flat().join(" "), /dos grupos/i);
+});
+
+test("the reader resolves every number and title; unrelated words never trigger a suggestion", () => {
+  for (const { document, title } of pages) {
+    for (const query of [title, document, String(Number(document))]) {
+      assert.deepEqual(findPlates(query).map(entry => entry.page.document), [document], query);
+    }
+  }
+  for (const query of ["", "¿?", "106", "0", "grasa infiltrada inexistente", "cómo hacer la"]) {
+    assert.deepEqual(findPlates(query), [], query);
+  }
+});
 
 test("all105 web assets match the reviewed normalization release hashes", () => {
   assert.equal(release.revision, "r023");
