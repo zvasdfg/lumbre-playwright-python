@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { LAB_BATCH_MAX_GRAMS, validStoredAmounts, styles, toggleLabSelection, weightedProfile, relativeProfile, validAmounts, formulaSignature, normalizeLabSearch, recoverLabEditorDraft } from "../static/lab-formula.ts";
+import {
+  LAB_BATCH_MAX_GRAMS, validStoredAmounts, styles, toggleLabSelection, weightedProfile,
+  relativeProfile, validAmounts, formulaSignature, normalizeLabSearch, labSearchIndex,
+  labStarterPreview, dominantTraits, recoverLabEditorDraft,
+} from "../static/lab-formula.ts";
+import { familyLabel } from "../static/ingredient-family-presentation.ts";
 import { ingredientSimilarity, productionMatches } from "../static/lab-product-matches.ts";
 import { productionProducts } from "../data/production-products.ts";
 
@@ -81,6 +86,16 @@ test("quantities reject corrupt, empty, negative, nonfinite and incomplete stora
 test("search ignores accents and draft recovery preserves unfinished values without trusting corrupt entries", () => {
   assert.equal(normalizeLabSearch("  ORÉGANO  "), normalizeLabSearch("oregano"));
   assert.equal(normalizeLabSearch("LIMÓN"), normalizeLabSearch("limon"));
+  const indexes = readdirSync(new URL("../data/ingredientes/", import.meta.url))
+    .filter(file => file.endsWith(".json")).map(file => ingredient(file.slice(0, -5)))
+    .map(item => ({ id: item.id, text: labSearchIndex(item, familyLabel(item.familia)) }));
+  for (const [query, expected] of [
+    ["chile DE árbol", ["chile_arbol"]], ["PIMENTON ahumado", ["paprika_ahumada"]],
+    ["ajo en grano", ["ajo_granulado"]], ["piloncillo", []],
+  ]) {
+    const terms = normalizeLabSearch(query).split(/\s+/);
+    assert.deepEqual(indexes.filter(item => terms.every(term => item.text.includes(term))).map(item => item.id), expected);
+  }
   const catalog = new Set(["sal", "pimienta", "comino"]);
   const draft = { title: "AB", heat: "indirecto", selection: { ids: ["sal", "pimienta", "comino"], amounts: { sal: 155, pimienta: NaN, comino: -2, unknown: 99 } } };
   const recovered = recoverLabEditorDraft(JSON.parse(JSON.stringify(draft)), catalog);
@@ -150,6 +165,13 @@ test("manual explorer never invents grams or changes salt when adding/removing a
   assert.ok(Number.isNaN(added.amounts.ajo_granulado));
   assert.equal(validAmounts(added.ids, added.amounts, "g"), false);
   assert.deepEqual(toggleLabSelection(added, "ajo_granulado", catalog, "manual"), saved);
+  assert.deepEqual(labStarterPreview(added, 1), { amounts: { ...saved.amounts, ajo_granulado: 1 }, count: 1, total: 101 });
+  assert.ok(Number.isNaN(added.amounts.ajo_granulado), "Preview leaves the draft unchanged");
+  assert.equal(labStarterPreview(saved, 1), null);
+  assert.deepEqual(dominantTraits(ingredient("chile_arbol")), ["picante"]);
+  assert.deepEqual(dominantTraits(ingredient("cascara_limon")), ["cítrico"]);
+  assert.deepEqual(dominantTraits(ingredient("pimienta_negra")), []);
+  assert.deepEqual(dominantTraits({ perfil_sensorial: { dulce: null, salado: 0 } }), []);
 });
 
 test("all ingredients stay blank on selection and preserve unrelated manual amounts", () => {
@@ -180,6 +202,10 @@ test("manual batches accept 150 g, reject excess, and preserve existing smaller 
   assert.equal(LAB_BATCH_MAX_GRAMS, 150);
   for (const count of [2, 3, 6, 12]) {
     const ids = Array.from({length: count}, (_, i) => `ingredient-${i}`);
+    const blank = { ids, amounts: Object.fromEntries(ids.map(id => [id, NaN])) };
+    assert.equal(labStarterPreview(blank, 1).total, count);
+    assert.equal(labStarterPreview(blank, LAB_BATCH_MAX_GRAMS / count).total, LAB_BATCH_MAX_GRAMS);
+    assert.ok(labStarterPreview(blank, LAB_BATCH_MAX_GRAMS / count + .01).error);
     const cents = Math.floor(15000 / count), remainder = 15000 % count;
     const amounts = Object.fromEntries(ids.map((id, i) => [id, (cents + (i < remainder ? 1 : 0)) / 100]));
     assert.equal(validAmounts(ids, amounts, "g"), true);
@@ -187,6 +213,11 @@ test("manual batches accept 150 g, reject excess, and preserve existing smaller 
     assert.equal(validAmounts(ids, JSON.parse(JSON.stringify(amounts)), "g"), true);
   }
   const previous = {a: 75, b: 75};
+  const partial = a => ({ ids: ["a", "b"], amounts: { a, b: NaN } });
+  assert.equal(labStarterPreview({ ids: ["a"], amounts: { a: NaN } }, 1), null);
+  for (const invalid of [0, -2, Infinity, NaN, .001]) assert.ok(labStarterPreview(partial(1), invalid).error);
+  for (const entered of [0, -1, Infinity, 149.9905, 150, 200]) assert.ok(labStarterPreview(partial(entered), .01).error);
+  assert.deepEqual(labStarterPreview(partial(149.99), .01), { amounts: { a: 149.99, b: .01 }, count: 1, total: 150 });
   assert.equal(validAmounts(["a", "b"], previous, "g"), true);
   assert.deepEqual(previous, {a: 75, b: 75});
   assert.equal(validAmounts(["a", "b"], {a: 150, b: .01}, "g"), false);

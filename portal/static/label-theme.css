@@ -59,7 +59,8 @@ body, body *, body *::before, body *::after, body *::placeholder {
   .experiment-bench, .planner-output { background: #fff; color: #111; box-shadow: none; }
   .experiment-bench { border-top-width: 2px; }
   .experiment-objective select, .experiment-objective input { background: #fff; border-color: #888; }
-  .planner-controls input, .planner-controls select { background: #191919; border-color: #666; color: #fff; }
+  .planner-controls input, .planner-controls select { background: #191919; color: #fff; }
+  .planner-controls input, .planner-controls select, .preset-create input { border-color: #888; }
   .hypothesis-card-heading strong { color: #fff; }
   .ingredient-lab:before { color: #b5b5b5; }
   .visual-note { border-left-color: var(--ember); }

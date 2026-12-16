@@ -1,4 +1,4 @@
-// Public laboratory: user-entered grams only. Never ship internal formulation ratios.
+// Public laboratory: user-controlled grams only. Never ship internal formulation ratios.
 export const LAB_BATCH_MAX_GRAMS = 150;
 export type LabDraft = { baseId: string; amounts: Record<string, number>; unit?: "g"; heat?: "directo" | "indirecto"; referencePolicy?: "user-v1" | "manual-v1" };
 function amountsWithinLimit(ids: string[], amounts: unknown, unit: "g" | undefined, maximum: number): amounts is Record<string, number> {
@@ -38,6 +38,43 @@ export type LabEditorDraft = { selection: LabSelection; title: string; heat: "di
 
 export function normalizeLabSearch(text: string) {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+}
+
+// Search vocabulary only: aliases never participate in product matching.
+const labSearchAliases: Record<string, string> = {
+  chile_arbol: "chile de árbol",
+  paprika_ahumada: "pimentón ahumado",
+  ajo_granulado: "ajo en grano",
+};
+
+export function labSearchIndex(item: { id: string; nombre: string; familia: string }, familyName: string) {
+  return normalizeLabSearch(`${item.nombre} ${item.familia} ${familyName} ${labSearchAliases[item.id] ?? ""}`);
+}
+
+// Equal mass is a comparison baseline, not a recipe or a dose per kg.
+// Only the editor's NaN sentinel means blank; zero is a deliberate entry.
+export function labStarterPreview({ ids, amounts }: LabSelection, grams: number) {
+  const blank = ids.filter(id => Number.isNaN(amounts[id]));
+  if (ids.length < 2 || !blank.length) return null;
+  if (!Number.isFinite(grams) || grams <= 0 || Number(grams.toFixed(2)) !== grams) {
+    return { error: "Usa un valor mayor que cero con hasta dos decimales." };
+  }
+  const proposed = { ...amounts };
+  for (const id of blank) proposed[id] = grams;
+  const total = ids.reduce((sum, id) => sum + proposed[id], 0);
+  if (total > LAB_BATCH_MAX_GRAMS + 1e-10) {
+    return { error: `El lote superaría ${LAB_BATCH_MAX_GRAMS} g. Reduce la cantidad base o ajusta los gramos anotados.` };
+  }
+  if (!validAmounts(ids, proposed, "g")) {
+    return { error: "Corrige los gramos anotados antes de completar los campos vacíos." };
+  }
+  return { amounts: proposed, total, count: blank.length };
+}
+
+export function dominantTraits(item: LabIngredient) {
+  return Object.entries(item.perfil_sensorial)
+    .filter(([, value]) => value === 5)
+    .map(([axis]) => axis === "acido" ? "ácido" : axis === "citrico" ? "cítrico" : axis);
 }
 
 // Unlike an archived formula, an editor draft may have one ingredient, blank

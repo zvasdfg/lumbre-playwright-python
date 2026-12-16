@@ -94,8 +94,13 @@ def test_print_content(page, app_url, feature, request):
         .filter(img => !img.complete || img.naturalWidth === 0).map(img => img.src);
     }""")
     assert not broken_images, f"Cannot print broken images: {broken_images}"
+    expect(sheet.locator("img.sheet-mark")).to_be_hidden()
+    page.emulate_media(media="print")
+    mark = sheet.get_by_role("img", name="Lumbre", exact=True)
+    expect(mark).to_have_count(1)
+    expect(mark).to_have_attribute("src", "/brand/lumbre-mark-black.png")
+    expect(mark).to_be_visible()
     if feature.startswith("product"):
-        page.emulate_media(media="print")
         # Product identifiers must remain searchable/copyable as one exact code.
         # Tracking can turn LMB into "L MB" in PDF text extraction on Linux fonts.
         expect(sheet.locator(".product-sheet-intro .section-index")).to_have_css(

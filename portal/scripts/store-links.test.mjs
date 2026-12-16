@@ -113,5 +113,5 @@ test("compact storefront has one page title, discoverable tools and explicit pro
   assert.equal((portal.match(/id="store-availability"/g) ?? []).length, 1);
   assert.match(portal, /aria-label="Herramientas de Lumbre"/);
   assert.doesNotMatch(portal, /className="product-(?:description|ingredients)"/);
-  assert.ok(portal.indexOf("<FireAlmanac />") < portal.indexOf("</header>"));
+  assert.match(portal, /<header\b[^>]*>[\s\S]*?<FireAlmanac\b[^>]*\/>\s*<\/div>[\s\S]*?<\/header>/);
 });

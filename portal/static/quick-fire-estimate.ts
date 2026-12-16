@@ -60,3 +60,16 @@ export function estimateQuickFire(profile: QuickFireProfile, choice: QuickFireEq
   if ("reason" in estimate) return { kind: "unsupported" as const, reason: estimate.reason ?? "No hay una estimación para esta configuración.", configuration };
   return { kind: "budget" as const, estimate, initialBriquettes: kettle?.initial, configuration };
 }
+
+export function quickFireAlternatives(profile: QuickFireProfile, current: QuickFireEquipment) {
+  const ready: QuickFireEquipment[] = [];
+  const conditional: QuickFireEquipment[] = [];
+  for (const choice of Object.keys(QUICK_FIRE_EQUIPMENT) as QuickFireEquipment[]) {
+    if (choice === current) continue;
+    // Evaluate each setup without inheriting a previous model's confirmation.
+    const { kind } = estimateQuickFire(profile, choice);
+    if (kind === "confirmation") conditional.push(choice);
+    else if (kind !== "unsupported") ready.push(choice);
+  }
+  return { ready, conditional };
+}

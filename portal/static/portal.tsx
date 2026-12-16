@@ -17,9 +17,9 @@ import QuickFirePlanner, { type CookSelection } from "./quick-fire-planner";
 import { PORK_RIB_OVEN_WINDOW_LABEL } from "./quick-fire-estimate";
 import type { Configuration } from "./fire-plan-model";
 import IngredientLab from "./deferred-lab";
-import FireAlmanac from "./deferred-almanac";
-import { batchServings, calculateAvailableMeat, calculateFreeMeat, parseRawGrams, type MeatMode, type WeightDraft } from "./meat-portion";
-import MeatCalculator from "./meat-calculator";
+import FireAlmanac, { type ReadingRequest } from "./deferred-almanac";
+import { batchServings, buildShoppingList, calculateAvailableMeat, calculateFreeMeat, isSideIncluded, parseRawGrams, type MeatMode, type WeightDraft } from "./meat-portion";
+import MeatCalculator, { type PortionDraft } from "./meat-calculator";
 import { isPortalHash, PORTAL_SECTIONS, usePortalNavigation } from "./portal-navigation";
 import "./connected-cooking.css";
 const ProductSheet = lazy(() => importWithRecovery("product-sheet", () => import("./product-sheet")));
@@ -52,6 +52,14 @@ function paginationItems(currentPage: number, pageCount: number): Array<number |
 
 
 export default function StaticPortal() {
+  const [readingRequest, setReadingRequest] = useState<ReadingRequest>();
+  function readingLink(document: string, label: string) {
+    return <a className="action-red" href={`?lamina=${document}#metodo`} aria-haspopup="dialog" onClick={event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      setReadingRequest({ document, trigger: event.currentTarget });
+    }}>{label}</a>;
+  }
   const [sheets, setSheets] = useState<SheetFrame[]>(() => {
     const product = productFromLocation();
     return product ? [{ kind: "product", product }] : [];
@@ -71,7 +79,8 @@ export default function StaticPortal() {
   const [meatMode, setMeatMode] = useState<MeatMode>("buy");
   const [weights, setWeights] = useState<Record<string, WeightDraft>>({});
   const [withSides, setWithSides] = useState(true);
-  const [portions, setPortions] = useState<Record<string, string>>({});
+  const [extras, setExtras] = useState<Record<string, boolean>>({});
+  const [portions, setPortions] = useState<Record<string, PortionDraft>>({});
   const { headerRef, menuRef, currentSection, goToSection, followSectionLink } = usePortalNavigation();
   // Native lazy loading also fetches nearby images above a deep link. Reuse the
   // scroll-aware navigation state and keep the photos mounted after the first visit.
@@ -99,13 +108,17 @@ export default function StaticPortal() {
   const activeCase = getQuickCook(selection.id) ?? QUICK_COOKS[0];
   const guestDraft = guestOverride ?? String(batchServings(activeCase, selection.variant));
   const weight = weights[activeCase.id] ?? { value: "", unit: "kg" };
-  const portion = portions[activeCase.id] ?? "";
-  const manualGrams = portion === "" ? undefined : Number(portion);
+  const portion = portions[activeCase.id] ?? { value: "" };
+  // Only an intentionally empty field requests the suggested portion.
+  const manualGrams = portion.badInput ? NaN : portion.value === "" ? undefined : Number(portion.value);
   const available = meatMode === "available";
   const purchase = available
     ? calculateAvailableMeat(activeCase.id, parseRawGrams(weight) ?? NaN, withSides, manualGrams, { variant: selection.variant, trimmed: weight.trimmed })
     : calculateFreeMeat(activeCase.id, Number(guestDraft), withSides, manualGrams, selection.variant);
-  const customPlan = available || guestOverride !== null || !withSides || portion !== "";
+  const shoppingOptions = { variant: selection.variant, withSides, extras };
+  const list = buildShoppingList(activeCase, purchase, shoppingOptions);
+  const customPlan = available || guestOverride !== null || !withSides || manualGrams !== undefined
+    || activeCase.sides.some(side => side.optional && isSideIncluded(activeCase, side, shoppingOptions));
   const { matches: filteredRecipes, suggestions, outsideGroup } = useMemo(
     () => searchRecipes(search, recipeFilter), [recipeFilter, search],
   );
@@ -225,13 +238,12 @@ export default function StaticPortal() {
       <a className="portal-skip-link" href="#tienda">Saltar al contenido</a>
       <header className="site-header" ref={headerRef}>
         <a className="brand" href="#inicio" aria-label="Lumbre, inicio">
-          <Image src="/brand/lumbre-logo-header.png" alt="" width={72} height={86} priority unoptimized />
-          <span className="brand-wordmark">LUMBRE</span>
+          <Image src="/brand/lumbre-mark-header.png" alt="" width={189} height={192} priority unoptimized />
         </a>
         <nav aria-label="Navegación principal">
           {sectionLinks}
         </nav>
-        <div className="header-almanac"><FireAlmanac /></div>
+        <div className="header-almanac"><FireAlmanac request={readingRequest} /></div>
         <details className="mobile-nav" ref={menuRef} onKeyDown={event => {
           if (event.key !== "Escape") return;
           event.preventDefault();
@@ -311,7 +323,7 @@ export default function StaticPortal() {
                 setSearch(event.target.value); setRecipePage(event.target.value.trim() ? 1 : browsingRecipePage.current);
               }} placeholder="Buscar receta..." />
             </label>
-            <button className="recipe-clear action-red" type="button" aria-label="Limpiar búsqueda" disabled={!search}
+            <button className="recipe-clear action-red action-outline" type="button" aria-label="Limpiar búsqueda" disabled={!search}
               onClick={() => clearRecipeSearch()}>Limpiar<span className="recipe-clear-context"> búsqueda</span></button>
           </div>
           <div className="filter-group" role="group" aria-label="Filtrar recetas">
@@ -402,6 +414,7 @@ export default function StaticPortal() {
           <p>Calcula cuánto comprar o para cuántas personas alcanza la carne que ya tienes.</p>
         </div>
         <MeatCalculator cut={activeCase} variant={selection.variant} mode={meatMode} result={purchase}
+          list={list} extras={extras} onExtrasChange={setExtras}
           weight={weight} onWeightChange={next => setWeights(all => ({ ...all, [activeCase.id]: next }))} onModeChange={setMeatMode}
           guestDraft={guestDraft} withSides={withSides} portion={portion}
           onCaseChange={chooseCook} onGuestsChange={setGuests} onSidesChange={setWithSides} onPortionChange={value => setPortions(all => ({ ...all, [activeCase.id]: value }))}
@@ -432,16 +445,36 @@ export default function StaticPortal() {
           <p>No perseguimos una receta perfecta. Cuatro decisiones convierten una intuición en un proceso que otra persona puede repetir.</p>
         </div>
         <div className="knowledge-grid">
-          <article><span>01 / COMBUSTIBLE</span><h3>Elige por duración, no sólo por aroma.</h3><p>Carbón para respuesta rápida; leña estable y bien seca cuando el tiempo y el humo forman parte del resultado.</p><strong>VARIABLE: ENERGÍA</strong></article>
-          <article><span>02 / GEOMETRÍA</span><h3>Crea más de una zona de calor.</h3><p>Una zona intensa construye color. Una zona indirecta permite terminar la cocción sin quemar la superficie.</p><strong>VARIABLE: DISTANCIA</strong></article>
-          <article><span>03 / SEÑALES</span><h3>Observa antes de intervenir.</h3><p>Color de la brasa, humo, sonido y resistencia de la superficie dicen más que un cronómetro aislado.</p><strong>VARIABLE: RESPUESTA</strong></article>
-          <article><span>04 / REGISTRO</span><h3>Cambia una cosa por prueba.</h3><p>Anota proporción, temperatura y tiempo. Así una buena casualidad puede convertirse en protocolo.</p><strong>VARIABLE: EVIDENCIA</strong></article>
+          <article>
+            <span>01 / COMBUSTIBLE</span><h3>Elige por duración, no sólo por aroma.</h3>
+            <p>Carbón para respuesta rápida; leña estable y bien seca cuando el tiempo y el humo forman parte del resultado.</p>
+            <strong>VARIABLE: ENERGÍA</strong>
+            <a className="action-red" href="#planificador">Calcular combustible</a>
+          </article>
+          <article>
+            <span>02 / GEOMETRÍA</span><h3>Crea más de una zona de calor.</h3>
+            <p>Una zona intensa construye color. Una zona indirecta permite terminar la cocción sin quemar la superficie.</p>
+            <strong>VARIABLE: DISTANCIA</strong>
+            {readingLink("004", "Acomodar las brasas")}
+          </article>
+          <article>
+            <span>03 / SEÑALES</span><h3>Observa antes de intervenir.</h3>
+            <p>Color de la brasa, humo, sonido y resistencia de la superficie dicen más que un cronómetro aislado.</p>
+            <strong>VARIABLE: RESPUESTA</strong>
+            {readingLink("089", "Leer el color del humo")}
+          </article>
+          <article>
+            <span>04 / REGISTRO</span><h3>Cambia una cosa por prueba.</h3>
+            <p>Anota proporción, temperatura y tiempo. Así una buena casualidad puede convertirse en protocolo.</p>
+            <strong>VARIABLE: EVIDENCIA</strong>
+            <a className="action-red" href="#laboratorio">Crear una mezcla</a>
+          </article>
         </div>
         <aside className="knowledge-note"><span>PRINCIPIO DE CAMPO</span><p>La brasa no es un fondo escénico: es una fuente de energía que se distribuye, se agota y deja señales.</p></aside>
       </section>
 
       <footer>
-        <div className="footer-brand"><Image src="/brand/lumbre-logo-inverse.png" alt="Lumbre" width={88} height={93} unoptimized /><h2>Que nunca falte<br />fuego en la mesa.</h2></div>
+        <div className="footer-brand"><Image src="/brand/lumbre-mark-white.png" alt="Lumbre" width={88} height={89} unoptimized /><h2>Que nunca falte<br />fuego en la mesa.</h2></div>
         <div><p>Explora</p><nav aria-label="Secciones en el pie">{sectionLinks}</nav></div>
         <div><p>Tu privacidad</p><span>Tus mezclas y presets se guardan únicamente en este navegador. Las compras se realizan en nuestra tienda Tiendanube.</span></div>
         <small>© 2026 Lumbre · Diseñado alrededor del fuego en México.</small>
@@ -452,7 +485,8 @@ export default function StaticPortal() {
           returnFocus={sheetTrigger.current} onOpenRecipe={openRecipe} onClose={() => commitSheets([])}
           onBack={sheetParent ? backToSheet : undefined} />}
         {sheet?.kind === "recipe" && <RecipeSheet key={sheetKey(sheet)} cook={sheet.recipe} variant={sheet.variant} restore={sheet.restore}
-          returnFocus={sheetTrigger.current} guestPlan={customPlan && purchase ? purchase : undefined}
+          returnFocus={sheetTrigger.current}
+          personal={customPlan && purchase && list && activeCase.id === sheet.recipe.id ? { plan: purchase, list } : undefined}
           onOpenMeat={() => openCookTool("carne")} onOpenFuel={() => openCookTool("planificador")}
           onClose={sheetParent ? backToSheet : () => commitSheets([])} onBack={sheetParent ? backToSheet : undefined} onOpenBlend={openProduct} />}
       </Suspense></AsyncBoundary>

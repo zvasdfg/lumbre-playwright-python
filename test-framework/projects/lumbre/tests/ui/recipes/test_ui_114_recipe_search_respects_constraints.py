@@ -14,11 +14,26 @@ def test_recipe_search_respects_constraints(portal, test_log):
     empty = recipes.get_by_test_id("recipe-search-empty")
     explore = empty.get_by_role("button", name="Explorar todas las recetas", exact=True)
 
+    with test_log.step("Plural bone exclusion keeps only the boneless chicken recipe"):
+        search.fill("pollo sin huesos")
+        expect(recipes.get_by_role("button", name=re.compile(r"^Ver receta "))).to_have_count(1)
+        breast = recipes.get_by_role("button", name="Ver receta Pechuga de pollo", exact=True)
+        expect(breast).to_be_visible()
+
     for query in (
         "hamburguesas de lentejas",
         "huachinango entero al carbón",
         "pavo ahumado",
         "alitas de pollo ahumadas",
+        "costillas de cerdo sin nada de azúcar",
+        "pechuga de pollo sin usar ajo",
+        "hamburguesas sin pimienta",
+        "pulled pork sin chile",
+        "pavo sin comino",
+        "camarones sin nada de sal",
+        "arrachera sin hongos",
+        "brochetas sin camarones",
+        "costillas de res sin huesos",
     ):
         with test_log.step(f"Do not swap ingredients, cuts, or cooking methods for {query}"):
             search.fill(query)

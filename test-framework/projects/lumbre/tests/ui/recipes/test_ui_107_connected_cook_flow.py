@@ -12,10 +12,14 @@ def test_connected_cook_flow(portal):
     page = portal
     if page.viewport_size["width"] < 520:
         page.set_viewport_size({"width": 320, "height": 640})
-    page.get_by_role("button", name="Ver ficha de Sazonador para carne de cerdo", exact=True).click()
+    page.get_by_role(
+        "button", name="Ver ficha de Sazonador para carne de cerdo", exact=True
+    ).click()
     product = page.get_by_role("dialog", name="Sazonador para carne de cerdo", exact=True)
     expect(product.get_by_role("link", name="Comprar en la tienda ↗", exact=True)).to_be_visible()
-    expect(product.locator(".product-store-action")).to_contain_text("disponibilidad y envío en Tiendanube")
+    expect(product.locator(".product-store-action")).to_contain_text(
+        "disponibilidad y envío en Tiendanube"
+    )
     expect(product.get_by_text("Ingredientes:", exact=True)).to_have_count(1)
     expect(product.locator('ul[aria-label="Aportes de sabor estimados"] li')).to_have_count(5)
     product.get_by_role("button", name="Costillar de cerdo", exact=True).click()
@@ -44,5 +48,8 @@ def test_connected_cook_flow(portal):
     quick.get_by_role("button", name="Ver receta", exact=True).click()
     expect(recipe).to_contain_text("8 personas · 1.44 kg de carne cocida para servir")
     expect(recipe).to_contain_text("Compra sugerida: 5.4 kg en crudo con hueso")
-    expect(recipe.locator(".recipe-sheet-meta")).to_contain_text("2 porciones aprox.")
+    expect(recipe.locator(".recipe-sheet-meta")).to_contain_text("8 personas")
+    expect(recipe.locator(".recipe-ingredients li").first).to_contain_text("5.4 kg")
+    expect(recipe.locator(".recipe-sheet-meta")).to_contain_text("4–5 h")
+    expect(recipe.get_by_role("button", name="Imprimir mi receta", exact=True)).to_be_visible()
     expect(recipe.get_by_role("button", name="Abrir Blend Creator", exact=True)).to_have_count(0)

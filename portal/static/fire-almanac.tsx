@@ -6,6 +6,8 @@ import ModalBackdrop from "./modal-backdrop";
 
 import almanacPages from "../data/almanac-pages.json";
 import { almanacReadingText } from "./almanac-reading-text";
+import type { ReadingRequest } from "./deferred-almanac";
+import { findPlates } from "./almanac-search";
 import "./almanac-reader.css";
 
 const READING_SESSION_KEY = "lumbre:almanac:page";
@@ -24,19 +26,9 @@ function initialPageIndex() {
   }
 }
 
-function normalizeSearch(value: string) {
-  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es").trim();
-}
-
-const searchablePages = almanacPages.map((page, index) => ({
-  page,
-  index: index + 1,
-  searchable: normalizeSearch(`${page.document} ${page.title} ${page.alt}`),
-}));
-
-export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?: boolean } = {}) {
+export default function FireAlmanac({ initiallyOpen = false, request }: { initiallyOpen?: boolean; request?: ReadingRequest } = {}) {
   const [open, setOpen] = useState(initiallyOpen);
-  const [pageIndex, setPageIndex] = useState(initialPageIndex);
+  const [pageIndex, setPageIndex] = useState(() => request ? documentIndex(request.document) : initialPageIndex());
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
   const [zoomed, setZoomed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -44,6 +36,7 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
   const [readingText, setReadingText] = useState(false);
   const [share, setShare] = useState<{ copied: boolean; url: string } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(request?.trigger ?? null);
   const searchToggleRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const readerAreaRef = useRef<HTMLDivElement>(null);
@@ -55,10 +48,18 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
   const sections = currentPage ? almanacReadingText[currentPage.document] : undefined;
   const textMode = Boolean(readingText && sections);
   const imageZoom = Boolean(currentPage && zoomed && !textMode);
-  const terms = normalizeSearch(search).split(/\s+/).filter(Boolean);
-  const matches = terms.length ? searchablePages.filter(({ searchable }) => terms.every((term) => searchable.includes(term))) : [];
+  const matches = findPlates(search);
+
+  useLayoutEffect(() => {
+    if (!request) return;
+    returnFocus.current = request.trigger;
+    setPageIndex(documentIndex(request.document));
+    setZoomed(false);
+    setOpen(true);
+  }, [request]);
 
   function openAlmanac() {
+    returnFocus.current = triggerRef.current;
     setOpen(true);
   }
 
@@ -82,9 +83,18 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
   function handleReaderKeys(event: KeyboardEvent<HTMLElement>) {
     // In enlarged or text mode, the focusable scroll region owns the arrows.
     // Never steal arrows from native form controls or search results.
-    if (imageZoom || textMode || searchOpen || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (textMode || searchOpen || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable]")) return;
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (imageZoom) {
+      // WebKit does not always pan a focused overflow region with the arrow keys.
+      const area = readerAreaRef.current;
+      if (area && event.target === area) {
+        event.preventDefault();
+        area.scrollBy({ left: event.key === "ArrowLeft" ? -48 : 48, behavior: "instant" });
+      }
+      return;
+    }
     event.preventDefault();
     goToPage(pageIndex + (event.key === "ArrowLeft" ? -1 : 1));
   }
@@ -149,7 +159,7 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
     <>
       <button
         ref={triggerRef}
-        className="almanac-trigger action-red"
+        className="almanac-trigger action-red action-outline"
         type="button"
         onClick={openAlmanac}
         aria-haspopup="dialog"
@@ -164,7 +174,7 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
           className="almanac-backdrop"
           labelledBy="almanac-title"
           onClose={closeAlmanac}
-          returnFocus={triggerRef}
+          returnFocus={request ? returnFocus : triggerRef}
         >
           <section
             className={`almanac-reader${currentPage ? " has-editorial-note" : ""}`}
@@ -221,8 +231,8 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
                       searchToggleRef.current?.focus({ preventScroll: true });
                     }
                   }} />
-                <p role="status">{!terms.length ? "Escribe para buscar una lámina." : matches.length === 1
-                  ? "1 lámina encontrada." : `${matches.length} láminas encontradas.`}</p>
+                <p role="status">{!search.trim() ? "Prueba con «grasa infiltrada» o «cómo acomodar las brasas»." : matches.length === 1
+                  ? "1 lámina encontrada." : matches.length ? `${matches.length} láminas encontradas.` : "Sin resultados. Prueba con otro tema o número."}</p>
                 {matches.length > 0 && <ul>{matches.map(({ page, index }) => (
                   <li key={page.document}><button type="button" onClick={() => showSearchResult(index)}>
                     {page.document} · {page.title}
@@ -240,7 +250,7 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
                 ? <>Seguridad: la referencia para pescado es 63 °C internos. Los rangos inferiores de esta lámina describen puntos culinarios, no una garantía de seguridad. <a href="https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/safe-temperature-chart" target="_blank" rel="noreferrer">Referencia: USDA.</a></>
                 : currentPage?.document === "058"
                 ? <>Higiene: usa tablas separadas para alimentos crudos y listos para comer. Cambiar de cara no sustituye lavar la tabla y los utensilios entre usos. <a href="https://www.foodsafety.gov/keep-food-safe/4-steps-to-food-safety" target="_blank" rel="noreferrer">Referencia: FoodSafety.gov.</a></>
-                : currentPage && ["060", "061", "081", "082", "086"].includes(currentPage.document)
+                : currentPage && ["007", "060", "061", "067", "076", "081", "082", "086"].includes(currentPage.document)
                 ? <>Seguridad: el color y los puntos culinarios ilustrados no garantizan inocuidad. Como referencia doméstica: cortes enteros de res, cerdo y cordero, 63 °C y 3 minutos de reposo; carne molida, 71 °C; aves, 74 °C; pescado, 63 °C. Comprueba con termómetro. <a href="https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures" target="_blank" rel="noreferrer">Consultar temperaturas seguras.</a></>
                 : currentPage?.document === "074"
                 ? <>Seguridad: refrigera los sobrantes antes de 2 horas; antes de 1 hora si el ambiente supera 32 °C. Consúmelos refrigerados en 3–4 días y recaliéntalos a 74 °C internos. El olor o el color no bastan para confirmar seguridad. <a href="https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely" target="_blank" rel="noreferrer">Referencia: USDA.</a></>
@@ -290,7 +300,7 @@ export default function FireAlmanac({ initiallyOpen = false }: { initiallyOpen?:
                     <div className="almanac-cover">
                       <Image className="almanac-cover-art" src="/editorial/almanac/cover-art.png" alt="" fill priority sizes="(max-width: 850px) 90vw, 620px" />
                       <div className="almanac-cover-copy">
-                        <Image src="/brand/lumbre-logo-primary.png" alt="Lumbre" width={90} height={96} unoptimized />
+                        <Image src="/brand/lumbre-mark-header.png" alt="Lumbre" width={90} height={91} unoptimized />
                         <p>EDICIÓN 01 · CUADERNO DE CAMPO</p>
                         <h2>Almanaque<br /><em>de fuego</em></h2>
                         <span>{almanacPages.length} notas técnicas para observar, encender y cocinar con intención.</span>

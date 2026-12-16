@@ -8,10 +8,10 @@ import { QUICK_COOKS } from "../data/quick-cooks.ts";
 import { getRecipeIllustration } from "../data/recipe-illustrations.ts";
 
 const localPath = url => fileURLToPath(new URL(`../public${url}`, import.meta.url));
-// The header renders the transparent brand mark at no more than 58 × 61 CSS px.
+// Use the official standalone symbol, not the logo with the wordmark.
 execFileSync("/usr/bin/sips", [
-  "--resampleHeightWidthMax", "192", localPath("/brand/lumbre-logo-primary.png"),
-  "--out", localPath("/brand/lumbre-logo-header.png"),
+  "--resampleHeightWidthMax", "192", localPath("/brand/lumbre-mark-red.png"),
+  "--out", localPath("/brand/lumbre-mark-header.png"),
 ]);
 
 function resize(original, width) {

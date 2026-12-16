@@ -1,37 +1,42 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
+import SheetMark from "./sheet-mark";
 import { productionProducts } from "../data/production-products.ts";
 import type { QuickCook } from "../data/quick-cooks.ts";
 import {
-  batchServings, buildShoppingList, formatWeight, isSideIncluded, MAX_GUESTS, MAX_PORTION_GRAMS,
+  batchServings, formatWeight, isSideIncluded, MAX_GUESTS, MAX_PORTION_GRAMS,
   MAX_RAW_GRAMS, MEAT_CUTS, meatYield, MIN_PORTION_GRAMS, parseRawGrams, portionCount,
   rawDescription, shoppingExtraKey, suggestedGrams, validGuestCount, validManualPortion,
-  type MeatMode, type MeatPlan, type WeightDraft, type WeightUnit,
+  type MeatMode, type MeatPlan, type ShoppingList, type WeightDraft, type WeightUnit,
 } from "./meat-portion.ts";
 import "./meat-calculator.css";
+
+export type PortionDraft = { value: string; badInput?: boolean };
 
 type MeatCalculatorProps = {
   cut: QuickCook;
   variant?: "horno";
   result: MeatPlan | null;
+  list: ShoppingList | null;
+  extras: Record<string, boolean>;
+  onExtrasChange: (extras: Record<string, boolean>) => void;
   mode: MeatMode;
   weight: WeightDraft;
   onWeightChange: (weight: WeightDraft) => void;
   onModeChange: (mode: MeatMode) => void;
   guestDraft: string;
   withSides: boolean;
-  portion: string;
+  portion: PortionDraft;
   onCaseChange: (id: string, variant?: "horno") => void;
   onGuestsChange: (guests: string) => void;
   onSidesChange: (value: boolean) => void;
-  onPortionChange: (value: string) => void;
+  onPortionChange: (portion: PortionDraft) => void;
   onOpenRecipe: (recipeId: number) => void;
   onOpenFuel: () => void;
   onOpenProduct?: (code: string) => void;
 };
 
 const groups = [...new Set(MEAT_CUTS.map(cut => cut.group))];
-type ShoppingList = NonNullable<ReturnType<typeof buildShoppingList>>;
 
 function ShoppingRows({ rows }: { rows: ShoppingList["ingredients"] }) {
   return <ul>{rows.map(row => <li key={row.id}>
@@ -43,6 +48,7 @@ function ShoppingRows({ rows }: { rows: ShoppingList["ingredients"] }) {
 function ShoppingPrint({ list }: { list: ShoppingList }) {
   return createPortal(
     <article className="shopping-print">
+      <SheetMark />
       <p className="section-index">Lumbre · Lista de compras</p>
       <h2>{list.title}</h2>
       <p className="shopping-protein">{list.meat}</p>
@@ -61,6 +67,7 @@ function ShoppingPrint({ list }: { list: ShoppingList }) {
 }
 
 export default function MeatCalculator({
+  list, extras, onExtrasChange,
   cut, variant, result, mode, weight, onWeightChange, onModeChange, guestDraft, withSides, portion,
   onCaseChange, onGuestsChange, onSidesChange, onPortionChange, onOpenRecipe, onOpenFuel, onOpenProduct,
 }: MeatCalculatorProps) {
@@ -71,13 +78,12 @@ export default function MeatCalculator({
   const badWeight = weight.value !== "" && grams === null;
   const guests = result?.guests ?? 0;
   const servings = batchServings(cut, variant);
-  const [extras, setExtras] = useState<Record<string, boolean>>({});
   const [printList, setPrintList] = useState<ShoppingList | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<{ text: string; copied: boolean } | null>(null);
   const manualCopyField = useRef<HTMLTextAreaElement>(null);
-  const manualGrams = portion === "" ? undefined : Number(portion);
+  const portionField = useRef<HTMLInputElement>(null);
   const validGuests = validGuestCount(Number(guestDraft));
-  const badPortion = manualGrams !== undefined && !validManualPortion(manualGrams);
+  const badPortion = !!portion.badInput || (portion.value !== "" && !validManualPortion(Number(portion.value)));
   const recipeId = cut.recipeId;
   const productCode = cut.productCode;
   const product = productCode ? productionProducts.find(p => p.details.productCode === productCode) : undefined;
@@ -85,7 +91,6 @@ export default function MeatCalculator({
   const rawLabel = rawDescription(cut, trimmed);
   const showRecipeBatch = !available && result && (guests !== servings || result.rawGrams !== cut.recipeBatch.rawGrams);
   const shoppingOptions = { variant, withSides, extras };
-  const list = buildShoppingList(cut, result, shoppingOptions);
   const shoppingText = list?.text ?? "";
   const feedback = copyFeedback?.text === shoppingText ? copyFeedback : null;
   useEffect(() => {
@@ -105,11 +110,15 @@ export default function MeatCalculator({
     }
   }
 
-  function printShopping() {
-    if (!list) return;
+  async function printShopping() {
+    if (!list || printList) return;
     // Commit the sheet before the native print dialog takes its snapshot.
     // Some mobile browsers return from print() before that dialog closes.
     flushSync(() => setPrintList(list));
+    const mark = document.querySelector<HTMLImageElement>(".shopping-print .sheet-mark");
+    // The list mounts on demand. A failed logo request must not block printing.
+    await mark?.decode().catch(() => {});
+    if (!mark?.isConnected) return;
     window.addEventListener("afterprint", () => setPrintList(null), { once: true });
     window.print();
   }
@@ -177,14 +186,20 @@ export default function MeatCalculator({
           <summary aria-describedby={badPortion ? "meat-portion-error" : undefined}>Ajustar porción{badPortion && <span aria-hidden="true"> · Revisar</span>}</summary>
           <div className="meat-field">
             <label htmlFor="meat-manual-portion">Gramos cocidos por persona</label>
-            <input id="meat-manual-portion" type="number" inputMode="numeric" min={MIN_PORTION_GRAMS}
+            <input key={cut.id} ref={portionField} id="meat-manual-portion" type="number" inputMode="numeric" min={MIN_PORTION_GRAMS}
               max={MAX_PORTION_GRAMS} step="1" placeholder={String(suggestedGrams(cut, withSides))}
-              value={portion} onChange={e => onPortionChange(e.currentTarget.value)} aria-invalid={badPortion}
+              value={portion.value} onInput={e => onPortionChange({
+                value: e.currentTarget.value, badInput: e.currentTarget.validity.badInput,
+              })} aria-invalid={badPortion}
               aria-describedby={badPortion ? "meat-portion-error" : "meat-portion-help"} />
             {!badPortion && <p className="meat-note" id="meat-portion-help">Cuenta solo la carne, sin hueso. Si escribes una cantidad, se conserva aunque cambies los acompañamientos.</p>}
             <div className="meat-presets">
-              <button type="button" onClick={() => onPortionChange("")}>Sugerida · {suggestedGrams(cut, withSides)} g</button>
-              <button type="button" onClick={() => onPortionChange("250")}>Abundante · 250 g</button>
+              <button type="button" onClick={() => {
+                // An incomplete number already reads as ""; React cannot see the text to clear it.
+                if (portionField.current?.validity.badInput) portionField.current.value = "";
+                onPortionChange({ value: "" });
+              }}>Sugerida · {suggestedGrams(cut, withSides)} g</button>
+              <button type="button" onClick={() => onPortionChange({ value: "250" })}>Abundante · 250 g</button>
             </div>
           </div>
         </details>
@@ -226,7 +241,7 @@ export default function MeatCalculator({
               return <li key={item.id}>
                 {item.optional ? <label className="meat-check meat-side-option">
                   <input type="checkbox" aria-label={item.label} disabled={!withSides} checked={included}
-                    onChange={e => setExtras({ ...extras, [shoppingExtraKey(cut, item)]: e.currentTarget.checked })} />
+                    onChange={e => onExtrasChange({ ...extras, [shoppingExtraKey(cut, item)]: e.currentTarget.checked })} />
                   <span>{item.label} <small>· {included ? "incluido" : "opcional, no incluido"}</small></span>
                 </label> : <span>{item.label}</span>}
                 {quantity && <strong>{quantity}</strong>}
@@ -237,8 +252,8 @@ export default function MeatCalculator({
         </div>
         {list && <>
           <div className="shopping-actions">
-            <button type="button" className="action-red" onClick={() => void copyShopping()}>Copiar lista</button>
-            <button type="button" className="action-red" onClick={printShopping}>Imprimir lista</button>
+            <button type="button" className="action-red action-neutral" onClick={() => void copyShopping()}>Copiar lista</button>
+            <button type="button" className="action-red action-neutral" onClick={printShopping}>Imprimir lista</button>
           </div>
           <p className="meat-note" role="status">{feedback ? (feedback.copied ? "Lista copiada." : "Copia la lista en el campo de abajo.") : ""}</p>
           {feedback && !feedback.copied && <label className="meat-field">
@@ -266,8 +281,8 @@ export default function MeatCalculator({
     {printList && <ShoppingPrint list={printList} />}
     {showRecipeBatch && <p className="meat-note meat-recipe-reference">Receta base: {formatWeight(cut.recipeBatch.rawGrams)} {rawDescription(cut)} · {portionCount(servings)} con guarniciones.</p>}
     <nav className="meat-next" aria-label="Continuar con esta preparación">
-      {typeof recipeId === "number" && <button type="button" className="action-red" onClick={() => onOpenRecipe(recipeId)}>Ver receta</button>}
-      <button type="button" className="action-red" disabled={!result} onClick={onOpenFuel}>Calcular combustible</button>
+      <button type="button" className="action-red action-ink" disabled={!result} onClick={onOpenFuel}>Calcular combustible</button>
+      {typeof recipeId === "number" && <button type="button" className="action-red action-neutral" onClick={() => onOpenRecipe(recipeId)}>Ver receta</button>}
       {product && productCode && onOpenProduct && <button type="button" className="action-red" onClick={() => onOpenProduct(productCode)}>Ver {product.name.toLocaleLowerCase("es-MX")}</button>}
     </nav>
     {!cut.fire && <p className="meat-note">Esta preparación no precarga una estimación de combustible; elige equipo y horas en el calculador.</p>}

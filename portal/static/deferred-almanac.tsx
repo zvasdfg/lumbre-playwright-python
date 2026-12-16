@@ -5,15 +5,18 @@ import almanacPages from "../data/almanac-pages.json";
 
 const FireAlmanac = lazy(() => importWithRecovery("fire-almanac", () => import("./fire-almanac")));
 
-export default function DeferredAlmanac() {
+export type ReadingRequest = { document: string; trigger: HTMLAnchorElement };
+
+export default function DeferredAlmanac({ request }: { request?: ReadingRequest }) {
   const [requested, setRequested] = useState(() => {
     const documentId = new URLSearchParams(window.location.search).get("lamina");
     return almanacPages.some((page) => page.document === documentId);
   });
-  const trigger = <button className="almanac-trigger action-red" type="button" aria-haspopup="dialog"
-    aria-busy={requested} onClick={() => setRequested(true)}>
+  const loadReader = requested || !!request;
+  const trigger = <button className="almanac-trigger action-red action-outline" type="button" aria-haspopup="dialog"
+    aria-busy={loadReader} onClick={() => setRequested(true)}>
     <span aria-hidden="true">▤</span><strong>Almanaque</strong>
-    <small>{requested ? "Cargando…" : `${almanacPages.length} notas de campo`}</small>
+    <small>{loadReader ? "Cargando…" : `${almanacPages.length} notas de campo`}</small>
   </button>;
-  return <AsyncBoundary><Suspense fallback={trigger}>{requested ? <FireAlmanac initiallyOpen /> : trigger}</Suspense></AsyncBoundary>;
+  return <AsyncBoundary><Suspense fallback={trigger}>{loadReader ? <FireAlmanac initiallyOpen request={request} /> : trigger}</Suspense></AsyncBoundary>;
 }

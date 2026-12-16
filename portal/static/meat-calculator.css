@@ -17,7 +17,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-bottom: 18px;
-  border: 1px solid var(--ember);
+  border: 1px solid var(--ink);
 }
 .meat-modes label { position: relative; display: grid; min-width: 0; }
 .meat-modes input {
@@ -39,11 +39,14 @@
   background: #fff;
   font: 800 .9375rem/1.25 var(--font-exo), sans-serif;
 }
-.meat-modes input:hover + span, .meat-presets button:hover { background: #f8eeeb; }
-.meat-modes input:checked + span { background: var(--ember); color: white; }
+.meat-modes span { color: var(--ink); }
+.meat-modes input:hover + span { background: #f2f2f2; }
+.meat-presets button:hover { background: #f8eeeb; }
+.meat-modes input:checked + span { background: var(--ink); color: white; }
 .meat-modes input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px; }
 .meat-weight-input { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; gap: 8px; }
 #carne .meat-weight-input input { max-width: none; }
+#carne .meat-weight-input input::placeholder { color: var(--text-subtle); opacity: 1; }
 #carne .meat-weight-input select { height: 48px; }
 .meat-field .meat-note { margin: 0; }
 .meat-presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
@@ -137,9 +140,10 @@
 .meat-result > [role="status"]:empty { margin: 0; }
 .meat-recipe-reference { margin: 14px 0 0; }
 .meat-next { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
-.meat-next .action-red { justify-content: flex-start; text-align: start; }
-@media screen and (max-width: 520px) {
+@media screen and (max-width: 620px) {
   .meat-next .action-red { width: 100%; }
+}
+@media screen and (max-width: 520px) {
   .meat-weight-facts { grid-template-columns: 1fr; }
   .meat-weight-facts div { display: grid; align-items: baseline; grid-template-columns: 1fr auto; gap: 8px; }
   .meat-weight-facts dt { overflow-wrap: anywhere; }

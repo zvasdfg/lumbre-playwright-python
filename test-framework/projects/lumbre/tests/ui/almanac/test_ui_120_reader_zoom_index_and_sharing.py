@@ -4,14 +4,31 @@ from playwright.sync_api import expect
 pytestmark = [pytest.mark.ui, pytest.mark.portal, pytest.mark.almanac, pytest.mark.regression]
 
 
-@pytest.mark.case("UI-120", "The Almanac finds a title and keyboard-pans enlarged pages without changing page")
+@pytest.mark.case("UI-120", "Almanac search and keyboard panning without changing page")
 def test_find_title_and_read_with_keyboard(almanac):
     reader = almanac
     reader.dialog.get_by_role("button", name="Buscar lámina", exact=True).click()
-    field = reader.dialog.get_by_role("searchbox", name="Buscar por número, título o tema", exact=True)
+    field = reader.dialog.get_by_role(
+        "searchbox", name="Buscar por número, título o tema", exact=True
+    )
     expect(field).to_be_focused()
+    for phrase, number in (
+        ("cómo acomodar las brasas", "004"), ("temperatura interna", "007"),
+        ("¿Cómo limpiar la parrilla?", "009"), ("como controlar llamaradas", "010"),
+        ("cómo comparar dos mezclas", "024"), ("grasa infiltrada", "039"),
+        ("tabla de picar", "058"), ("qué hacer con las sobras", "074"),
+        ("quemada por fuera", "079"), ("qué asar de verduras", "105"),
+    ):
+        field.fill(phrase)
+        results = reader.dialog.locator("#almanac-search li")
+        expect(results).to_have_count(1)
+        expect(results.first).to_contain_text(f"{number} ·")
+    field.fill("tema inexistente")
+    expect(reader.dialog.locator("#almanac-search li")).to_have_count(0)
+    expect(reader.dialog.locator("#almanac-search")).to_contain_text("Sin resultados")
     field.fill("distribucion de carbon")
-    expect(reader.dialog.get_by_role("button", name="004 · Distribución de carbón", exact=True)).to_be_visible()
+    match = reader.dialog.get_by_role("button", name="004 · Distribución de carbón", exact=True)
+    expect(match).to_be_visible()
     field.press("Enter")
     expect(reader.status).to_contain_text("DOC. 004")
 
@@ -28,4 +45,5 @@ def test_find_title_and_read_with_keyboard(almanac):
     expect(reader.status).to_contain_text("DOC. 004")
     reader.dialog.get_by_role("button", name="Página siguiente", exact=True).click()
     expect(reader.status).to_contain_text("DOC. 005")
-    expect(reader.dialog.get_by_role("button", name="Ajustar página", exact=True)).to_have_attribute("aria-pressed", "true")
+    zoom = reader.dialog.get_by_role("button", name="Ajustar página", exact=True)
+    expect(zoom).to_have_attribute("aria-pressed", "true")

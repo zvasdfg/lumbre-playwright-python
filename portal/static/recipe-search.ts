@@ -1,4 +1,5 @@
 import { QUICK_COOKS, type QuickCook } from "../data/quick-cooks.ts";
+import { productionProducts } from "../data/production-products.ts";
 
 type RecipeGroup = QuickCook["group"] | "todas";
 export type RecipeVariant = "horno";
@@ -38,13 +39,16 @@ const excludedOven = /\b(?:sin (?:usar )?(?:el )?horno|no (?:usar (?:el )?horno|
 // Only explicit requirements belong here. Flavors or serving styles we don't
 // cover can still get a related recipe, but not with a different main ingredient,
 // cut, or requested cooking method. Unknown wording never triggers a random list.
-const requirements: readonly QueryRule[] = [
+const proteins: readonly QueryRule[] = [
   [/\b(?:res|bovin[oa]|ternera|beef)\b/, cook => cook.group === "Res"],
   [/\b(?:cerdo|puerco|chancho|cochino|porcino|pork)\b/, cook => cook.group === "Cerdo"],
   only(/\b(?:pollos?|chicken)\b/, "pollo-entero", "pollo-hueso", "pollo-sin-hueso"),
   only(/\b(?:pavos?|turkey)\b/, "pavo-entero"),
   only(/\b(?:pescados?|huachinangos?|tilapias?|mojarras?|salmon(?:es)?|atun(?:es)?|robalo|trucha|bacalao)\b/, "filete-pescado"),
   only(/\b(?:camaron(?:es)?|gambas?|langostinos?|mariscos?|shrimp)\b/, "camaron-limpio"),
+];
+const requirements: readonly QueryRule[] = [
+  ...proteins,
   only(/\b(?:hamburguesas?|burgers?|carne molida)\b/, "res-molida"),
   only(/\b(?:rib\s?eye|ojo de bife)\b/, "ribeye"),
   only(/\barrachera\b/, "res-sin-hueso"),
@@ -58,8 +62,8 @@ const requirements: readonly QueryRule[] = [
   only(/\bfiletes?\b/, "filete-pescado", "pollo-sin-hueso", "cerdo-sin-hueso"),
   only(/\bbrochetas?\b/, "camaron-limpio"), // Recipe 116 explicitly offers brochetas.
   [/\benter[oa]s?\b/, cook => Boolean(cook.wholePiece)],
-  [/\bsin hueso\b/, cook => !cook.boneIn],
-  [/\bcon hueso\b/, cook => Boolean(cook.boneIn)],
+  [/\bsin huesos?\b/, cook => !cook.boneIn],
+  [/\bcon huesos?\b/, cook => Boolean(cook.boneIn)],
   [smokedMethod, cook => cook.fire.goal === "ahumar"],
   [ovenMethod, cook => cook.fire.goal === "hornear" || cook.id === "costilla-cerdo"],
   [smokeFreeMethod, cook => cook.fire.goal !== "ahumar" || cook.id === "costilla-cerdo"],
@@ -70,14 +74,26 @@ const requirements: readonly QueryRule[] = [
 // The current catalogue has no verified matches for these explicit cuts,
 // ingredients or methods. Don't infer a safe substitution or allergen claim.
 const notCovered = /\b(?:vegan[oa]s?|vegetarian[oa]s?|vegetal|plant based|sin carne|lentejas?|garbanzos?|legumbres?|soya|tofu|seitan|tempeh|alitas?|alas?|chuletas?|higado|cordero|borrego|cabrito|chivo|venado|conejo|pato|codorniz|pulpo|calamar(?:es)?|langosta|sin (?:gluten|lactosa|ajo|cebolla|sal|azucar)|alergia|alergic[oa]|plancha|frit[oa]s?|freir|freidora|vapor|sous vide|ceviche|guisad[oa]s?)\b/;
-const excludedProtein = /\b(?:sin|no como)\s+(?:el |la )?(res|cerdo|puerco|pollo|pavo|pescado|camaron|mariscos)\b/g;
+const omission = /\b(?:sin|ni|no (?:como|uso|usar|consumo|quiero)) (?:usar |anadir |agregar |incluir )?(?:nada de )?(?:(?:el|la|los|las) )?/g;
 
 function tokens(text: string) {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
 }
 
 function searchIntention(normalized: string) {
-  const original = normalized.replace(excludedProtein, "").replace(/\b(?:no|sin) (?:ahumar|ahumad[oa]s?)\b/g, "sin humo");
+  const forbidden: QueryRule[] = [];
+  const exclusions: string[] = [];
+  const original = normalized.replace(omission, "sin ")
+    .replace(/\bsin (?:carne de )?([a-z]+)\b/g, (phrase, word: string) => {
+      const protein = proteins.find(([pattern]) => pattern.test(word));
+      if (protein) {
+        forbidden.push(protein);
+        return ""; // An excluded protein is not also a requirement.
+      }
+      exclusions.push(word);
+      return phrase;
+    })
+    .replace(/\b(?:no|sin) (?:ahumar|ahumad[oa]s?)\b/g, "sin humo");
   const noOven = excludedOven.test(original);
   const intention = original.replace(excludedOven, "");
   const oven = ovenMethod.test(intention);
@@ -85,6 +101,8 @@ function searchIntention(normalized: string) {
   const smoked = smokedMethod.test(intention);
   return {
     intention,
+    forbidden,
+    exclusions,
     noOven,
     wantsRibsOven: (oven || smokeFree) && !noOven && !smoked,
     conflict: ((oven || smokeFree) && smoked) || (oven && noOven),
@@ -96,10 +114,20 @@ export function recipeVariantForSearch(query: string, cook: QuickCook): RecipeVa
   return cook.id === "costilla-cerdo" && searchIntention(tokens(query).join(" ")).wantsRibsOven ? "horno" : undefined;
 }
 
+// Use the same declarations as the product sheet. These terms only veto
+// conflicts; a missing term does not establish dietary or allergen suitability.
+const blendTerms = new Map(productionProducts.map(({ details }) => [
+  details.productCode,
+  new Set(details.components.flatMap(({ nombre }) => tokens(nombre)
+    .filter(word => !glueWords.has(word))
+    .flatMap(word => [word, word + (/[aeiou]$/.test(word) ? "s" : "es")]))),
+]));
+
 const index = QUICK_COOKS.map(cook => {
   const names = `${cook.label} ${aliases[cook.id] ?? ""}`;
   return {
     cook,
+    seasoning: blendTerms.get(cook.productCode),
     relatedNames: new Set(tokens(`${names} ${relatedWords[cook.id] ?? ""}`)),
     words: [...new Set(tokens(`${names} ${cook.description}`))],
   };
@@ -123,13 +151,11 @@ export function searchRecipes(query: string, group: RecipeGroup) {
   const terms = [...new Set(queryWords.filter(word => !glueWords.has(word)))];
   const withinGroup = (cook: QuickCook) => group === "todas" || cook.group === group;
   const noResults = { matches: [] as QuickCook[], suggestions: [] as QuickCook[], outsideGroup: false };
-  if (notCovered.test(normalized)) return noResults;
-  const { intention, noOven, wantsRibsOven, conflict } = searchIntention(normalized);
-  if (conflict) return noResults;
+  const { intention, forbidden, exclusions, noOven, wantsRibsOven, conflict } = searchIntention(normalized);
+  if (conflict || notCovered.test(intention)) return noResults;
   const required = requirements.filter(([pattern]) => pattern.test(intention));
-  const forbidden = [...normalized.matchAll(excludedProtein)].flatMap(([, protein]) =>
-    requirements.filter(([pattern]) => pattern.test(protein)));
-  const compatible = index.filter(({ cook }) =>
+  const compatible = index.filter(({ cook, seasoning }) =>
+    !exclusions.some(word => seasoning?.has(word)) &&
     required.every(([, accepts]) => accepts(cook)) && !forbidden.some(([, accepts]) => accepts(cook)) &&
     !(noOven && (cook.fire.goal === "hornear" || (cook.id === "costilla-cerdo" && smokeFreeMethod.test(intention)))));
   // Method words are a requirement, not a name, once the verified rib variant applies.

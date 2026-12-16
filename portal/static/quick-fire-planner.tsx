@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { getQuickCook, QUICK_COOK_GROUPS, QUICK_COOKS } from "../data/quick-cooks";
 import { fuelLabels, goalLabels, methodLabels, type Configuration } from "./fire-plan-model";
 import { availableSummary, formatWeight, rawDescription, type MeatPlan } from "./meat-portion";
@@ -6,7 +6,7 @@ import type { RecipeVariant } from "./recipe-search";
 import {
   DEFAULT_QUICK_FIRE_EQUIPMENT, estimateQuickFire, KAMADO_FUEL_SOURCE, OFFSET_STARTUP_SOURCE,
   PORK_RIB_OVEN_PROFILE, PORK_RIB_OVEN_SOURCE, PORK_RIB_OVEN_WINDOW_LABEL, QUICK_FIRE_EQUIPMENT,
-  WEBER_KETTLE_TABLE, type QuickFireEquipment,
+  quickFireAlternatives, WEBER_KETTLE_TABLE, type QuickFireEquipment,
 } from "./quick-fire-estimate";
 import "./quick-fire-planner.css";
 
@@ -33,9 +33,14 @@ const durationLabel = (hours: number) => {
 
 export default function QuickFirePlanner({ selection, plan, cookTime, available, groupNeedsReview, onCaseChange, onOpenMeat, onOpenRecipe, onOpenAdvanced }: Props) {
   const id = useId();
+  const equipmentField = useRef<HTMLSelectElement>(null);
   const [equipment, setEquipment] = useState<QuickFireEquipment>(DEFAULT_QUICK_FIRE_EQUIPMENT);
   // A setup confirmation belongs to this selection, not a previous visit to the same cut.
   const [confirmed, setConfirmed] = useState<CookSelection>();
+  function chooseEquipment(choice: QuickFireEquipment) {
+    setEquipment(choice);
+    setConfirmed(undefined);
+  }
   const preparation = getQuickCook(selection.id);
   const ribOptions = preparation?.id === "costilla-cerdo";
   const ovenVariant = ribOptions && selection.variant === "horno";
@@ -43,6 +48,7 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
   const ungated = profile ? estimateQuickFire(profile, equipment) : undefined;
   const result = profile && ungated?.kind === "confirmation" && selection === confirmed
     ? estimateQuickFire(profile, equipment, true) : ungated;
+  const alternatives = profile && result?.kind === "unsupported" ? quickFireAlternatives(profile, equipment) : undefined;
   const budgetTime = profile ? durationLabel(profile.hours) : "";
   const cookWindow = ovenVariant ? PORK_RIB_OVEN_WINDOW_LABEL : cookTime ?? budgetTime;
   const hasBudget = result?.kind === "budget" || result?.kind === "briquettes";
@@ -74,9 +80,9 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
           </select>
         </>}
         <label htmlFor={`${id}-equipment`}>Equipo</label>
-        <select id={`${id}-equipment`} value={equipment} onChange={event => {
-          setEquipment(event.target.value as QuickFireEquipment); setConfirmed(undefined);
-        }}>
+        <select id={`${id}-equipment`} ref={equipmentField} value={equipment}
+          aria-describedby={alternatives ? `${id}-reason` : undefined}
+          onChange={event => chooseEquipment(event.target.value as QuickFireEquipment)}>
           {Object.entries(QUICK_FIRE_EQUIPMENT).map(([value, choice]) => <option key={value} value={value}>{choice.label}</option>)}
         </select>
         {ungated?.kind === "confirmation" && <label className="quick-fire-confirm">
@@ -100,9 +106,28 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
               <strong>No necesitas combustible</strong><p>No calculamos el consumo eléctrico.</p>
             </> : <>
               <strong>{result.kind === "confirmation" ? "Confirma el montaje" : "Sin estimación para este equipo"}</strong>
-              {result.kind !== "confirmation" && <p>{result.reason}</p>}
+              {result.kind !== "confirmation" && <p id={`${id}-reason`}>{result.reason}</p>}
             </>}
           </div>
+          {alternatives && (alternatives.ready.length > 0 || alternatives.conditional.length > 0) && (
+            <details className="quick-fire-alternatives">
+              <summary>Elegir otro equipo para {goalLabels[profile.goal].toLowerCase()}</summary>
+              {[
+                { label: "Equipos compatibles", choices: alternatives.ready },
+                { label: "Requieren confirmar el montaje", choices: alternatives.conditional },
+              ].map(({ label, choices }) => choices.length > 0 && (
+                <fieldset key={label}>
+                  <legend>{label}</legend>
+                  <div>{choices.map(choice => (
+                    <button key={choice} type="button" className="action-red action-neutral" onClick={() => {
+                      chooseEquipment(choice);
+                      window.requestAnimationFrame(() => equipmentField.current?.focus());
+                    }}>{QUICK_FIRE_EQUIPMENT[choice].label}</button>
+                  ))}</div>
+                </fieldset>
+              ))}
+            </details>
+          )}
           <dl className="quick-fire-facts">
             <div><dt>Método</dt><dd>{goalLabels[profile.goal]} · {methodLabels[profile.method]}</dd></div>
             <div><dt>Temperatura del equipo</dt><dd>{profile.tempC} °C</dd></div>
@@ -135,8 +160,8 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
       </div>
     </div>
     <div className="quick-fire-actions">
-      <button type="button" className="action-red" onClick={onOpenMeat}>Calcular carne</button>
-      {preparation && <button type="button" className="action-red" onClick={() => onOpenRecipe(preparation.recipeId)}>Ver receta</button>}
+      <button type="button" className="action-red action-paper" onClick={onOpenMeat}>Calcular carne</button>
+      {preparation && <button type="button" className="action-red action-inverse" onClick={() => onOpenRecipe(preparation.recipeId)}>Ver receta</button>}
     </div>
   </div>;
 }

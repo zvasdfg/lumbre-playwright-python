@@ -31,4 +31,17 @@ def test_every_document(almanac, document):
     assert len(reader.image.get_attribute("alt") or "") > 15
     assert reader.dialog.evaluate("e => e.scrollWidth <= e.clientWidth")
     expect(reader.page.locator(".almanac-progress strong")).to_have_text(f"{ordinal:02d} / 105")
+    reader.dialog.get_by_role("button", name="Leer como texto", exact=True).click()
+    text = reader.dialog.locator(".almanac-reading-text")
+    expect(text).to_contain_text(f"DOC. {document} · Versión de lectura")
+    title = reader.index.locator("option:checked").inner_text().split(" · ", 1)[1]
+    expect(text.locator("h2")).to_have_text(title)
+    expect(text.locator("section p").first).to_be_visible()
+    expect(reader.image).to_have_count(0)
+    expect(reader.dialog.get_by_role("complementary", name="Nota editorial")).to_be_visible()
+    assert reader.dialog.locator(".almanac-page-scroll").evaluate(
+        "e => e.clientHeight > 0 && e.scrollWidth <= e.clientWidth + 1"
+    )
+    reader.dialog.get_by_role("button", name="Ver lámina", exact=True).click()
+    expect(reader.image).to_have_attribute("src", f"/editorial/almanac/page-{document}.jpeg")
     reader.close()

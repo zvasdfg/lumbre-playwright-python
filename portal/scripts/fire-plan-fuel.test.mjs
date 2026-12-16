@@ -12,7 +12,7 @@ const quickSource=readFileSync(new URL('../static/quick-fire-estimate.ts',import
   .replaceAll('"./fire-plan-model.ts"',JSON.stringify(new URL('../static/fire-plan-model.ts',import.meta.url).href))
   .replaceAll('"./fire-plan-fuel.tsx"',JSON.stringify('data:text/javascript;base64,'+Buffer.from(js).toString('base64')));
 const quickJs=ts.transpileModule(quickSource,{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText;
-const {estimateQuickFire,PORK_RIB_OVEN_PROFILE,QUICK_FIRE_EQUIPMENT}=await import('data:text/javascript;base64,'+Buffer.from(quickJs).toString('base64'));
+const {estimateQuickFire,quickFireAlternatives,PORK_RIB_OVEN_PROFILE,QUICK_FIRE_EQUIPMENT}=await import('data:text/javascript;base64,'+Buffer.from(quickJs).toString('base64'));
 const smokedRibs={goal:'ahumar',method:'indirecto',tempC:125,hours:5};
 
 test('quick fire uses the existing kettle reference and does not invent a smoking recarga',()=>{
@@ -39,6 +39,29 @@ test('quick fire requests conditional equipment confirmation and does not estima
   assert.equal(estimateQuickFire(smokedRibs,'abierta',true).kind,'unsupported');
   assert.equal(estimateQuickFire(smokedRibs,'gas_lp').kind,'confirmation');
   assert.equal(estimateQuickFire(smokedRibs,'gas_natural',true).estimate.unit,'m³');
+});
+
+test('alternatives keep the cooking method and separate equipment needing confirmation',()=>{
+  const smoked=quickFireAlternatives(smokedRibs,'horno_electrico');
+  assert.deepEqual(smoked.ready,['kettle','ahumador','offset','pellets']);
+  assert.deepEqual(smoked.conditional,['kamado','gas_lp','gas_natural']);
+  const oven=quickFireAlternatives(PORK_RIB_OVEN_PROFILE,'abierta');
+  assert.ok(oven.ready.includes('horno_electrico'));
+  assert.ok(oven.conditional.includes('offset'));
+  for(const profile of [...QUICK_COOKS.map(cook=>cook.fire),PORK_RIB_OVEN_PROFILE]){
+    const choices=Object.keys(QUICK_FIRE_EQUIPMENT);
+    for(const current of choices){
+      if(estimateQuickFire(profile,current).kind!=='unsupported') continue;
+      const {ready,conditional}=quickFireAlternatives(profile,current);
+      assert.ok(ready.length);
+      for(const choice of choices){
+        const {kind}=estimateQuickFire(profile,choice);
+        assert.equal(ready.includes(choice),['budget','briquettes','electric'].includes(kind),choice);
+        assert.equal(conditional.includes(choice),kind==='confirmation',choice);
+        if(conditional.includes(choice)) assert.notEqual(estimateQuickFire(profile,choice,true).kind,'unsupported',choice);
+      }
+    }
+  }
 });
 
 test('quick offset budgets leña only; electric ribs do not estimate fuel',()=>{

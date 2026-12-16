@@ -70,7 +70,9 @@
 .almanac-reader .almanac-page-scroll { container-type: size; overscroll-behavior: contain; }
 .almanac-reader .almanac-book:not(.is-zoomed) .almanac-sheet > img { max-height: 100cqh; }
 .almanac-book.is-text .almanac-page-scroll { display: block; }
-.almanac-book.is-text .almanac-sheet { max-height: none; }
+.almanac-book.is-text .almanac-sheet { max-height: none; overflow-wrap: anywhere; }
+/* A turning page can briefly extend beyond the text column or shift the zoom origin. */
+.almanac-book:is(.is-text, .is-zoomed) .almanac-sheet { animation: none; }
 .almanac-reading-text { width: min(100%, 640px); margin: 0 auto; padding: clamp(12px, 3vw, 30px); background: #fff; color: #20231f; }
 .almanac-reading-text h2 { margin: 0 0 16px; font-size: clamp(17px, 2.6vw, 30px); line-height: 1.2; }
 .almanac-reading-text h3 { margin: 16px 0 4px; font-size: 15px; line-height: 1.25; }

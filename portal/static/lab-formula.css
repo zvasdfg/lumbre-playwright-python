@@ -3,6 +3,8 @@
 .lab-formula-start p:not(.section-index), .lab-family-guidance { color: var(--muted-on-dark); font-size: 13px; line-height: 1.6; }
 .lab-formula-start a { text-decoration: underline; color: var(--text-on-dark); }
 .lab-formula-start select { text-transform: none; letter-spacing: normal; }
+.lab-example summary { display: list-item; min-height: 44px; padding-block: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+.lab-example .action-red { margin-top: 10px; }
 .lab-manifesto > summary { align-content: center; min-height: 44px; cursor: pointer; font-size: 13px; }
 .lab-cook-context { margin-bottom: 24px; padding: 12px 16px; border-left: 2px solid var(--accent-on-dark); background: var(--surface-dark-raised); overflow-wrap: anywhere; }
 .lab-cook-context > p { margin: 0 0 8px; }
@@ -11,7 +13,10 @@
 .lab-undo-row, .lab-duplicate-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .lab-undo-row p, .lab-duplicate-actions p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
 .lab-alias-help { display: block; margin: 4px 0 10px; color: var(--text-muted, #59524e); }
-.ingredient-lab .lab-undo-row button:disabled { opacity: .55; cursor: not-allowed; }
+.ingredient-lab :is(.lab-undo-row, .lab-starter) button:disabled { opacity: .55; cursor: not-allowed; }
+.lab-starter { margin-block: 12px; padding-block: 12px; border-block: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+.lab-starter p { margin: 6px 0 10px; color: var(--text-muted); font-size: 13px; }
+.lab-starter button { max-width: 100%; white-space: normal; }
 .ingredient-lab .lab-edit-quantity { display: flex; max-width: 100%; margin-top: 4px; text-align: start; overflow-wrap: anywhere; }
 .ingredient-lab :is(#bench-title, .lab-search input, .lab-quantity input) { scroll-margin-block: calc(var(--site-header-height, 82px) + 8px) 12px; }
 .lab-base-confirm { border-left: 3px solid var(--ember); padding: 0 12px; }
@@ -64,10 +69,10 @@
   .ingredient-lab .ingredient-illustration-guide { margin: 4px 0 12px; color: var(--muted-on-dark); font-size: 13px; line-height: 1.45; }
   .ingredient-lab .specimen-observation { height: auto; aspect-ratio: 1; padding: 0; border: 1px solid #ccc; background: #fff; }
   .ingredient-lab .specimen-observation::before { content: none; }
-  .ingredient-lab .specimen-observation:hover { border-color: var(--ember); }
+  .ingredient-lab .specimen-observation:hover { border-color: var(--ink); }
   .ingredient-lab .specimen-observation:hover img { transform: none; }
-  .ingredient-lab .specimen-observation > .ingredient-specimen-link { position: absolute; inset: 8px 8px auto auto; padding: 6px 7px; border: 1px solid var(--action-border, var(--action-rest)); background: var(--action-rest); color: #fff; font: 750 .75rem/1.2 var(--font-exo), sans-serif; text-transform: none; letter-spacing: normal; backdrop-filter: none; }
-  .ingredient-lab .specimen-observation:hover > .ingredient-specimen-link { background: var(--action-hover); }
+  .ingredient-lab .specimen-observation > .ingredient-specimen-link { position: absolute; inset: 8px 8px auto auto; padding: 6px 7px; border: 1px solid currentColor; background: var(--paper); color: var(--ink); font: 750 .75rem/1.2 var(--font-exo), sans-serif; text-transform: none; letter-spacing: normal; backdrop-filter: none; }
+  .ingredient-lab .specimen-observation:hover > .ingredient-specimen-link { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   .ingredient-lab .specimen-observation:focus-visible { outline: 2px solid var(--action-focus, var(--ember)); outline-offset: 3px; }
   .ingredient-ink-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
   /* A square viewport shows the left 58% of a 3:2 plate at full card height. */

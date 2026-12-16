@@ -83,6 +83,39 @@ test("unknown queries, conflicting proteins, cuts, methods and diets never sugge
   }
 });
 
+test("excluded seasoning ingredients cannot return a card or a suggestion, including oven variants", () => {
+  for (const query of [
+    "costillas de cerdo sin azúcar", "costillas de cerdo sin nada de azúcar",
+    "pechuga de pollo sin ajo", "pechuga de pollo sin usar ajo", "hamburguesas sin pimienta",
+    "pulled pork sin chile", "pavo sin comino", "camarones sin nada de sal",
+    "arrachera sin hongos", "ribeye sin ajo", "ribeye sin shiitake", "pavo sin sumac",
+    "COSTILLAS de cerdo al horno, sin chiles", "costillas de cerdo sin humo ni pimienta",
+    "pollo sin añadir nada de chile", "hamburguesas sin usar la pimienta negra",
+  ]) {
+    for (const group of ["todas", "Res", "Cerdo"]) {
+      assert.deepEqual(searchRecipes(query, group), { matches: [], suggestions: [], outsideGroup: false }, query);
+    }
+  }
+});
+
+test("protein and bone exclusions respect plurals without losing compatible preparations", () => {
+  for (const query of [
+    "brochetas sin camarón", "brochetas sin camarones", "brochetas sin usar los camarones",
+    "hamburguesas sin carne de res", "hamburguesas sin res", "costillas de res sin hueso",
+    "costillas de res sin huesos", "brisket sin ahumador y sin humo",
+  ]) {
+    assert.deepEqual(searchRecipes(query, "todas"), { matches: [], suggestions: [], outsideGroup: false }, query);
+  }
+  for (const [query, id] of [
+    ["pollo sin huesos", 113], ["pollo sin hueso", 113], ["costillas sin cerdo", 106],
+    ["costillas sin carne de cerdo", 106], ["costillas sin chile", 106],
+    ["costillas sin hongos", 108], ["brochetas de camarones", 116],
+  ]) {
+    const { matches, suggestions } = searchRecipes(query, "todas");
+    assert.deepEqual([...matches, ...suggestions].map(cook => cook.recipeId), [id], query);
+  }
+});
+
 test("results respect the selected category and suggestions can reveal hidden matches", () => {
   const filtered = searchRecipes("pecho de res", "Cerdo");
   assert.deepEqual(filtered.matches, []);

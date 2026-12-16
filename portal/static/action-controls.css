@@ -1,5 +1,5 @@
-/* A filled CTA means an available action. Navigation, toggles, and destructive
-   controls keep their own shapes/states instead of looking like primary actions. */
+/* action-red is the shared button base. Without a modifier it keeps the
+   brand treatment. Tools use ink on paper, or its inverse on dark surfaces. */
 @media screen {
   :root {
     --action-rest: var(--ember, #7b251b);
@@ -38,7 +38,7 @@
     border: 1px solid var(--action-border, var(--action-rest));
     border-radius: 0;
     background: var(--action-rest);
-    color: #fff;
+    color: var(--action-text, #fff);
     font: 750 .875rem/1.35 var(--font-exo), sans-serif;
     letter-spacing: normal;
     text-decoration: none;
@@ -48,10 +48,44 @@
     cursor: pointer;
   }
 
+  .action-ink {
+    --action-rest: var(--ink);
+    --action-border: var(--ink);
+    --action-hover: #333;
+    --action-active: #000;
+  }
+  .action-neutral, .action-paper {
+    --action-rest: var(--paper);
+    --action-text: var(--ink);
+    --action-border: var(--ink);
+    --action-hover: #f2f2f2;
+    --action-active: #dedede;
+  }
+  .action-paper, .action-inverse {
+    --action-border: var(--paper);
+    --action-focus: var(--paper);
+  }
+  .action-inverse {
+    --action-rest: transparent;
+    --action-hover: #333;
+    --action-active: #444;
+  }
+  .action-outline {
+    --action-rest: var(--paper);
+    --action-text: var(--ember);
+    --action-border: currentColor;
+    --action-hover: #f8eeeb;
+    --action-active: var(--ember-dark);
+  }
   .action-red:hover:not(:disabled) { background: var(--action-hover); }
   .action-red:active:not(:disabled) { background: var(--action-active); }
+  .action-red.action-outline:hover:not(:disabled) { color: var(--ember-dark); }
+  .action-red.action-outline:active:not(:disabled) {
+    color: var(--paper);
+    border-color: var(--ember-dark);
+  }
   .action-red:focus-visible {
-    outline: 2px solid var(--action-focus, var(--action-rest));
+    outline: 2px solid var(--action-focus, var(--ember));
     outline-offset: 3px;
   }
   .action-red:disabled {

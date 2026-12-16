@@ -68,13 +68,23 @@
 }
 .quick-fire-note, .quick-fire-details p { color: var(--text-muted, #444); }
 .quick-fire-details { margin-top: 12px; border-top: 1px solid var(--cook-panel-line, #ccc); }
-.quick-fire-details summary {
+.quick-fire-details summary, .quick-fire-alternatives summary {
   display: list-item;
   padding: 12px 0;
   min-height: var(--cook-touch, 44px);
   font: 800 .9375rem/1.35 var(--font-exo), sans-serif;
   cursor: pointer;
 }
+.quick-fire-alternatives { border-bottom: 1px solid var(--cook-panel-line, #ccc); }
+.quick-fire-alternatives summary { color: var(--ember, #7b251b); }
+.quick-fire-alternatives fieldset { min-width: 0; margin: 0 0 14px; border: 0; padding: 0; }
+.quick-fire-alternatives legend { padding: 0 0 6px; font-size: .875rem; font-weight: 700; }
+.quick-fire-alternatives fieldset div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 8px;
+}
+.quick-fire-alternatives .action-red { justify-content: flex-start; text-align: start; }
 .quick-fire-output :is(.quick-fire-details, .quick-fire-note) a { color: var(--ember); text-decoration: underline; text-underline-offset: 3px; }
 .quick-fire-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .quick-fire-actions .action-red { justify-content: flex-start; text-align: start; }

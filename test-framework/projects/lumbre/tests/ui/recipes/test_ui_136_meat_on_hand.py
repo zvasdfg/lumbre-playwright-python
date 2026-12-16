@@ -23,6 +23,8 @@ def test_meat_on_hand(portal):
     preparation.select_option("costilla-res")
     guests.fill("9")
     available.check()
+    expect(weight).to_be_visible()
+    assert weight.evaluate("el => getComputedStyle(el, '::placeholder').color") == "rgb(98, 98, 98)"
     expect(unit).to_have_value("kg")
     weight.fill("2,5")
     expect(amount).to_contain_text("6 porciones")

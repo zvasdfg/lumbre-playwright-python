@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import SheetAction from "./sheet-action";
+import PrintIcon from "./print-icon";
 import "./product-sheet.css";
 
 export type SheetPosition = { scrollTop: number; focusSelector: string };
@@ -37,8 +38,10 @@ export default function PrintableSheet({ titleId, closeLabel, children, onClose,
         if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
       }}>
       <div className="product-sheet-toolbar" aria-label="Acciones de la ficha">
-        {back && <SheetAction className="product-sheet-back" direction="back" onClick={back.onClick}>{back.label}</SheetAction>}
-        <button className="action-red" type="button" onClick={() => window.print()}>{printLabel}</button>
+        {back && <SheetAction className="product-sheet-back action-neutral" direction="back" onClick={back.onClick}>{back.label}</SheetAction>}
+        <button className="action-red action-neutral" type="button" onClick={() => window.print()}>
+          <PrintIcon />{printLabel}
+        </button>
         <button className="product-sheet-close" type="button" onClick={onClose} aria-label={closeLabel} autoFocus>×</button>
       </div>
       {children}

@@ -13,22 +13,23 @@ def check_exports(page, expected, excluded):
     meat = page.locator("#carne")
     page.evaluate("""() => {
         window.copiedList = null;
-        window.printCalls = 0;
+        document.body.dataset.printCalls = "0";
         Object.defineProperty(navigator, 'clipboard', {
             configurable: true,
             value: { writeText: async text => { window.copiedList = text; } },
         });
-        window.print = () => { window.printCalls += 1; };
+        window.print = () => { document.body.dataset.printCalls++; };
     }""")
     meat.get_by_role("button", name="Copiar lista", exact=True).click()
     expect(meat.get_by_text("Lista copiada.", exact=True)).to_be_visible()
     copied = page.evaluate("window.copiedList")
     meat.get_by_role("button", name="Imprimir lista", exact=True).click()
-    page.wait_for_function("window.printCalls === 1")
+    expect(page.locator("body")).to_have_attribute("data-print-calls", "1")
     sheet = page.locator("article.shopping-print")
     try:
         page.emulate_media(media="print")
         expect(sheet).to_be_visible()
+        expect(sheet.locator("img.sheet-mark:visible")).to_have_count(1)
         for section in ("#tienda", "#recetas", "#carne", "#planificador", "#laboratorio"):
             expect(page.locator(section)).to_be_hidden()
         printed = sheet.inner_text()

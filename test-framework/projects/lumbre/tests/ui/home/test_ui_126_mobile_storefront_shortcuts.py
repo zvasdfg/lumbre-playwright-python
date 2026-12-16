@@ -1,4 +1,5 @@
 import re
+import sys
 
 import pytest
 from playwright.sync_api import expect
@@ -38,8 +39,10 @@ def expect_active_section(navigation, section):
 
 
 @pytest.mark.parametrize("width,height", [(320, 568), (390, 568), (390, 844), (1440, 900)])
-@pytest.mark.case("UI-126", "Mobile storefront tools form two columns without hiding the first purchase")
-def test_storefront_tool_shortcuts(page, app_url, width, height):
+@pytest.mark.case(
+    "UI-126", "Mobile storefront tools form two columns without hiding the first purchase"
+)
+def test_storefront_tool_shortcuts(page, app_url, width, height, browser_name):
     page.set_viewport_size({"width": width, "height": height})
     page.goto(app_url.rstrip("/") + "/")
     expect(page.locator('[data-app-ready="true"]')).to_be_visible()
@@ -52,18 +55,29 @@ def test_storefront_tool_shortcuts(page, app_url, width, height):
         expect(title).to_be_hidden()
         desktop = page.get_by_role("navigation", name="Navegación principal", exact=True)
         for name, section in STORE_TOOLS:
-            expect(desktop.get_by_role("link", name=name, exact=True)).to_have_attribute("href", f"#{section}")
+            link = desktop.get_by_role("link", name=name, exact=True)
+            expect(link).to_have_attribute("href", f"#{section}")
         return
 
     expect(tools).to_have_accessible_name("Herramientas de Lumbre")
     expect(title).to_have_text("Herramientas")
     expect(title).to_be_visible()
     expect(tools.get_by_role("link")).to_have_count(len(STORE_TOOLS))
-    cta = store.get_by_test_id("product-card").first.get_by_role("link", name=re.compile(r"^Comprar"))
+    first_card = store.get_by_test_id("product-card").first
+    cta = first_card.get_by_role("link", name=re.compile(r"^Comprar"))
     expect(cta).to_be_in_viewport(ratio=1)
     cta_box = cta.bounding_box()
     assert cta_box and 0 <= cta_box["y"] and cta_box["y"] + cta_box["height"] <= height, cta_box
-    assert page.evaluate("window.scrollY === 0 && document.documentElement.scrollWidth <= innerWidth")
+    assert page.evaluate(
+        "window.scrollY === 0 && document.documentElement.scrollWidth <= innerWidth"
+    )
+    # The photo and label share a hit target. The caption must not cover the jar.
+    for card in store.get_by_test_id("product-card").all():
+        photo = card.locator(".product-art").bounding_box()
+        caption = card.locator(".product-visual-label").bounding_box()
+        assert photo and caption
+        assert round(photo["y"] + photo["height"] - caption["y"], 2) <= 0
+        assert caption["height"] < 32, caption
 
     boxes = []
     shortcut_backgrounds = set()
@@ -73,11 +87,16 @@ def test_storefront_tool_shortcuts(page, app_url, width, height):
         arrow = link.locator(".store-tool-arrow")
         expect(arrow).to_be_visible()
         expect(arrow).to_have_attribute("aria-hidden", "true")
-        assert arrow.evaluate("e => getComputedStyle(e).color !== getComputedStyle(e.parentElement).color")
+        assert arrow.evaluate(
+            "e => getComputedStyle(e).color !== getComputedStyle(e.parentElement).color"
+        )
         box = link.bounding_box()
-        assert box and box["width"] >= 44 and box["height"] >= 44, box
+        assert box and round(min(box["width"], box["height"]), 3) >= 44, box
         assert 0 <= box["x"] and box["x"] + box["width"] <= width, box
-        style = link.evaluate("e => { const s = getComputedStyle(e); return [s.borderTopStyle, s.borderTopWidth, s.backgroundColor]; }")
+        style = link.evaluate("""e => {
+            const s = getComputedStyle(e);
+            return [s.borderTopStyle, s.borderTopWidth, s.backgroundColor];
+        }""")
         assert style[0] not in ("none", "hidden") and style[1] != "0px", style
         shortcut_backgrounds.add(style[2])
         boxes.append(box)
@@ -94,7 +113,8 @@ def test_storefront_tool_shortcuts(page, app_url, width, height):
     recipes = tools.get_by_role("link", name="Recetario", exact=True)
     meat = tools.get_by_role("link", name="Calculador de carne", exact=True)
     recipes.focus()
-    page.keyboard.press("Tab")
+    include_links = sys.platform == "darwin" and browser_name == "webkit"
+    page.keyboard.press("Alt+Tab" if include_links else "Tab")
     expect(meat).to_be_focused()
     page.keyboard.press("Enter")
     expect(page).to_have_url(re.compile(r"#carne$"))

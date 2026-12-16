@@ -23,7 +23,7 @@
 .product-sheet summary { cursor: pointer; font-weight: 700; }
 .product-sheet a:not(.button) { color: #742719; text-decoration: underline; }
 .product-share-button { min-height: 44px; padding: 7px 12px; border: 1px solid #73695d; background: #fff; color: var(--ember); text-align: start; font-size: .8125rem; cursor: pointer; }
-.product-share-button:hover { background: #f6eeeb; }
+.product-share-button:hover { background: #f2f2f2; }
 .product-share p:empty { margin: 0; }
 .product-share label, .product-share input { display: block; width: 100%; }
 .product-share input { min-height: 44px; border: 1px solid #73695d; padding: 5px 8px; }
@@ -58,6 +58,36 @@
 .recipe-addon h4 { margin: 0 0 3px; font-size: 16px; font-weight: 750; }
 .recipe-addon p { margin: 7px 0; }
 .recipe-addon ol { list-style: decimal; padding-left: 1.4em; margin: 7px 0 0; font-size: 14px; line-height: 1.6; }
+@media screen {
+  .product-sheet-close, .product-share-button { background: var(--paper); color: var(--ink); border-color: currentColor; }
+  .product-sheet h3 { color: var(--ink); }
+  .product-sheet .section-index,
+  .product-sheet .recipe-sheet-body h3,
+  .recipe-method li::marker { color: var(--ember); }
+  .product-sheet .recipe-sheet-body .connected-context h3,
+  .product-sheet .recipe-jump-links a { color: var(--ink); }
+  .recipe-jump-links a { text-underline-offset: 4px; }
+  .recipe-sheet-body { row-gap: 18px; }
+  .recipe-sheet-body .connected-context {
+    margin-bottom: 0;
+    border-inline: 0;
+    border-block-color: #b6b6b6;
+    padding-inline: 0;
+  }
+  .recipe-sheet-body .connected-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 470px;
+    gap: 10px;
+  }
+}
+@media screen and (max-width: 620px) {
+  .recipe-sheet-body .connected-actions { grid-template-columns: 1fr; gap: 8px; }
+  .recipe-sheet-body .connected-context { padding-block: 14px; }
+  .recipe-sheet-body { row-gap: 12px; }
+  .product-sheet-intro.recipe-sheet-intro { padding-bottom: 18px; }
+  .recipe-jump-links { column-gap: 12px; }
+}
 @media screen and (max-width: 600px) {
   .recipe-addons-grid { grid-template-columns: minmax(0, 1fr); }
   .recipe-sheet-summary, .recipe-sheet-illustration { grid-area: auto; }
@@ -98,6 +128,8 @@
   .product-sheet h3 { margin-bottom: 2mm; }
   .product-sheet-body { display: block; padding: 0; }
   .product-sheet-body section { padding-top: 3mm; margin-bottom: 2mm; }
+  .product-sheet-body .recipe-plan { break-inside: avoid; padding: 2mm 3mm; margin-bottom: 3mm; }
+  .recipe-plan p { margin: 1mm 0; }
   .taste-chart { break-inside: avoid; display: grid; grid-template-columns: 55mm 1fr; column-gap: 8mm; }
   .taste-chart > * { grid-column: 1 / -1; }
   .taste-radar { width: 55mm; margin: 0 auto; }

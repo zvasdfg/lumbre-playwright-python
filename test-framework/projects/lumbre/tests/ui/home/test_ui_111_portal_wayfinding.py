@@ -38,16 +38,24 @@ def expect_active_section(navigation, section):
 
 
 @pytest.mark.parametrize("width,height", [(320, 568), (390, 844), (768, 1024), (1440, 900)])
-@pytest.mark.case("UI-111", "Portal links follow the storefront-first order and orient keyboard users")
-def test_portal_wayfinding(page, app_url, width, height):
+@pytest.mark.case("UI-111", "Store-first layout, keyboard navigation and contextual links")
+def test_portal_wayfinding(page, app_url, width, height, browser_name, new_context):
     page.set_viewport_size({"width": width, "height": height})
     page.emulate_media(reduced_motion="reduce")
     origin = app_url.rstrip("/")
     page.goto(origin + "/")
     expect(page.locator('[data-app-ready="true"]')).to_be_visible()
+    home = page.get_by_role("link", name="Lumbre, inicio", exact=True)
+    expect(home).to_have_attribute("href", "#inicio")
+    expect(home).to_have_text("")
+    expect(home.locator("img")).to_have_attribute("src", "/brand/lumbre-mark-header.png")
+    expect(page.locator(".footer-brand img")).to_have_attribute("src", "/brand/lumbre-mark-white.png")
     page.evaluate("document.fonts.ready")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    headings = page.locator("#recetas .section-heading h2, #carne .meat-heading h2, #planificador .quick-fire-heading h2")
+    headings = page.locator(
+        "#recetas .section-heading h2, #carne .meat-heading h2, "
+        "#planificador .quick-fire-heading h2"
+    )
     metrics = headings.evaluate_all("""nodes => nodes.map(node => {
         const style = getComputedStyle(node);
         return [style.fontFamily, style.fontSize, style.fontStyle, style.lineHeight];
@@ -92,7 +100,8 @@ def test_portal_wayfinding(page, app_url, width, height):
         expect(menu).to_be_hidden()
 
     for links in (navigation.locator(ANCHORS), page.locator("footer").locator(ANCHORS)):
-        assert links.evaluate_all("links => links.map(link => link.hash)") == [f"#{s}" for s in WAYPOINTS]
+        hashes = links.evaluate_all("links => links.map(link => link.hash)")
+        assert hashes == [f"#{s}" for s in WAYPOINTS]
     expect_active_section(navigation, "tienda")
 
     for i, section in enumerate(WAYPOINTS):
@@ -104,7 +113,8 @@ def test_portal_wayfinding(page, app_url, width, height):
         if i == 0:
             if not mobile:
                 page.locator(".site-header .brand").focus()
-            page.keyboard.press("Tab")
+            # WebKit on macOS uses Option+Tab to include links in keyboard navigation.
+            page.keyboard.press("Alt+Tab" if browser_name == "webkit" else "Tab")
             expect(link).to_be_focused()
             page.keyboard.press("Enter")
         else:
@@ -117,6 +127,20 @@ def test_portal_wayfinding(page, app_url, width, height):
     expect_waypoint(page, navigation, "laboratorio")
     page.go_forward()
     expect_waypoint(page, navigation, "metodo")
+    method = page.locator("#metodo")
+    expect(method.locator("article > a")).to_have_count(4)
+    for number in ("004", "089", "004"):
+        link = method.locator(f'a[href="?lamina={number}#metodo"]')
+        link.click()
+        expect(page.get_by_test_id("almanac-page-status")).to_contain_text(f"DOC. {number}")
+        page.keyboard.press("Escape")
+        expect(link).to_be_focused()
+        expect(page).to_have_url(origin + "/#metodo")
+    for destination in ("planificador", "laboratorio"):
+        method.locator(f'a[href="#{destination}"]').click()
+        expect_waypoint(page, navigation, destination, focus=True)
+        page.go_back()
+        expect_waypoint(page, navigation, "metodo")
     page.goto("about:blank")
     page.goto(origin + "/#laboratorio")
     expect_waypoint(page, navigation, "laboratorio", focus=True)
@@ -125,16 +149,20 @@ def test_portal_wayfinding(page, app_url, width, height):
     expect(page).to_have_url(re.compile(r"#laboratorio$"))
 
     if width == 1440:
-        # Método is below the deferred lab. Check its anchor before and after
-        # that section expands, without depending on local download timing.
+        # Use a cold context: WebKit can otherwise reuse the module from the
+        # previous navigation before the interception handler gets a chance.
+        cold = new_context().new_page()
+        cold.set_viewport_size({"width": width, "height": height})
+        cold.emulate_media(reduced_motion="reduce")
+        cold_nav = cold.get_by_role("navigation", name="Navegación principal", exact=True)
         lab_script = re.compile(r"/ingredient-lab-[^/]+\.js$")
         held = []
-        page.route(lab_script, lambda route: held.append(route))
-        with page.expect_request(lab_script):
-            page.goto(origin + "/?qa=deferred-anchor#metodo", wait_until="domcontentloaded")
-        expect(page.locator('#laboratorio > [aria-busy="true"]')).to_be_visible()
-        expect_waypoint(page, navigation, "metodo", focus=True)
+        cold.route(lab_script, lambda route: held.append(route))
+        with cold.expect_request(lab_script):
+            cold.goto(origin + "/?qa=deferred-anchor#metodo", wait_until="domcontentloaded")
+        expect(cold.locator('#laboratorio > [aria-busy="true"]')).to_be_visible()
+        expect_waypoint(cold, cold_nav, "metodo", focus=True)
         assert len(held) == 1
         held[0].continue_()
-        expect(page.locator('#laboratorio > [aria-busy="true"]')).to_have_count(0)
-        expect_waypoint(page, navigation, "metodo", focus=True)
+        expect(cold.locator('#laboratorio > [aria-busy="true"]')).to_have_count(0)
+        expect_waypoint(cold, cold_nav, "metodo", focus=True)

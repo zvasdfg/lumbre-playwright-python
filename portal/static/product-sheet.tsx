@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import PrintableSheet, { type SheetPosition } from "./printable-sheet";
 import SheetAction from "./sheet-action";
+import SheetMark from "./sheet-mark";
 import { productionProducts } from "../data/production-products";
 import { contributionLabels, productProfiles, tasteNames } from "./product-profiles";
 import Image from "./image";
@@ -49,6 +50,7 @@ export default function ProductSheet({ product, onClose, onBack, backLabel = "Vo
       <div className="product-sheet-intro">
         <Image src={product.details.image} alt={product.details.imageAlt} width={480} height={400} />
         <div>
+          <SheetMark />
           <p className="section-index">{product.details.productCode} · {product.details.netContent}</p>
           <h2 id="product-sheet-title">{product.name}</h2>
           <strong>{new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(product.price)} MXN</strong>
@@ -65,7 +67,7 @@ export default function ProductSheet({ product, onClose, onBack, backLabel = "Vo
         {recipesWithProduct.length > 0 && <section className="connected-context hide-in-print" aria-label="Recetas con este sazonador">
           <h3>Recetas con este sazonador</h3>
           <div className="connected-actions">
-            {recipesWithProduct.map(cook => <SheetAction key={cook.id}
+            {recipesWithProduct.map(cook => <SheetAction key={cook.id} className="action-neutral"
               data-product-recipe={cook.recipeId} onClick={event => onOpenRecipe(cook.recipeId, event.currentTarget.closest("dialog")?.scrollTop ?? 0)}>{cook.label}</SheetAction>)}
           </div>
         </section>}

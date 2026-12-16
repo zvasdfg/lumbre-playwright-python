@@ -154,8 +154,7 @@
 @media print {
   .fire-plan-print { padding: 0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   .fire-plan-print * { font-family: inherit; font-style: normal; }
-  .fire-plan-print header { break-inside: avoid; }
-  .fire-plan-print header img { width: 12mm; height: 12mm; }
+  .fire-plan-print header { break-inside: avoid; padding-bottom: 3mm; }
   .fire-plan-print h2 { font-size: 18pt; margin: 2mm 0; }
   .fire-plan-print h3 { font-size: 11pt; margin: 2mm 0; }
   .fire-plan-print p, .fire-plan-print small { font-size: 9pt; line-height: 1.4; }
@@ -169,7 +168,6 @@
   .fire-plan-timeline li, .fire-plan-pending { break-inside: avoid; }
   .fire-plan-timeline strong { font-size: 10pt; }
   .fire-plan-print .fire-plan-guide details { display: none; }
-  .fire-plan-print header img { width: 16mm; height: 16mm; }
 }
 .fire-mount { display:flex; gap:1rem; align-items:center; border-top:1px solid #aaa; padding:1rem 0; }
 .fire-mount svg { flex:0 0 110px; width:110px; max-width:100%; }
