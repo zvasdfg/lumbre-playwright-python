@@ -12,8 +12,9 @@ Este README es la fuente canónica para funcionalidades, estructura, instalació
 y ejecución. El [catálogo numerado de pruebas](test-framework/projects/lumbre/README.md)
 describe los casos; no hay una segunda suite paralela de Lumbre.
 
-Revisión documental: **2026-11-02**. Los comandos y conteos se contrastaron con
-el código y la colección actual; colección no significa ejecución exitosa.
+Revisión general: **2026-11-02**. Almanaque r030 y conteos de pruebas revisados
+el **2026-12-16** mediante `pytest --collect-only`; la colección no demuestra
+una ejecución exitosa.
 La decisión del propietario de volver público este mismo repositorio acepta
 el riesgo de objetos históricos aún recuperables: **la purga no está confirmada**.
 Ver [estado y alcance de seguridad](docs/SECURITY.md).
@@ -38,7 +39,7 @@ las auditorías oficiales y el resultado del despliegue de cada revisión están
 | Blends del usuario | Alias y documento SES; guardar en la sesión, reabrir, crear variantes, eliminar e imprimir cantidades en gramos. Recomendaciones LMB-F solo desde 80 % de coincidencia de ingredientes, no de proporciones. |
 | Recetario | 14 fichas nuevas para las mismas preparaciones de Carne y Fuego. Filtro por proteína, búsqueda, guarniciones, fuentes, sazonadores Lumbre y PDF. El catálogo anterior queda en el repositorio, fuera del portal estático. |
 | Calculador de carne | «Voy a comprar» calcula el peso crudo para un grupo. «Ya tengo la carne» convierte el peso disponible en porciones cocidas completas. Ambos distinguen el hueso, permiten ajustar porciones y comparten guarniciones, preparación y método con Recetario y Fuego. |
-| Almanaque | Portada y 105 láminas con lectura en texto, búsqueda por número, título o lenguaje cotidiano, teclado, zoom, enlaces y notas de seguridad. La 059 es el sartén; se excluye el cepillo con número duplicado. Inventario y hashes de imágenes en `portal/data/almanac-release.json`; decisiones en `docs/almanac-normalization-2026-11-04.md`. |
+| Almanaque | Portada y 132 láminas con lectura en texto, búsqueda por número, título o tema, navegación con teclado, zoom, enlaces directos y notas de seguridad. |
 | Provisiones | Cuatro rubs LMB-F con ficha, ingredientes declarados, radar orientativo, sugerencias de uso y enlace al producto correspondiente en Tiendanube. La disponibilidad final se consulta en la tienda. |
 | Resiliencia | Módulos diferidos con recuperación explícita, diálogos con foco contenido y restaurado, manejo de almacenamiento corrupto/denegado y PDF autocontenido. |
 
@@ -58,6 +59,19 @@ offset, gas y pellets. Exige confirmar capacidades cuando corresponda; no todos
 los equipos admiten todos los objetivos. Weber aporta referencias, mientras que
 extrapolaciones y márgenes son supuestos explícitos de Lumbre, no mediciones del
 equipo del usuario. Ver [modelo de combustible](docs/PLANNER_MODEL.md).
+
+**Almanaque de Fuego · r030.** Las 27 láminas DOC. 106–132 se suman a las
+105 de [r023](docs/almanac-normalization-r023.md) sin sustituir ni renumerar
+las anteriores. La 059 sigue siendo el sartén; el cepillo con número duplicado
+queda fuera. La portada no cuenta como lámina.
+
+El [catálogo](portal/data/almanac-pages.json) fija el orden, los títulos y los
+textos alternativos; el [manifiesto](portal/data/almanac-release.json) registra
+las revisiones y los hashes de imagen. Cada número debe tener una
+[versión de lectura](portal/static/almanac-reading-text.ts) y ser localizable
+en el [buscador](portal/static/almanac-search.ts). Para revisar la ampliación,
+busca `106` y `132`, alterna «Leer como texto» y «Ver lámina» y comprueba
+que `/?lamina=132#metodo` abra la última lámina.
 
 ## Portada orientada a compra — decisión UX del 2 de noviembre de 2026
 
@@ -300,16 +314,16 @@ el deploy solo ocurre en main y nunca desde una PR.
 | Job | Qué ejecuta | Dónde / destino |
 | --- | --- | --- |
 | static-build | Auditoría del árbol público, workspace aislado, npm ci, tipos, recetas, modelos, auditorías npm y build | Ubuntu 24.04; sin publicar |
-| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 310 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
+| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 314 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
 | Serial browser and PDF validation | portal and specialized, ocho grupos, sin xdist | Otro contenedor/servidor local, archivos PDF seriales |
-| Component configuration matrix | portal and matrix más planner_matrix, ingredients_matrix, recipes_matrix o almanac_matrix; 319 ejecuciones | Cuatro jobs separados, mismo artefacto; Chromium local |
+| Component configuration matrix | portal and matrix más planner_matrix, ingredients_matrix, recipes_matrix o almanac_matrix; 373 ejecuciones | Cuatro jobs separados, mismo artefacto; Chromium local |
 | Keyboard and recovery | portal and cross_browser | Dos jobs: Firefox y WebKit, mismo artefacto local |
 | Deploy static production | Instalación/auditoría del perfil deploy; Wrangler publica el artefacto probado | Solo tras aprobar todos los jobs anteriores |
 | Verify published static bundle | HTML referencia el JS esperado y SHA-256 coincide | HTTPS de producción, sin repetir la suite UI |
 
 El build se produce **una sola vez**. Todos los jobs descargan ese mismo artifact;
 no validan versiones reconstruidas distintas. El grupo general, el serial y las
-matrices suman 637 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
+matrices suman 695 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
 en otros motores; no son más funcionalidades independientes.
 
 Workflow separado: [.github/workflows/store-ui.yml](.github/workflows/store-ui.yml),
@@ -319,8 +333,8 @@ automáticamente en cada deploy ni habilita transacciones.
 ## Cobertura y límites
 
 La [colección de pruebas](test-framework/projects/lumbre/README.md) contiene
-637 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
-planificador, 60 ingredientes, 14 recetas, 105 láminas del almanaque a dos tamaños y ocho
+695 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
+planificador, 60 ingredientes, 14 recetas, 132 láminas del almanaque a dos tamaños y ocho
 escenarios de fichas PDF, además de las listas y recetas personalizadas.
 Modelos puros incluyen 8,640 configuraciones y 1,770 pares.
 No implica todos los subconjuntos de ingredientes, gramos o secuencias posibles.

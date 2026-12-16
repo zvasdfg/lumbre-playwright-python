@@ -466,11 +466,12 @@ async def almanac_page_edges(v):
     prev = reader.get_by_role("button", name="Página anterior")
     next_page = reader.get_by_role("button", name="Página siguiente")
     await expect(prev).to_be_disabled()
-    await _pick(v, reader, 105)
+    last = await _index(reader).locator("option").count() - 1  # Exclude the cover.
+    await _pick(v, reader, last)
     await expect(next_page).to_be_disabled()
     v.observe("Límites del lector", f"Anterior deshabilitado en portada; Siguiente deshabilitado en {(await _status(reader).text_content()).strip()}.")
     await v.step("Volver una página desde el final", prev.click())
-    await expect(_status(reader)).to_contain_text("DOC. 104")
+    await expect(_status(reader)).to_contain_text(f"DOC. {last - 1:03d}")
     v.recommend("Que el botón se desactive en los extremos me dice que llegué al final.", "Conservar esos estados y ofrecer un enlace claro a portada al terminar la edición.")
 
 

@@ -33,9 +33,9 @@ PLANNER_CASES = [
     for fuel in fuels
 ]
 
-# Normalized edition: one square web asset per printed document001–105.
-# The duplicate059 brush is excluded; original artwork remains in the source archive.
-ALMANAC_DOCUMENTS = tuple(f"{n:03d}" for n in range(1, 106))
+# One square web asset per printed document. The duplicate 059 brush is excluded.
+ALMANAC_COUNT = 132
+ALMANAC_DOCUMENTS = tuple(f"{n:03d}" for n in range(1, ALMANAC_COUNT + 1))
 BLEND_COMPONENT_IDS = (
     "sal_kosher",
     "pimienta_negra",

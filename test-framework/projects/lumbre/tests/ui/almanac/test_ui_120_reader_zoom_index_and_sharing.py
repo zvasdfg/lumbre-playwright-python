@@ -18,6 +18,7 @@ def test_find_title_and_read_with_keyboard(almanac):
         ("cómo comparar dos mezclas", "024"), ("grasa infiltrada", "039"),
         ("tabla de picar", "058"), ("qué hacer con las sobras", "074"),
         ("quemada por fuera", "079"), ("qué asar de verduras", "105"),
+        ("106", "106"), ("132", "132"),
     ):
         field.fill(phrase)
         results = reader.dialog.locator("#almanac-search li")

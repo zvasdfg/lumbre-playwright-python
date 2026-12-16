@@ -17,10 +17,11 @@ pytestmark = [
 @pytest.mark.parametrize("document", ALMANAC_DOCUMENTS, ids=lambda n: f"DOC-{n}")
 def test_every_document(almanac, document):
     reader = almanac
-    expect(reader.index.locator("option")).to_have_count(106)
+    total = len(ALMANAC_DOCUMENTS)
+    expect(reader.index.locator("option")).to_have_count(total + 1)  # Cover
     reader.select(document)
     ordinal = ALMANAC_DOCUMENTS.index(document) + 1
-    expect(reader.status).to_contain_text(f"DOC. {document[:3]} ·")
+    expect(reader.status).to_contain_text(f"DOC. {document} ·")
     if document == "059":
         expect(reader.status).to_contain_text("sartén")
     expect(reader.page.get_by_test_id("almanac-page")).to_have_attribute("data-page", str(ordinal))
@@ -30,7 +31,7 @@ def test_every_document(almanac, document):
     expect(reader.image).to_have_js_property("naturalHeight", height)
     assert len(reader.image.get_attribute("alt") or "") > 15
     assert reader.dialog.evaluate("e => e.scrollWidth <= e.clientWidth")
-    expect(reader.page.locator(".almanac-progress strong")).to_have_text(f"{ordinal:02d} / 105")
+    expect(reader.page.locator(".almanac-progress strong")).to_have_text(f"{ordinal:02d} / {total}")
     reader.dialog.get_by_role("button", name="Leer como texto", exact=True).click()
     text = reader.dialog.locator(".almanac-reading-text")
     expect(text).to_contain_text(f"DOC. {document} · Versión de lectura")

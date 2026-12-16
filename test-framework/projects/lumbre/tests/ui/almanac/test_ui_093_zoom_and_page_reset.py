@@ -1,11 +1,13 @@
 import pytest
 from playwright.sync_api import expect
 
+from projects.lumbre.data.cases import ALMANAC_COUNT
+
 pytestmark = [pytest.mark.ui, pytest.mark.portal, pytest.mark.almanac, pytest.mark.regression]
 
 
 @pytest.mark.case("UI-093", "Zoom keeps its mode and resets scroll position on page change")
-@pytest.mark.parametrize("document", [1, 11, 49, 59, 74, 105])
+@pytest.mark.parametrize("document", [1, 11, 49, 59, 74, 105, 106, ALMANAC_COUNT])
 def test_zoom_and_reset(almanac, document):
     reader = almanac
     reader.select(document)

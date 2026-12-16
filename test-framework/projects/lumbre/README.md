@@ -35,7 +35,7 @@ antiguo checkpoint por su hash ni se debe mezclar historia previa a la limpieza.
 En la tabla, **N** cuenta ejecuciones Chromium de la colección actual. Salvo
 STORE, todos son portal. **M** va a la matriz, **S** al grupo serial y **C** se
 repite además en Firefox/WebKit. Sin letra: lane general. C no es otro caso.
-La colección completa tiene 661 ejecuciones: 637 framework/portal y 24 STORE
+La colección completa tiene 719 ejecuciones: 695 framework/portal y 24 STORE
 opt-in. Descubrir/coleccionar no demuestra PASS.
 
 ## Casos UI, en orden de ID
@@ -94,13 +94,13 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-085 | recipes | 1 S | Ir al producto y volver a receta |
 | UI-086 | commerce | 16 STORE | Cuatro destinos de compra × dos tamaños × tarjeta/ficha |
 | UI-087 | commerce | 8 STORE | Galerías de cuatro productos × dos tamaños |
-| UI-092 | almanac | 210 M | 105 láminas × dos tamaños: imagen cuadrada, ordinal, 059 único, lectura en texto, nota editorial, desborde y vuelta a la imagen |
-| UI-093 | almanac | 14 | Siete láminas × dos tamaños: zoom, fit y reset |
+| UI-092 | almanac | 264 M | 132 láminas × dos tamaños: imagen cuadrada, ordinal, 059 único, lectura en texto, nota editorial, desborde y vuelta a la imagen |
+| UI-093 | almanac | 16 | Ocho láminas × dos tamaños, incluidas 105, 106 y 132: zoom, ajuste y reinicio del desplazamiento |
 | UI-094 | almanac | 2 C | Flechas, límites, Escape y foco en disparador |
 | UI-095 | almanac | 2 C | Cerrar/reabrir, scroll y backdrop de escritorio |
 | UI-096 | home | 6 C | Chunks de almanaque/receta/producto abortados/503 y recarga |
 | UI-097 | almanac | 4 | Imagen abortada/503 y recuperación al revisitar |
-| UI-098 | almanac | 36 | Dieciocho láminas con notas editoriales × dos tamaños |
+| UI-098 | almanac | 34 | Diecisiete láminas × dos tamaños: nota editorial y destino de la fuente |
 | UI-099 | ingredient_lab | 12 | 3/6/12 componentes × fuego × tamaños; límite y persistencia |
 | UI-100 | fire_planner | 4 | Cocción/horneado/reposo, °C/°F y ficha tras recargar |
 | UI-101 | home | 8 C | Teclado/foco/Escape en cuatro diálogos × dos tamaños |
@@ -115,12 +115,13 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-111 | home | 4 | Orden de menú y secciones, compra sin scroll, accesos de Método, teclado, foco e historial |
 | UI-112 | recipes | 2 | Tandas de costillas, brisket y pulled pork, porción cocida frente a compra cruda, guarniciones y marinados |
 | UI-119 | ingredient_lab | 2 | Búsqueda por alias y tildes, recuperación de filtros, borradores y deshacer |
-| UI-120 | almanac | 2 | Diez consultas cotidianas, resultado vacío, búsqueda por título y desplazamiento con zoom |
+| UI-120 | almanac | 2 | Diez consultas cotidianas, búsquedas por número (106 y 132) y título, resultado vacío y desplazamiento con zoom |
 | UI-122 | home | 4 por motor | Primer toque o clic en 320 y 390 px, sin desborde en los calculadores ni al cargar Blend Creator |
 | UI-123 | recipes | 2 | Búsqueda de costillar de cerdo: horno en tarjeta, ficha y sugerencias; método explícito incompatible no se ofrece |
 | UI-124 | recipes | 2 por motor | Horno → ahumado → horno en la misma sesión, directo y vía Carne, sin sustituir el equipo |
 | UI-125 | fire_planner | 4 | Equipo y combustible en salto a avanzado para cuatro equipos |
 | UI-126 | home | 4 | Atajos en dos columnas y primera compra sin scroll |
+| UI-129 | almanac | 2 | Lectura en texto, copia manual si falla el portapapeles, reanudación, portada y enlace directo |
 | UI-132 | home | 1 por motor | Cierre del menú móvil al actuar fuera o pulsar Escape |
 | UI-133–135 | fire_planner | 3 | Protección del borrador, equipos alternativos sin perder el peso ni cambiar el método y confirmación del montaje |
 | UI-136 | recipes | 2 | «Ya tengo la carne» en 390 y 1440 px: kg/g, porciones y guarniciones, peso inválido o insuficiente, receta, combustible y borradores por corte |
@@ -159,8 +160,8 @@ seriales. accessibility/print_pdf seleccionan contratos transversales.
 
 | Selección de CI | Ejecuciones |
 | --- | --- |
-| framework_unit or (portal and not matrix and not specialized) | 310 |
-| portal and matrix | 319: planner 48 + ingredientes 60 + recetas 1 + almanaque 210 |
+| framework_unit or (portal and not matrix and not specialized) | 314 |
+| portal and matrix | 373: planner 48 + ingredientes 60 + recetas 1 + almanaque 264 |
 | portal and specialized | 8 |
 | portal and cross_browser | 35 por motor; ya incluidas en Chromium general |
 | store | 24, ejecución manual de solo lectura |
@@ -168,6 +169,8 @@ seriales. accessibility/print_pdf seleccionan contratos transversales.
 Los ocho grupos seriales llaman scripts retenidos mediante support/specialized.py;
 no son otra suite ni ocho únicas interacciones. UI-034 recorre el recetario
 completo en una ejecución. UI-092 sí parametriza cada documento/tamaño.
+La selección `portal and almanac` reúne 330 ejecuciones: las 264 de UI-092
+y 66 del grupo general. La portada es una opción adicional, no un documento.
 Los conteos no deben intercambiarse con el número de comportamientos.
 
 ## Contratos y límites actuales

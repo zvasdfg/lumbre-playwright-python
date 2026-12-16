@@ -5,6 +5,7 @@ import os
 from playwright.sync_api import expect, sync_playwright
 
 BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:3001").rstrip("/")
+ALMANAC_COUNT = 132
 
 def check_print_action(page, sheet):
     page.evaluate("() => { window.__printCalls = 0; window.print = () => { window.__printCalls += 1; }; }")
@@ -189,13 +190,14 @@ with sync_playwright() as playwright:
 
         page.get_by_role("button", name="Almanaque", exact=False).click()
         page.get_by_role("button", name="Página siguiente", exact=True).click()
-        expect(page.get_by_test_id("almanac-page-status")).to_contain_text("1")
+        almanac_status = page.get_by_test_id("almanac-page-status")
+        expect(almanac_status).to_contain_text("DOC. 001")
         almanac_index = page.get_by_label("Ir a una página del almanaque")
-        expect(almanac_index.locator("option")).to_have_count(106)
-        documents = [f"{n:03d}" for n in range(1, 106)]
-        for ordinal, document in enumerate(documents, start=1):
+        expect(almanac_index.locator("option")).to_have_count(ALMANAC_COUNT + 1)  # Cover
+        for ordinal in range(1, ALMANAC_COUNT + 1):
+            document = f"{ordinal:03d}"
             almanac_index.select_option(str(ordinal))
-            expect(page.get_by_test_id("almanac-page-status")).to_contain_text(f"DOC. {document[:3]}")
+            expect(almanac_status).to_contain_text(f"DOC. {document} ·")
             image = page.get_by_test_id("almanac-page").locator("img")
             expect(image).to_have_attribute("src", f"/editorial/almanac/page-{document}.jpeg")
             width_expected, height_expected = (1254, 1254)
@@ -203,7 +205,7 @@ with sync_playwright() as playwright:
             expect(image).to_have_js_property("naturalHeight", height_expected)
         expect(page.get_by_role("button", name="Página siguiente", exact=True)).to_be_disabled()
         page.get_by_role("button", name="Página anterior", exact=True).click()
-        expect(page.get_by_test_id("almanac-page-status")).to_contain_text("DOC. 104")
+        expect(almanac_status).to_contain_text(f"DOC. {ALMANAC_COUNT - 1:03d}")
         page.get_by_role("button", name="Cerrar almanaque", exact=True).click()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Horizontal overflow"
         assert not api_requests, api_requests
