@@ -838,5 +838,221 @@
     "alt": "Infografía: Matriz de los vegetales para la parrilla",
     "width": 1254,
     "height": 1254
+  },
+  {
+    "document": "106",
+    "title": "Matriz de las herramientas de parrilla",
+    "image": "/editorial/almanac/page-106.jpeg",
+    "alt": "Ocho herramientas de parrilla ubicadas por necesidad y variedad de usos.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "107",
+    "title": "Matriz de los termómetros",
+    "image": "/editorial/almanac/page-107.jpeg",
+    "alt": "Comparativa de precisión y funciones de termómetros instantáneos, de sonda, inalámbricos y de tapa.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "108",
+    "title": "Matriz de los accesorios para controlar el fuego",
+    "image": "/editorial/almanac/page-108.jpeg",
+    "alt": "Seis accesorios para regular el aire, las brasas y la distribución del calor.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "109",
+    "title": "Matriz de los utensilios para preparar carne",
+    "image": "/editorial/almanac/page-109.jpeg",
+    "alt": "Utensilios para cortar, sazonar y marinar, comparados por necesidad y especialización.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "110",
+    "title": "Matriz de los cuchillos para carne",
+    "image": "/editorial/almanac/page-110.jpeg",
+    "alt": "Mapa de cuchillos de cocina según la variedad de tareas y el tipo de corte.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "111",
+    "title": "Matriz de las superficies de cocción",
+    "image": "/editorial/almanac/page-111.jpeg",
+    "alt": "Superficies de cocción según su resistencia y capacidad de retener calor.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "112",
+    "title": "Cómo descongelar carne",
+    "image": "/editorial/almanac/page-112.jpeg",
+    "alt": "Tres métodos para descongelar carne: refrigeración, agua fría y microondas.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "113",
+    "title": "Contaminación cruzada",
+    "image": "/editorial/almanac/page-113.jpeg",
+    "alt": "Dos zonas de trabajo y utensilios separados para alimentos crudos y listos para comer.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "114",
+    "title": "Temperaturas mínimas seguras",
+    "image": "/editorial/almanac/page-114.jpeg",
+    "alt": "Escala con temperaturas mínimas para cortes enteros, pescado, molidas y aves.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "115",
+    "title": "Monóxido de carbono",
+    "image": "/editorial/almanac/page-115.jpeg",
+    "alt": "Espacios donde no debe usarse el asador y señales de intoxicación por monóxido de carbono.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "116",
+    "title": "Encender un asador de gas",
+    "image": "/editorial/almanac/page-116.jpeg",
+    "alt": "Revisión de conexiones, encendido con la tapa abierta y precauciones ante olor a gas.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "117",
+    "title": "Fuego de grasa",
+    "image": "/editorial/almanac/page-117.jpeg",
+    "alt": "Diagrama para distinguir una llamarada menor de un incendio y enfriar las brasas.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "118",
+    "title": "Marinada, adobo y salmuera",
+    "image": "/editorial/almanac/page-118.jpeg",
+    "alt": "Tabla comparativa de ingredientes, tiempos y usos de marinadas, adobos y salmueras.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "119",
+    "title": "Marinar de más",
+    "image": "/editorial/almanac/page-119.jpeg",
+    "alt": "Efecto del tiempo de marinado y la acidez en la textura de la carne.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "120",
+    "title": "Salmuera seca",
+    "image": "/editorial/almanac/page-120.jpeg",
+    "alt": "Cambios en la superficie de un corte desde que se sala hasta que se cocina.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "121",
+    "title": "Cuánto sazonador usar",
+    "image": "/editorial/almanac/page-121.jpeg",
+    "alt": "Tabla de sal base por peso de carne y ejemplos de cobertura con sazonador.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "122",
+    "title": "Cómo aplicar el rub",
+    "image": "/editorial/almanac/page-122.jpeg",
+    "alt": "Distancia, cobertura y momento de aplicación de un rub sobre la carne.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "123",
+    "title": "¿Ablandar con bicarbonato, piña o yogur?",
+    "image": "/editorial/almanac/page-123.jpeg",
+    "alt": "Comparación de bicarbonato, piña y yogur como ablandadores de carne.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "124",
+    "title": "Costillas a fuego indirecto",
+    "image": "/editorial/almanac/page-124.jpeg",
+    "alt": "Distribución de brasas, tiempos orientativos y señales de ternura de un costillar de cerdo.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "125",
+    "title": "Hamburguesas",
+    "image": "/editorial/almanac/page-125.jpeg",
+    "alt": "Proporciones de carne y grasa en hamburguesas, con su efecto en la jugosidad y las llamaradas.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "126",
+    "title": "Chorizo y salchichas",
+    "image": "/editorial/almanac/page-126.jpeg",
+    "alt": "Zonas de calor para asar chorizo y salchichas sin reventar la piel.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "127",
+    "title": "Pollo en mariposa",
+    "image": "/editorial/almanac/page-127.jpeg",
+    "alt": "Cómo abrir, aplanar y asar un pollo entero, con puntos para medir la temperatura.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "128",
+    "title": "Camarones a la parrilla",
+    "image": "/editorial/almanac/page-128.jpeg",
+    "alt": "Camarones crudos, cocidos y sobrecocidos: cambios de forma, opacidad y textura.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "129",
+    "title": "Envolver el brisket",
+    "image": "/editorial/almanac/page-129.jpeg",
+    "alt": "Comparación del brisket sin envolver, con papel de carnicero o con aluminio.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "130",
+    "title": "Reverse sear",
+    "image": "/editorial/almanac/page-130.jpeg",
+    "alt": "Curvas de temperatura y pasos del sellado inverso para cortes gruesos.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "131",
+    "title": "Elote asado",
+    "image": "/editorial/almanac/page-131.jpeg",
+    "alt": "Cuatro maneras de asar elote: con hoja, sin hoja, en aluminio o tras hervirlo.",
+    "width": 1254,
+    "height": 1254
+  },
+  {
+    "document": "132",
+    "title": "Guarniciones y salsas",
+    "image": "/editorial/almanac/page-132.jpeg",
+    "alt": "Guarniciones y salsas para acompañar carne de res, cerdo y pollo.",
+    "width": 1254,
+    "height": 1254
   }
 ]

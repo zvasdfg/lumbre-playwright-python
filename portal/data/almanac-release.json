@@ -1,8 +1,36 @@
 {
-  "revision": "r023",
-  "date": "2026-11-05",
-  "count": 105,
-  "scope": "Approved local header, background, palette and legibility normalization; 23 HIGH/MEDIUM design corrections over r022; native artwork and approved matrices retained; no new scientific audit",
+  "revision": "r030",
+  "date": "2026-12-16",
+  "count": 132,
+  "scope": "DOC 106–132: normalized headers, paper and red accents, targeted safety clarifications and structured reading text. DOC 001–105 unchanged.",
+  "inherited": {
+    "revision": "r023",
+    "date": "2026-11-05",
+    "count": 105,
+    "scope": "Approved local header, background, palette and legibility normalization; 23 HIGH/MEDIUM design corrections over r022; native artwork and approved matrices retained; no new scientific audit",
+    "reviewedMasterManifestSha256": "91df0b07e7104e992fe68b84fd1258e6194da30c8adc84af2ac1cfe6259c6682",
+    "correctionsFromPreviousReview": {
+      "revision": "r022",
+      "corrected": 23,
+      "reusedUnchanged": 82
+    }
+  },
+  "addition": {
+    "first": "106",
+    "last": "132",
+    "count": 27,
+    "sourceArchiveSha256": "d5529bef8206b3348e22099b359b41eae115507d35d576aa52c8de1cc712037e",
+    "renderManifestSha256": "aa03a14a43a2435b0e4d9c1bf1f1de240bd099d32dc7e2354d60c6157f37cb76",
+    "annotated": [
+      "114",
+      "115",
+      "116",
+      "117",
+      "119",
+      "123",
+      "126"
+    ]
+  },
   "excluded": [
     {
       "document": "059",
@@ -1168,12 +1196,303 @@
       "width": 1254,
       "height": 1254,
       "bytes": 455945
+    },
+    {
+      "document": "106",
+      "contentId": "LMB-ALM-107",
+      "revision": "r030",
+      "masterSha256": "9ff777aeda6ea97f7008a0a40e20ce0effb77e7a6f66021103d592770760831a",
+      "image": "/editorial/almanac/page-106.jpeg",
+      "sha256": "ee6e275a5edf5039b1b1a0df88c02d4fe2936dd6080a973cdeaa44c3adcca314",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 438906
+    },
+    {
+      "document": "107",
+      "contentId": "LMB-ALM-108",
+      "revision": "r030",
+      "masterSha256": "f0f9a77f3dbad4f8ec6f8824545dd4ae6f391b0d5f69d1bf3308ad68c9a5c52a",
+      "image": "/editorial/almanac/page-107.jpeg",
+      "sha256": "0ed8fb945ef6ab56a56932c4bc3bfc843481f3eb7ee4e47289419831eb3749bb",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 431589
+    },
+    {
+      "document": "108",
+      "contentId": "LMB-ALM-109",
+      "revision": "r030",
+      "masterSha256": "0d391e7621867dff519a91fc51ffa590d4dfb6fffe9d73e64a9c245e500e2b40",
+      "image": "/editorial/almanac/page-108.jpeg",
+      "sha256": "8c5a7ad6eb663bb4090937f3415f8ecfb834d56afeb38539baa9d17e4693ec74",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 483696
+    },
+    {
+      "document": "109",
+      "contentId": "LMB-ALM-110",
+      "revision": "r030",
+      "masterSha256": "288325f73c3552b001c9cafdd208f869cc97947f6b23f73b0dcbab66ea145893",
+      "image": "/editorial/almanac/page-109.jpeg",
+      "sha256": "e540e46136fd5f1d19fefe36e3fa0ecff659799505964abe6b1819e9126a5b36",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 468523
+    },
+    {
+      "document": "110",
+      "contentId": "LMB-ALM-111",
+      "revision": "r030",
+      "masterSha256": "cd8292a392e11d218b323a406755fb64650019b097fa06baec5ee4276c67dca4",
+      "image": "/editorial/almanac/page-110.jpeg",
+      "sha256": "57137104ee338954f00b1e78862dbe8ffd154800e27b47e4b66394b7e8fd0bb4",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 464145
+    },
+    {
+      "document": "111",
+      "contentId": "LMB-ALM-112",
+      "revision": "r030",
+      "masterSha256": "3a74f8988761ca8e3644307d0da73efc862a3778c4fe274adbdab68cfa0564f8",
+      "image": "/editorial/almanac/page-111.jpeg",
+      "sha256": "87af7307228c5fa942353e9968cf64b19ee4b98705faf48f9ded382c848a2471",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 482667
+    },
+    {
+      "document": "112",
+      "contentId": "LMB-ALM-113",
+      "revision": "r030",
+      "masterSha256": "14dd3828fa7aec4eb8dda93969b588c2348642a8b692064bf54e7514e6862257",
+      "image": "/editorial/almanac/page-112.jpeg",
+      "sha256": "d2d431036227afbe3de844c14c5d777964143a2fbf2c9544aa2ef6e07443e8aa",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 654002
+    },
+    {
+      "document": "113",
+      "contentId": "LMB-ALM-114",
+      "revision": "r030",
+      "masterSha256": "850d147a4800c0255aad213c0d9ef18f44f95e163ec919fd9870c6318b90c3fc",
+      "image": "/editorial/almanac/page-113.jpeg",
+      "sha256": "34b069afad2b1f645ad9924645af2073c33ddff471c2bb14f99aa3861bfb7655",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 672580
+    },
+    {
+      "document": "114",
+      "contentId": "LMB-ALM-115",
+      "revision": "r030",
+      "masterSha256": "4f689868c06608bf170b3971a74ddb3d9edcb3b5321bc1adc2daefe6d6911f0c",
+      "image": "/editorial/almanac/page-114.jpeg",
+      "sha256": "6ad409beeb7d31774b73d1fe9b897eeebb4071db3bf217b32f9e1e4b23e880b3",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 643882
+    },
+    {
+      "document": "115",
+      "contentId": "LMB-ALM-116",
+      "revision": "r030",
+      "masterSha256": "951c4196e6ddad2a1de08d005dfe7a7192c88c6d8e6c8c427aada91486180a31",
+      "image": "/editorial/almanac/page-115.jpeg",
+      "sha256": "bf9d342beb44c1ef89af8372fb5a8886d88b281456c2b14603431ff290981c94",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 674017
+    },
+    {
+      "document": "116",
+      "contentId": "LMB-ALM-117",
+      "revision": "r030",
+      "masterSha256": "f8317f17460d204d6485f6272f2bff0ed9af7f23dade2f9240bd159a70e5d0d8",
+      "image": "/editorial/almanac/page-116.jpeg",
+      "sha256": "a0cd67f52f418ff195c42f1da1120e262bf14cb2f773f09e12e708e19d18aeb8",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 656396
+    },
+    {
+      "document": "117",
+      "contentId": "LMB-ALM-118",
+      "revision": "r030",
+      "masterSha256": "4ce79e5d213966468891493e5a88fbcb0d78aa38cff98b63238399106e1fae8c",
+      "image": "/editorial/almanac/page-117.jpeg",
+      "sha256": "4a6982c8ebbb9ade3f3122f3c6a3244b455ce8e2c3ab99cc067692acfa9367d8",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 579803
+    },
+    {
+      "document": "118",
+      "contentId": "LMB-ALM-119",
+      "revision": "r030",
+      "masterSha256": "c27a3d453ad1c14af954d52f84968a9bf93a2811c2b73d19b409e3e31e7c97ed",
+      "image": "/editorial/almanac/page-118.jpeg",
+      "sha256": "30bb3b45a6641acc0203919d4be327d636dd40d3106fd07a6fadfe665c5809e3",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 546939
+    },
+    {
+      "document": "119",
+      "contentId": "LMB-ALM-120",
+      "revision": "r030",
+      "masterSha256": "f249ce9b51a366aad806bdedcdcd63603110c522eea562b0286d2d499460a646",
+      "image": "/editorial/almanac/page-119.jpeg",
+      "sha256": "69adcb50823e865d3fca1ae385db642e81f61a4b174f67a770f392f36f171a2c",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 564414
+    },
+    {
+      "document": "120",
+      "contentId": "LMB-ALM-121",
+      "revision": "r030",
+      "masterSha256": "72489ad43d9196f341f132afd5fd4a7926f187e7569c6ddb55f177d3f27e97d6",
+      "image": "/editorial/almanac/page-120.jpeg",
+      "sha256": "9c171fbaf145028ce93d687de244561f4be66ad7a2bd2cb779f2a6e02591a50c",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 637576
+    },
+    {
+      "document": "121",
+      "contentId": "LMB-ALM-122",
+      "revision": "r030",
+      "masterSha256": "5416cc77f662b7ce4149612a0ef6e9cd27bb86b7840af169ec9b4bcbcaeba83b",
+      "image": "/editorial/almanac/page-121.jpeg",
+      "sha256": "a379ece431caf6918d09c7353dcf15a0cca17c91007d8a89f4de8e05b9fd244b",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 559017
+    },
+    {
+      "document": "122",
+      "contentId": "LMB-ALM-123",
+      "revision": "r030",
+      "masterSha256": "ad0482a6a679b252bc67c0e299c8e6b0230744bf6f658044f9701693da7c51c8",
+      "image": "/editorial/almanac/page-122.jpeg",
+      "sha256": "42a40dfa1bbaa951fcc6b3bc6ee530f31188e243f312986c429fef813601aa3f",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 558216
+    },
+    {
+      "document": "123",
+      "contentId": "LMB-ALM-124",
+      "revision": "r030",
+      "masterSha256": "91bbe8e6412d77106d1fd0fde939709c44b4a353a48785b930742b3684d77938",
+      "image": "/editorial/almanac/page-123.jpeg",
+      "sha256": "72b0d2ad7487372758048df5abe81a3613dd5aa9e06be1ed32920a92f8f7c6b4",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 551289
+    },
+    {
+      "document": "124",
+      "contentId": "LMB-ALM-125",
+      "revision": "r030",
+      "masterSha256": "ab4b22169ed2cd6a063e8e74ce75a511a47a5c2eac42b2c47563ca84195f7f4a",
+      "image": "/editorial/almanac/page-124.jpeg",
+      "sha256": "77e4eaf5a04b7e2018ebb50833f2c4af2e5521f737a7890326805fef7397a69f",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 587322
+    },
+    {
+      "document": "125",
+      "contentId": "LMB-ALM-126",
+      "revision": "r030",
+      "masterSha256": "d2372aaace4ebe5005f8ddd6fd3ebbb213d324ceb3a3a80fb911be29bde6cf27",
+      "image": "/editorial/almanac/page-125.jpeg",
+      "sha256": "0b3bf80890abd4759ea9e9291602d23bce49804f09d6a560632df8b7cfe3bf21",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 615433
+    },
+    {
+      "document": "126",
+      "contentId": "LMB-ALM-127",
+      "revision": "r030",
+      "masterSha256": "77fb481365d3a01adae583118269380ad6402f378d9f77d2f9363e38bf9290dd",
+      "image": "/editorial/almanac/page-126.jpeg",
+      "sha256": "5cb02896ad9b0b362623d5ed7e01af9c45b85b69cd68ae51a3f1b34d85fa207f",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 665695
+    },
+    {
+      "document": "127",
+      "contentId": "LMB-ALM-128",
+      "revision": "r030",
+      "masterSha256": "5d136fdbe64a1321f373f4a09abf107ce16698df3029a52822b73333217981fa",
+      "image": "/editorial/almanac/page-127.jpeg",
+      "sha256": "43ba2663145e0c14481d6aa1f5227cf533d4f1f04924f5f9d693ec385ca0c962",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 578675
+    },
+    {
+      "document": "128",
+      "contentId": "LMB-ALM-129",
+      "revision": "r030",
+      "masterSha256": "2598f3823cd66ac72fbc874aff01a08a6ff2333168ff30f8d63bf0b80f170c24",
+      "image": "/editorial/almanac/page-128.jpeg",
+      "sha256": "0ab8ba74f31a00ddbf699bc8679b37e47d02d9a32b8f7227534f7837f5f9d26e",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 504920
+    },
+    {
+      "document": "129",
+      "contentId": "LMB-ALM-130",
+      "revision": "r030",
+      "masterSha256": "b9258916d61110f217225fe6cca22953479084ab4bc693be57f146de37c5deac",
+      "image": "/editorial/almanac/page-129.jpeg",
+      "sha256": "4af8567ab0f8e7f9587ad617d0edb9cb297f8053adf28deec2105f9cce63847d",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 526149
+    },
+    {
+      "document": "130",
+      "contentId": "LMB-ALM-131",
+      "revision": "r030",
+      "masterSha256": "26fd1f27845bf186d6ddd9a3a616ec31d158818f8d12473c651c5125c2d39456",
+      "image": "/editorial/almanac/page-130.jpeg",
+      "sha256": "d4d4d66b89de7ec9a6da97607582d32ef48fbaed448ec88e8382ef31e1ea15e8",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 533208
+    },
+    {
+      "document": "131",
+      "contentId": "LMB-ALM-132",
+      "revision": "r030",
+      "masterSha256": "3aaa9d601d3deb865d419e968b159244966fa31def0db280717421c9fac71f2f",
+      "image": "/editorial/almanac/page-131.jpeg",
+      "sha256": "414adee87439399023ef923f4777977c9efe940f4c77db88c3ded41e7fb04373",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 571311
+    },
+    {
+      "document": "132",
+      "contentId": "LMB-ALM-133",
+      "revision": "r030",
+      "masterSha256": "4aa69ee1c89951d831fef67299e4f5c109f539898326f7caf1b09293a7faa4ef",
+      "image": "/editorial/almanac/page-132.jpeg",
+      "sha256": "b7b8459cf77f1a8246c4b5a5a254f0b8f91436a432354e520870a18f230611f5",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 605458
     }
-  ],
-  "reviewedMasterManifestSha256": "91df0b07e7104e992fe68b84fd1258e6194da30c8adc84af2ac1cfe6259c6682",
-  "correctionsFromPreviousReview": {
-    "revision": "r022",
-    "corrected": 23,
-    "reusedUnchanged": 82
-  }
+  ]
 }

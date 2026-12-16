@@ -6,6 +6,7 @@ import ModalBackdrop from "./modal-backdrop";
 
 import almanacPages from "../data/almanac-pages.json";
 import { almanacReadingText } from "./almanac-reading-text";
+import { almanacNotes } from "./almanac-notes";
 import type { ReadingRequest } from "./deferred-almanac";
 import { findPlates } from "./almanac-search";
 import "./almanac-reader.css";
@@ -46,6 +47,7 @@ export default function FireAlmanac({ initiallyOpen = false, request }: { initia
   const currentPage = pageIndex > 0 ? almanacPages[pageIndex - 1] : null;
   const lastPageIndex = almanacPages.length;
   const sections = currentPage ? almanacReadingText[currentPage.document] : undefined;
+  const note = currentPage && almanacNotes[currentPage.document];
   const textMode = Boolean(readingText && sections);
   const imageZoom = Boolean(currentPage && zoomed && !textMode);
   const matches = findPlates(search);
@@ -242,7 +244,9 @@ export default function FireAlmanac({ initiallyOpen = false, request }: { initia
             </header>
 
             {currentPage && <aside className="almanac-editorial-note" aria-label="Nota editorial">
-              {currentPage?.document === "049"
+              {note
+                ? <>{note[0]} <a href={note[1]} target="_blank" rel="noreferrer">Consultar fuente.</a></>
+                : currentPage?.document === "049"
                 ? <>Seguridad: cocina tanto pechuga como muslo de pollo a 74 °C internos, medidos con termómetro. Comprueba la parte más gruesa, sin tocar hueso. <a href="https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures" target="_blank" rel="noreferrer">Referencia: FoodSafety.gov.</a></>
                 : currentPage?.document === "050"
                 ? <>Seguridad: cocina cortes enteros de cerdo a 63 °C internos y deja reposar 3 minutos; cerdo molido, a 71 °C. Los rangos inferiores ilustrados no sustituyen esta recomendación. <a href="https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/safe-temperature-chart" target="_blank" rel="noreferrer">Referencia: USDA.</a></>

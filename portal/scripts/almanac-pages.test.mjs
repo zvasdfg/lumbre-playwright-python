@@ -4,6 +4,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import { findPlates } from "../static/almanac-search.ts";
 import { almanacReadingText } from "../static/almanac-reading-text.ts";
+import { almanacNotes } from "../static/almanac-notes.ts";
 
 const pages = JSON.parse(readFileSync(new URL("../data/almanac-pages.json", import.meta.url)));
 const release = JSON.parse(readFileSync(new URL("../data/almanac-release.json", import.meta.url)));
@@ -31,17 +32,28 @@ test("the reader resolves every number and title; unrelated words never trigger 
       assert.deepEqual(findPlates(query).map(entry => entry.page.document), [document], query);
     }
   }
-  for (const query of ["", "¿?", "106", "0", "grasa infiltrada inexistente", "cómo hacer la"]) {
+  for (const query of ["", "¿?", "133", "0", "grasa infiltrada inexistente", "cómo hacer la"]) {
     assert.deepEqual(findPlates(query), [], query);
+  }
+  for (const [query, expected] of [["termómetro inalámbrico", "107"], ["agua fría", "112"],
+    ["sal por kilo", "121"], ["pollo abierto", "127"], ["sellado inverso", "130"], ["chimichurri", "132"]]) {
+    assert.deepEqual(findPlates(query).map(entry => entry.page.document), [expected], query);
   }
 });
 
-test("all105 web assets match the reviewed normalization release hashes", () => {
-  assert.equal(release.revision, "r023");
-  assert.equal(release.count, 105);
+test("the extended archive keeps the original release and verifies each new web asset", () => {
+  assert.equal(release.revision, "r030");
+  assert.equal(release.count, pages.length);
   assert.deepEqual(release.entries.map(e => e.document), pages.map(p => p.document));
-  assert.deepEqual(release.correctionsFromPreviousReview, {revision: "r022", corrected: 23, reusedUnchanged: 82});
-  assert.equal(release.reviewedMasterManifestSha256, "91df0b07e7104e992fe68b84fd1258e6194da30c8adc84af2ac1cfe6259c6682");
+  assert.equal(new Set(release.entries.map(e => e.contentId)).size, pages.length);
+  assert.equal(release.inherited.count, 105);
+  assert.equal(release.inherited.revision, "r023");
+  assert.deepEqual(release.inherited.correctionsFromPreviousReview, {revision: "r022", corrected: 23, reusedUnchanged: 82});
+  assert.equal(release.inherited.reviewedMasterManifestSha256, "91df0b07e7104e992fe68b84fd1258e6194da30c8adc84af2ac1cfe6259c6682");
+  assert.equal(release.addition.count, 27);
+  assert.equal(release.addition.renderManifestSha256, "aa03a14a43a2435b0e4d9c1bf1f1de240bd099d32dc7e2354d60c6157f37cb76");
+  assert.deepEqual(release.entries.filter(e => e.revision === "r030").map(e => e.document),
+    pages.slice(release.inherited.count).map(page => page.document));
   const correctedDocuments = ["002", "011", "012", "013", "014", "016", "017", "018", "024", "025", "026", "027", "028", "038", "041", "050", "053", "058", "059", "060", "092", "093", "105"];
   assert.deepEqual(release.entries.filter(e => e.revision === "r023").map(e => e.document), correctedDocuments);
   assert.equal(release.entries.filter(e => e.revision === "r022").length, 82);
@@ -68,11 +80,11 @@ function jpegDimensions(bytes) {
   throw new Error("JPEG has no supported frame header");
 }
 
-test("normalized archive has exactly 001–105, excluding the duplicate brush", () => {
-  assert.equal(pages.length, 105);
-  const expected = Array.from({length: 105}, (_, i) => String(i + 1).padStart(3, "0"));
+test("normalized archive has exactly 001–132, excluding the duplicate brush", () => {
+  assert.equal(pages.length, 132);
+  const expected = Array.from({length: pages.length}, (_, i) => String(i + 1).padStart(3, "0"));
   assert.deepEqual(pages.map(p => p.document), expected);
-  assert.equal(new Set(pages.map(p => p.image)).size, 105);
+  assert.equal(new Set(pages.map(p => p.image)).size, pages.length);
   const sharedNumber = pages.filter(p => p.document === "059");
   assert.match(sharedNumber[0].title, /sartén/);
   assert.equal(sharedNumber.length, 1);
@@ -90,7 +102,18 @@ test("every page has a complete, correctly sized, bounded web asset and useful a
     assert.equal(bytes.subarray(-2).toString("hex"), "ffd9", "Complete JPEG");
   }
   const files = readdirSync(new URL("../public/editorial/almanac/", import.meta.url));
-  assert.equal(files.filter(f => /^page-.*\.jpeg$/.test(f)).length, 105);
+  assert.equal(files.filter(f => /^page-.*\.jpeg$/.test(f)).length, pages.length);
+});
+
+test("the new safety annotations have a source and a corresponding text view", () => {
+  for (const document of release.addition.annotated) {
+    const [note, reference] = almanacNotes[document];
+    assert.ok(note.length > 20 && almanacReadingText[document].length >= 3, document);
+    assert.equal(new URL(reference).protocol, "https:");
+  }
+  assert.match(almanacNotes["114"][0], /63 °C.*71 °C.*74 °C/);
+  assert.match(almanacNotes["117"][0], /911/);
+  assert.match(almanacNotes["123"][0], /No enjuagues/);
 });
 
 test("deferred trigger and reader share the catalog and explain the illustrative taste maps", () => {
