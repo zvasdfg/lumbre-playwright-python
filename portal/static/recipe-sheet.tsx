@@ -8,10 +8,8 @@ import PrintableSheet, { type SheetPosition } from "./printable-sheet";
 import SheetAction from "./sheet-action";
 import { recipeEditorialNote, recipeSafetyNote, recipeSources } from "../data/recipe-sources";
 import { productionProducts } from "../data/production-products";
-import { formatWeight, type calculateFreeMeat } from "./meat-portion";
+import { availableSummary, batchServings, formatWeight, rawDescription, type MeatPlan } from "./meat-portion";
 import { PORK_RIB_OVEN_PROFILE, PORK_RIB_OVEN_WINDOW_LABEL } from "./quick-fire-estimate";
-
-type GuestPlan = { guests: number; purchase: NonNullable<ReturnType<typeof calculateFreeMeat>> };
 
 // Purchasing notes belong in the calculator. Keep only extra instructions that
 // the recipe's timing, main ingredient or doneness check do not already cover.
@@ -48,7 +46,7 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
   onOpenBlend: (code: string, scrollTop: number) => void;
   restore?: SheetPosition;
   returnFocus?: HTMLElement | null;
-  guestPlan?: GuestPlan;
+  guestPlan?: MeatPlan;
   onOpenMeat: () => void;
   onOpenFuel: () => void;
 }) {
@@ -70,7 +68,7 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
         <h2 id="recipe-sheet-title">{cook.label}</h2>
         <dl className="recipe-sheet-meta">
           {oven && <div><dt>Método seleccionado</dt><dd>Hornear sin humo</dd></div>}
-          <div><dt>Rinde con guarniciones</dt><dd>{preparation.servings} porciones aprox.</dd></div>
+          <div><dt>Rinde con guarniciones</dt><dd>{batchServings(cook, variant)} porciones aprox.</dd></div>
           <div><dt>Tiempos orientativos</dt><dd>{recipeTiming}</dd></div>
         </dl>
       </div>
@@ -81,10 +79,11 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
     </div>
     <div className="product-sheet-body">
       <section className="connected-context hide-in-print" aria-label="Herramientas para esta receta">
-        <h3>{guestPlan ? "Tu cálculo de compra" : "Planea esta receta"}</h3>
+        <h3>{guestPlan?.mode === "available" ? "Con la carne que tienes" : guestPlan ? "Tu cálculo de compra" : "Planea esta receta"}</h3>
         {guestPlan && <>
-          <p><strong>{guestPlan.guests} {guestPlan.guests === 1 ? "persona" : "personas"}</strong> · {guestPlan.purchase.cookedTargetLabel} de carne cocida para servir. Compra sugerida: <strong>{guestPlan.purchase.purchaseLabel} en crudo{cook.boneIn ? " con hueso" : ""}</strong>.</p>
-          {guestPlan.purchase.pieces && <p>{guestPlan.purchase.pieces.count} {guestPlan.purchase.pieces.label} · unas {guestPlan.purchase.estimatedPortions} porciones del tamaño elegido.</p>}
+          {guestPlan.mode === "available" ? <p>{availableSummary(guestPlan, cook)} Rendimiento estimado: <strong>{guestPlan.estimatedCookedLabel} comestibles</strong>.</p> :
+            <p><strong>{guestPlan.guests} {guestPlan.guests === 1 ? "persona" : "personas"}</strong> · {guestPlan.cookedTargetLabel} de carne cocida para servir. Compra sugerida: <strong>{guestPlan.purchaseLabel} {rawDescription(cook)}</strong>.</p>}
+          {guestPlan.pieces && <p>{guestPlan.pieces.count} {guestPlan.pieces.label} · {guestPlan.estimatedPortions === 1 ? "una porción" : `unas ${guestPlan.estimatedPortions} porciones`} del tamaño elegido.</p>}
           <p>Al imprimir la receta base se usan las cantidades y tiempos de referencia, sin este cálculo del grupo. Puedes copiar tu lista desde el calculador de carne.</p>
         </>}
         <div className="connected-actions">

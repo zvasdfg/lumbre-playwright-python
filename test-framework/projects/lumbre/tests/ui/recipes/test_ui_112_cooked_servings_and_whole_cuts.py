@@ -15,7 +15,7 @@ def test_cooked_servings_and_whole_cuts(portal):
 
     for query, servings, raw, duration in [
         ("costillar de res", 6, "2.5 kg", "7–9 h"),
-        ("costillar de cerdo", 3, "1.35 kg", "4–5 h"),
+        ("costillar de cerdo", 2, "1.35 kg", "4–5 h"),
         ("pulled pork", 8, "2.4 kg", "7–9 h"),
     ]:
         search.fill(query)
@@ -34,22 +34,22 @@ def test_cooked_servings_and_whole_cuts(portal):
     search.fill("brisket")
     expect(dish).to_have_count(1)
     dish.get_by_role("button").click()
-    expect(dialog.locator(".recipe-sheet-meta")).to_contain_text("15 porciones aprox.")
+    expect(dialog.locator(".recipe-sheet-meta")).to_contain_text("16 porciones aprox.")
     expect(dialog.locator(".recipe-ingredients")).to_contain_text("5 kg de brisket entero crudo antes de recortar")
     expect(dialog.locator(".recipe-method")).to_contain_text("grasa dura")
     coleslaw = dialog.locator(".recipe-addon").filter(has_text="Ensalada de col")
     expect(coleslaw).to_contain_text("Para 4 personas")
     expect(coleslaw).to_contain_text("zanahoria")
     dialog.get_by_role("button", name="Calcular carne para esta receta", exact=True).click()
-    expect(people).to_have_value("15")
+    expect(people).to_have_value("16")
     people.fill("4")
     expect(meat.locator(".meat-weight-facts")).to_contain_text("600 g cocidos")
     expect(meat.locator(".meat-amount")).to_contain_text("5 kg")
     expect(meat.locator(".meat-purchase-cut")).to_contain_text("1 brisket entero")
     meat.get_by_role("button", name="Ver receta", exact=True).click()
-    expect(dialog.locator(".recipe-sheet-meta")).to_contain_text("15 porciones aprox.")
+    expect(dialog.locator(".recipe-sheet-meta")).to_contain_text("16 porciones aprox.")
     expect(dialog).to_contain_text("4 personas · 600 g de carne cocida para servir")
-    expect(dialog).to_contain_text("unas 15 porciones del tamaño elegido")
+    expect(dialog).to_contain_text("unas 16 porciones del tamaño elegido")
     page.keyboard.press("Escape")
 
     search.fill("arrachera")

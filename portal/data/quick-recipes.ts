@@ -81,7 +81,7 @@ export const quickRecipePreparations: Record<number, QuickRecipePreparation> = {
       "Reposa 5 minutos en un plato limpio antes de cortar y servir.",
     ], "Cerdo en bistec entero: mínimo 63 °C y al menos 3 minutos de reposo."),
   110: quickRecipe(110, { total: "7 h 45 min–9 h 45 min", prep: "15 min", cook: "7–9 h", action: "ahumado", rest: "30 min" }, "Ahumado indirecto con tapa a 125 °C. La especie de madera es opcional; si añades madera debe estar autorizada para el equipo y ser apta para cocinar.",
-    "espaldilla de cerdo cruda sin hueso, en una pieza", ["150 g de agua (opcional al tapar)"], [
+    "espaldilla alta de cerdo (Boston butt) cruda sin hueso, en una pieza", ["150 g de agua (opcional al tapar)"], [
       "Seca la espaldilla y sazona con una capa ligera de LMB-F-003 antes de ahumar. No agregues sal, pimienta ni azúcar aparte.",
       "Acomoda en la zona indirecta y tapa el asador. Vigila la temperatura de la rejilla hasta que la corteza se afirme.",
       "Si hace falta proteger bordes secos, pasa la espaldilla a una charola con un poco de agua y cúbrela. Continúa en indirecto hasta que la sonda entre con poca resistencia.",

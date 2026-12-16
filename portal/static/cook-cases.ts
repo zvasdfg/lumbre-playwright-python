@@ -109,7 +109,7 @@ export function getCookCase(id: string | null | undefined): CookCase | undefined
   return COOK_CASES.find(c => c.id === id);
 }
 
-const decimal = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
+const decimal = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 3 });
 export function formatWeight(grams: number): string {
   return grams < 1000 ? `${decimal.format(grams)} g` : `${decimal.format(grams / 1000)} kg`;
 }

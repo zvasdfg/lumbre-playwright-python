@@ -37,7 +37,7 @@ las auditorías oficiales y el resultado del despliegue de cada revisión están
 | Laboratorio | 60 ingredientes en familias, búsqueda, fichas y selección de 2–12 componentes; gramos manuales y lote máximo de 150 g; radar dinámico de los cinco sabores en boca. |
 | Blends del usuario | Alias y documento SES; guardar en la sesión, reabrir, crear variantes, eliminar e imprimir cantidades en gramos. Recomendaciones LMB-F solo desde 80 % de coincidencia de ingredientes, no de proporciones. |
 | Recetario | 14 fichas nuevas para las mismas preparaciones de Carne y Fuego. Filtro por proteína, búsqueda, guarniciones, fuentes, sazonadores Lumbre y PDF. El catálogo anterior queda en el repositorio, fuera del portal estático. |
-| Calculador de carne | Estima desde la porción cocida comestible y la traduce a compra cruda por rendimiento y formato del corte. Incluye guarniciones y porción editable; el chorizo es opcional y no cambia la cantidad de res. |
+| Calculador de carne | «Voy a comprar» calcula el peso crudo para un grupo. «Ya tengo la carne» convierte el peso disponible en porciones cocidas completas. Ambos distinguen el hueso, permiten ajustar porciones y comparten guarniciones, preparación y método con Recetario y Fuego. |
 | Almanaque | 105 láminas normalizadas más portada: documentos001–105; el059 es el sartén y se excluye el cepillo con número duplicado. Índice, anterior/siguiente, teclado, zoom, notas editoriales de seguridad y recuperación de imágenes/módulos interrumpidos. Inventario vigente y hashes en `portal/data/almanac-release.json`; decisiones en `docs/almanac-normalization-2026-11-04.md`. |
 | Provisiones | Cuatro rubs LMB-F con ficha, ingredientes declarados, radar orientativo, sugerencias de uso y enlace al producto correspondiente en Tiendanube. La disponibilidad final se consulta en la tienda. |
 | Resiliencia | Módulos diferidos con recuperación explícita, diálogos con foco contenido y restaurado, manejo de almacenamiento corrupto/denegado y PDF autocontenido. |
@@ -290,7 +290,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 | Job | Qué ejecuta | Dónde / destino |
 | --- | --- | --- |
 | static-build | Auditoría del árbol público, workspace aislado, npm ci, tipos, recetas, modelos, auditorías npm y build | Ubuntu 24.04; sin publicar |
-| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 301 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
+| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 303 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
 | Serial browser and PDF validation | portal and specialized, ocho grupos, sin xdist | Otro contenedor/servidor local, archivos PDF seriales |
 | Component configuration matrix | portal and matrix más planner_matrix, ingredients_matrix, recipes_matrix o almanac_matrix; 319 ejecuciones | Cuatro jobs separados, mismo artefacto; Chromium local |
 | Keyboard and recovery | portal and cross_browser | Dos jobs: Firefox y WebKit, mismo artefacto local |
@@ -299,7 +299,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 
 El build se produce **una sola vez**. Todos los jobs descargan ese mismo artifact;
 no validan versiones reconstruidas distintas. El grupo general, el serial y las
-matrices suman 628 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
+matrices suman 630 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
 en otros motores; no son más funcionalidades independientes.
 
 Workflow separado: [.github/workflows/store-ui.yml](.github/workflows/store-ui.yml),
@@ -309,13 +309,13 @@ automáticamente en cada deploy ni habilita transacciones.
 ## Cobertura y límites
 
 La [colección de pruebas](test-framework/projects/lumbre/README.md) contiene
-628 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
+630 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
 planificador, 60 ingredientes, 14 recetas, 105 láminas del almanaque a dos tamaños y ocho
 escenarios PDF. Modelos puros incluyen 8,640 configuraciones y 1,770 pares.
 No implica todos los subconjuntos de ingredientes, gramos o secuencias posibles.
 UI-077 combina móvil/escritorio y aborto/HTTP 503: compara el espacio reservado
 antes/después del fallo, verifica documentos nuevos en ambas recargas y conserva
-datos locales/de sesión. El subconjunto de compatibilidad tiene 33 ejecuciones
+datos locales/de sesión. El subconjunto de compatibilidad tiene 35 ejecuciones
 por motor; no son funcionalidades distintas al repetirlo en cada motor.
 
 Base funcional desplegada confirmada al iniciar esta revisión: commit 7971085,

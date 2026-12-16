@@ -1,11 +1,15 @@
-import { formatWeight, MAX_GUESTS, WITHOUT_SIDES_MULTIPLIER } from "./cook-cases.ts";
+import { formatWeight, MAX_GUESTS } from "./cook-cases.ts";
 import { DEFAULT_QUICK_COOK_ID, QUICK_COOKS, getQuickCook, type QuickCook } from "../data/quick-cooks.ts";
 
 export { formatWeight, MAX_GUESTS, PURCHASE_GUIDE, calculateSide } from "./cook-cases.ts";
 export const DEFAULT_MEAT_CUT = DEFAULT_QUICK_COOK_ID;
 export const MIN_PORTION_GRAMS = 25;
 export const MAX_PORTION_GRAMS = 1500;
-export const WITHOUT_SIDES_PERCENT = Math.round((WITHOUT_SIDES_MULTIPLIER - 1) * 100);
+export const MAX_RAW_GRAMS = 500_000;
+export type WeightUnit = "kg" | "g";
+export type MeatMode = "buy" | "available";
+export type MeatContext = { variant?: "horno"; trimmed?: boolean };
+export type WeightDraft = { value: string; unit: WeightUnit; trimmed?: boolean };
 
 export const MEAT_CUTS = QUICK_COOKS;
 export const getMeatCut = getQuickCook;
@@ -19,25 +23,59 @@ export function validManualPortion(grams: number) {
 }
 
 export function suggestedGrams(cut: QuickCook, withSides: boolean) {
-  return withSides ? cut.cookedGramsWithSides : Math.ceil(cut.cookedGramsWithSides * (100 + WITHOUT_SIDES_PERCENT) / 100);
+  return withSides ? cut.cookedGramsWithSides : cut.cookedGramsWithoutSides ?? 225;
+}
+
+export function parseRawGrams({ value, unit }: WeightDraft): number | null {
+  const text = value.trim().replace(",", ".");
+  if (!(unit === "kg" ? /^(?:\d+|\d*\.\d{1,3})$/ : /^\d+$/).test(text)) return null;
+  const grams = Math.round(Number(text) * (unit === "kg" ? 1000 : 1));
+  return grams > 0 && grams <= MAX_RAW_GRAMS ? grams : null;
+}
+
+export function meatYield(cut: QuickCook, context: MeatContext = {}) {
+  if (context.variant === "horno" && cut.ovenYield) return cut.ovenYield;
+  if (context.trimmed && cut.trimmedYield) return cut.trimmedYield;
+  return cut.yield;
+}
+
+export function batchServings(cut: QuickCook, variant?: "horno") {
+  if (variant !== "horno" || !cut.ovenYield) return cut.recipeBatch.servings;
+  return Math.floor(cut.recipeBatch.rawGrams * cut.ovenYield.percent / (100 * cut.cookedGramsWithSides));
 }
 
 const roundPurchase = (grams: number) => Math.ceil(grams / 50) * 50;
-const cookedLabel = (grams: number) => formatWeight(Math.round(grams / 5) * 5);
+
+// All yields already exclude bones and trim. Never apply a second loss factor.
+function estimate(rawGrams: number, percent: number, portion: number, manual: boolean, group?: number) {
+  const estimatedCookedGrams = Math.floor(rawGrams * percent / 100);
+  const estimatedPortions = Math.floor(estimatedCookedGrams / portion);
+  const guests = group ?? estimatedPortions;
+  const cookedTargetGrams = guests * portion;
+  const estimatedSurplusGrams = estimatedCookedGrams - cookedTargetGrams;
+  // Display approximate yields in tens of grams, unless that would change the number
+  // of full portions. Use the exact input for the shopping list and for every calculation.
+  const rounded = Math.round(estimatedCookedGrams / 10) * 10;
+  const displayGrams = rounded > 0 && Math.floor(rounded / portion) === estimatedPortions
+    ? rounded : estimatedCookedGrams;
+  return {
+    guests, cookedGramsPerPerson: portion, manual, rawGrams, purchaseLabel: formatWeight(rawGrams),
+    cookedTargetGrams, cookedTargetLabel: formatWeight(cookedTargetGrams),
+    estimatedCookedGrams, estimatedCookedLabel: formatWeight(displayGrams), estimatedPortions,
+    estimatedSurplusGrams, estimatedSurplusLabel: formatWeight(displayGrams - cookedTargetGrams),
+  };
+}
 
 /** Start with what the group will eat. Convert to raw purchase weight, then account for packaging. */
-export function calculateFreeMeat(cutId: string, guests: number, withSides: boolean, manualGrams?: number) {
+export function calculateFreeMeat(cutId: string, guests: number, withSides: boolean, manualGrams?: number, variant?: "horno") {
   const cut = getMeatCut(cutId);
   if (!cut || !validGuestCount(guests) || (manualGrams !== undefined && !validManualPortion(manualGrams))) return null;
   const cookedGramsPerPerson = manualGrams ?? suggestedGrams(cut, withSides);
-  const cookedTargetGrams = guests * cookedGramsPerPerson;
-  const minRawGrams = Math.ceil(cookedTargetGrams * 100 / cut.yield.percent);
+  const { percent } = meatYield(cut, { variant });
+  const minRawGrams = Math.ceil(guests * cookedGramsPerPerson * 100 / percent);
   const whole = cut.wholePiece;
   const count = whole ? Math.ceil(minRawGrams / (whole.maxGrams ?? whole.referenceGrams)) : 0;
   const rawGrams = whole ? Math.max(count * whole.referenceGrams, roundPurchase(minRawGrams)) : roundPurchase(minRawGrams);
-  const estimatedCookedGrams = Math.floor(rawGrams * cut.yield.percent / 100);
-  const estimatedSurplusGrams = estimatedCookedGrams - cookedTargetGrams;
-  const estimatedPortions = Math.floor(estimatedCookedGrams / cookedGramsPerPerson);
   const pieces = whole ? {
     count,
     label: count === 1 ? whole.singular : whole.plural,
@@ -46,9 +84,36 @@ export function calculateFreeMeat(cutId: string, guests: number, withSides: bool
     maxGrams: whole.maxGrams ?? whole.referenceGrams,
   } : null;
   return {
-    cookedGramsPerPerson, cookedTargetGrams, cookedTargetLabel: formatWeight(cookedTargetGrams),
-    minRawGrams, rawGrams, purchaseLabel: formatWeight(rawGrams), pieces,
-    estimatedCookedGrams, estimatedCookedLabel: cookedLabel(estimatedCookedGrams), estimatedPortions,
-    estimatedSurplusGrams, estimatedSurplusLabel: cookedLabel(estimatedSurplusGrams), manual: manualGrams !== undefined,
+    ...estimate(rawGrams, percent, cookedGramsPerPerson, manualGrams !== undefined, guests),
+    mode: "buy" as const, minRawGrams, pieces,
   };
+}
+
+/** Start with the actual weight on the scale. Never round it up to a whole piece. */
+export function calculateAvailableMeat(cutId: string, rawGrams: number, withSides: boolean, manualGrams?: number, context: MeatContext = {}) {
+  const cut = getMeatCut(cutId);
+  if (!cut || !Number.isInteger(rawGrams) || rawGrams < 1 || rawGrams > MAX_RAW_GRAMS
+    || (manualGrams !== undefined && !validManualPortion(manualGrams))) return null;
+  const portion = manualGrams ?? suggestedGrams(cut, withSides);
+  return {
+    ...estimate(rawGrams, meatYield(cut, context).percent, portion, manualGrams !== undefined),
+    mode: "available" as const, pieces: null, trimmed: !!(context.trimmed && cut.trimmedYield),
+  };
+}
+
+export type MeatPlan = NonNullable<ReturnType<typeof calculateFreeMeat | typeof calculateAvailableMeat>>;
+
+export function portionCount(count: number) {
+  return count === 1 ? "1 porción" : `${count} porciones`;
+}
+
+export function rawDescription(cut: QuickCook, trimmed = false) {
+  if (cut.trimmedYield) return trimmed ? "en crudo, ya recortado" : "en crudo, antes de recortar";
+  return cut.boneIn ? "en crudo con hueso" : "en crudo";
+}
+
+export function availableSummary(plan: MeatPlan, cut: QuickCook) {
+  const raw = rawDescription(cut, plan.mode === "available" && plan.trimmed);
+  const serves = plan.guests ? portionCount(plan.guests) : "menos de una porción";
+  return `Dispones de ${plan.purchaseLabel} ${raw}: ${serves} de ${plan.cookedGramsPerPerson} g cocidos.`;
 }

@@ -12,12 +12,12 @@ import type { SheetPosition } from "./printable-sheet";
 const RecipeSheet = lazy(() => importWithRecovery("recipe-sheet", () => import("./recipe-sheet")));
 import { productionProducts } from "../data/production-products";
 import FirePlanner from "./fire-planner";
-import QuickFirePlanner from "./quick-fire-planner";
+import QuickFirePlanner, { type CookSelection } from "./quick-fire-planner";
 import { PORK_RIB_OVEN_WINDOW_LABEL } from "./quick-fire-estimate";
 import type { Configuration } from "./fire-plan-model";
 import IngredientLab from "./deferred-lab";
 import FireAlmanac from "./deferred-almanac";
-import { calculateFreeMeat } from "./meat-portion";
+import { batchServings, calculateAvailableMeat, calculateFreeMeat, parseRawGrams, type MeatMode, type WeightDraft } from "./meat-portion";
 import MeatCalculator from "./meat-calculator";
 import { isPortalHash, PORTAL_SECTIONS, usePortalNavigation } from "./portal-navigation";
 import "./connected-cooking.css";
@@ -61,22 +61,27 @@ export default function StaticPortal() {
   const searchInput = useRef<HTMLInputElement>(null);
   const [recipePage, setRecipePage] = useState(1);
   const browsingRecipePage = useRef(1);
-  const [caseId, setCaseId] = useState(DEFAULT_QUICK_COOK_ID);
+  const [selection, setSelection] = useState<CookSelection>({ id: DEFAULT_QUICK_COOK_ID });
   const [linkedFireConfiguration, setLinkedFireConfiguration] = useState<Configuration>();
-  const [ovenRequest, setOvenRequest] = useState<number>();
   // Until someone sets a group size, the selected recipe's reference batch is the plan.
   const [guestOverride, setGuests] = useState<string | null>(null);
+  const [meatMode, setMeatMode] = useState<MeatMode>("buy");
+  const [weights, setWeights] = useState<Record<string, WeightDraft>>({});
   const [withSides, setWithSides] = useState(true);
   const [portions, setPortions] = useState<Record<string, string>>({});
   const { headerRef, menuRef, currentSection, goToSection, followSectionLink } = usePortalNavigation();
   const sheet = sheets.at(-1);
   const sheetParent = sheets.at(-2);
-  const activeCase = getQuickCook(caseId) ?? QUICK_COOKS[0];
-  const guestDraft = guestOverride ?? String(activeCase.recipeBatch.servings);
-  const guests = guestDraft === "" ? NaN : Number(guestDraft);
+  const activeCase = getQuickCook(selection.id) ?? QUICK_COOKS[0];
+  const guestDraft = guestOverride ?? String(batchServings(activeCase, selection.variant));
+  const weight = weights[activeCase.id] ?? { value: "", unit: "kg" };
   const portion = portions[activeCase.id] ?? "";
-  const purchase = calculateFreeMeat(activeCase.id, guests, withSides, portion === "" ? undefined : Number(portion));
-  const customPlan = guestOverride !== null || !withSides || portion !== "";
+  const manualGrams = portion === "" ? undefined : Number(portion);
+  const available = meatMode === "available";
+  const purchase = available
+    ? calculateAvailableMeat(activeCase.id, parseRawGrams(weight) ?? NaN, withSides, manualGrams, { variant: selection.variant, trimmed: weight.trimmed })
+    : calculateFreeMeat(activeCase.id, Number(guestDraft), withSides, manualGrams, selection.variant);
+  const customPlan = available || guestOverride !== null || !withSides || portion !== "";
   const { matches: filteredRecipes, suggestions, outsideGroup } = useMemo(
     () => searchRecipes(search, recipeFilter), [recipeFilter, search],
   );
@@ -116,6 +121,8 @@ export default function StaticPortal() {
 
   function commitSheets(next: SheetFrame[]) {
     const current = next.at(-1);
+    // Use the actual destination, including an earlier recipe restored from a product.
+    if (current?.kind === "recipe") chooseCook(current.recipe.id, current.variant);
     const url = new URL(window.location.href);
     if (current?.kind === "product") url.searchParams.set(PRODUCT_SHEET_PARAM, current.product.details.productCode);
     else url.searchParams.delete(PRODUCT_SHEET_PARAM);
@@ -130,13 +137,12 @@ export default function StaticPortal() {
     goToSection("recetas");
   }
 
-  function chooseCook(id: string) {
-    if (id === caseId || !getQuickCook(id)) return;
-    setCaseId(id);
+  function chooseCook(id: string, variant?: RecipeVariant) {
+    if ((id === selection.id && variant === selection.variant) || !getQuickCook(id)) return;
+    setSelection({ id, variant });
   }
 
   function showSheet(next: Sheet, from?: SheetPosition, trigger?: HTMLElement) {
-    if (next.kind === "recipe") chooseCook(next.recipe.id);
     if (!from || !sheet) {
       sheetTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       commitSheets([next]);
@@ -148,8 +154,11 @@ export default function StaticPortal() {
   }
 
   function backToSheet() {
-    if (sheetParent?.kind === "recipe") chooseCook(sheetParent.recipe.id);
     commitSheets(sheets.slice(0, -1));
+  }
+
+  function openSelectedRecipe(recipeId: number) {
+    openRecipe(recipeId, undefined, undefined, selection.variant);
   }
 
   function openRecipe(recipeId: number, productScrollTop?: number, trigger?: HTMLElement, variant?: RecipeVariant) {
@@ -358,24 +367,26 @@ export default function StaticPortal() {
 
       <section className="meat-section" id="carne" aria-labelledby="meat-title">
         <div className="meat-heading">
-          <p className="section-index">PARA LA COMPRA</p>
+          <p className="section-index">01 — PLANEA LAS PORCIONES</p>
           <h2 id="meat-title">Calculador de carne</h2>
-          <p>Elige la preparación y cuántas personas van a comer. Separa cuánto servir cocido de cuánto comprar en crudo.</p>
+          <p>Calcula cuánto comprar o para cuántas personas alcanza la carne que ya tienes.</p>
         </div>
-        <MeatCalculator caseId={activeCase.id} guestDraft={guestDraft} guests={guests} withSides={withSides} portion={portion}
+        <MeatCalculator cut={activeCase} variant={selection.variant} mode={meatMode} result={purchase}
+          weight={weight} onWeightChange={next => setWeights(all => ({ ...all, [activeCase.id]: next }))} onModeChange={setMeatMode}
+          guestDraft={guestDraft} withSides={withSides} portion={portion}
           onCaseChange={chooseCook} onGuestsChange={setGuests} onSidesChange={setWithSides} onPortionChange={value => setPortions(all => ({ ...all, [activeCase.id]: value }))}
-          onOpenRecipe={openRecipe} onOpenFuel={() => openCookTool("planificador")} onOpenProduct={openProduct} />
+          onOpenRecipe={openSelectedRecipe} onOpenFuel={() => openCookTool("planificador")} onOpenProduct={openProduct} />
       </section>
 
       <section id="planificador" aria-label="Calculador de combustible">
-        <QuickFirePlanner caseId={activeCase.id} guests={guests} cookTime={recipeTimes[activeCase.recipeId]}
-          purchaseRawGrams={purchase?.rawGrams} groupNeedsReview={customPlan && !purchase} ovenRequest={ovenRequest}
+        <QuickFirePlanner selection={selection} plan={purchase} cookTime={recipeTimes[activeCase.recipeId]}
+          groupNeedsReview={customPlan && !purchase} available={available}
           onCaseChange={chooseCook} onOpenMeat={() => openCookTool("carne")}
           onOpenAdvanced={configuration => {
             setLinkedFireConfiguration(configuration);
             goToSection("planificador-avanzado");
           }}
-          onOpenRecipe={(id, variant) => openRecipe(id, undefined, undefined, variant)} />
+          onOpenRecipe={openSelectedRecipe} />
         <details id="planificador-avanzado" className="advanced-fire-editor">
           <summary>Planificador avanzado</summary>
           <FirePlanner sectionId="fire-plan-editor" linkedConfiguration={linkedFireConfiguration} />
@@ -411,11 +422,8 @@ export default function StaticPortal() {
           returnFocus={sheetTrigger.current} onOpenRecipe={openRecipe} onClose={() => commitSheets([])}
           onBack={sheetParent ? backToSheet : undefined} />}
         {sheet?.kind === "recipe" && <RecipeSheet key={sheetKey(sheet)} cook={sheet.recipe} variant={sheet.variant} restore={sheet.restore}
-          returnFocus={sheetTrigger.current} guestPlan={customPlan && purchase ? { guests, purchase } : undefined}
-          onOpenMeat={() => openCookTool("carne")} onOpenFuel={() => {
-            if (sheet.variant === "horno") setOvenRequest(current => (current ?? 0) + 1);
-            openCookTool("planificador");
-          }}
+          returnFocus={sheetTrigger.current} guestPlan={customPlan && purchase ? purchase : undefined}
+          onOpenMeat={() => openCookTool("carne")} onOpenFuel={() => openCookTool("planificador")}
           onClose={sheetParent ? backToSheet : () => commitSheets([])} onBack={sheetParent ? backToSheet : undefined} onOpenBlend={openProduct} />}
       </Suspense></AsyncBoundary>
     </main>

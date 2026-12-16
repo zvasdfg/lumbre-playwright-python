@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
 import { getQuickCook, QUICK_COOK_GROUPS, QUICK_COOKS } from "../data/quick-cooks";
 import { fuelLabels, goalLabels, methodLabels, type Configuration } from "./fire-plan-model";
-import { formatWeight } from "./meat-portion";
+import { availableSummary, formatWeight, rawDescription, type MeatPlan } from "./meat-portion";
+import type { RecipeVariant } from "./recipe-search";
 import {
   DEFAULT_QUICK_FIRE_EQUIPMENT, estimateQuickFire, KAMADO_FUEL_SOURCE, OFFSET_STARTUP_SOURCE,
   PORK_RIB_OVEN_PROFILE, PORK_RIB_OVEN_SOURCE, PORK_RIB_OVEN_WINDOW_LABEL, QUICK_FIRE_EQUIPMENT,
@@ -9,16 +10,17 @@ import {
 } from "./quick-fire-estimate";
 import "./quick-fire-planner.css";
 
+export type CookSelection = { id: string; variant?: RecipeVariant };
+
 type Props = {
-  caseId: string;
-  guests: number;
+  selection: CookSelection;
+  plan: MeatPlan | null;
+  available: boolean;
   cookTime?: string;
-  purchaseRawGrams?: number;
   groupNeedsReview?: boolean;
-  ovenRequest?: number;
-  onCaseChange: (id: string) => void;
+  onCaseChange: (id: string, variant?: RecipeVariant) => void;
   onOpenMeat: () => void;
-  onOpenRecipe: (id: number, variant?: "horno") => void;
+  onOpenRecipe: (id: number) => void;
   onOpenAdvanced: (configuration: Configuration) => void;
 };
 
@@ -29,27 +31,24 @@ const durationLabel = (hours: number) => {
   return [whole ? `${whole} h` : "", minutes % 60 ? `${minutes % 60} min` : ""].filter(Boolean).join(" ");
 };
 
-export default function QuickFirePlanner({ caseId, guests, cookTime, purchaseRawGrams, groupNeedsReview, ovenRequest, onCaseChange, onOpenMeat, onOpenRecipe, onOpenAdvanced }: Props) {
+export default function QuickFirePlanner({ selection, plan, cookTime, available, groupNeedsReview, onCaseChange, onOpenMeat, onOpenRecipe, onOpenAdvanced }: Props) {
   const id = useId();
   const [equipment, setEquipment] = useState<QuickFireEquipment>(DEFAULT_QUICK_FIRE_EQUIPMENT);
-  const [ribChoice, setRibChoice] = useState({ oven: false, request: ovenRequest });
-  const [confirmed, setConfirmed] = useState("");
-  const preparation = getQuickCook(caseId);
+  // A setup confirmation belongs to this selection, not a previous visit to the same cut.
+  const [confirmed, setConfirmed] = useState<CookSelection>();
+  const preparation = getQuickCook(selection.id);
   const ribOptions = preparation?.id === "costilla-cerdo";
-  // A new request comes from an explicitly opened oven recipe, not an equipment choice.
-  const ovenVariant = ribOptions && (ribChoice.request === ovenRequest ? ribChoice.oven : ovenRequest !== undefined);
+  const ovenVariant = ribOptions && selection.variant === "horno";
   const profile = ovenVariant ? PORK_RIB_OVEN_PROFILE : preparation?.fire;
-  const key = `${caseId}:${equipment}:${ovenVariant ? "hornear" : "base"}`;
   const ungated = profile ? estimateQuickFire(profile, equipment) : undefined;
-  const result = profile && ungated?.kind === "confirmation" && key === confirmed
+  const result = profile && ungated?.kind === "confirmation" && selection === confirmed
     ? estimateQuickFire(profile, equipment, true) : ungated;
   const budgetTime = profile ? durationLabel(profile.hours) : "";
   const cookWindow = ovenVariant ? PORK_RIB_OVEN_WINDOW_LABEL : cookTime ?? budgetTime;
   const hasBudget = result?.kind === "budget" || result?.kind === "briquettes";
   const referenceGrams = preparation?.recipeBatch.rawGrams;
-  const hasPurchase = purchaseRawGrams != null && guests > 0;
-  const sameBatch = hasPurchase && purchaseRawGrams === referenceGrams;
-  const biggerBatch = hasPurchase && referenceGrams != null && purchaseRawGrams > referenceGrams;
+  const sameBatch = plan && plan.rawGrams === referenceGrams && !(plan.mode === "available" && plan.trimmed);
+  const biggerBatch = plan && referenceGrams != null && plan.rawGrams > referenceGrams;
   const transfer = result?.kind === "budget" || result?.kind === "briquettes" || result?.kind === "confirmation" ? result.configuration : undefined;
 
   return <div className="quick-fire" data-testid="quick-fire-planner">
@@ -60,9 +59,7 @@ export default function QuickFirePlanner({ caseId, guests, cookTime, purchaseRaw
     <div className="quick-fire-grid">
       <div className="quick-fire-controls">
         <label htmlFor={`${id}-prep`}>Preparación</label>
-        <select id={`${id}-prep`} value={preparation?.id ?? ""} onChange={event => {
-          setRibChoice({ oven: false, request: ovenRequest }); setConfirmed(""); onCaseChange(event.target.value);
-        }}>
+        <select id={`${id}-prep`} value={preparation?.id ?? ""} onChange={event => onCaseChange(event.target.value)}>
           {!preparation && <option value="">Elige qué cocinar</option>}
           {QUICK_COOK_GROUPS.map(group => <optgroup label={group} key={group}>
             {QUICK_COOKS.filter(item => item.group === group).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
@@ -71,19 +68,19 @@ export default function QuickFirePlanner({ caseId, guests, cookTime, purchaseRaw
         {ribOptions && <>
           <label htmlFor={`${id}-variant`}>Cómo preparar el costillar</label>
           <select id={`${id}-variant`} value={ovenVariant ? "hornear" : "ahumar"} onChange={event => {
-            setRibChoice({ oven: event.target.value === "hornear", request: ovenRequest }); setConfirmed("");
+            onCaseChange(selection.id, event.target.value === "hornear" ? "horno" : undefined);
           }}>
             <option value="ahumar">Ahumar</option><option value="hornear">Hornear sin humo</option>
           </select>
         </>}
         <label htmlFor={`${id}-equipment`}>Equipo</label>
         <select id={`${id}-equipment`} value={equipment} onChange={event => {
-          setEquipment(event.target.value as QuickFireEquipment); setConfirmed("");
+          setEquipment(event.target.value as QuickFireEquipment); setConfirmed(undefined);
         }}>
           {Object.entries(QUICK_FIRE_EQUIPMENT).map(([value, choice]) => <option key={value} value={value}>{choice.label}</option>)}
         </select>
         {ungated?.kind === "confirmation" && <label className="quick-fire-confirm">
-          <input type="checkbox" checked={confirmed === key} onChange={event => setConfirmed(event.target.checked ? key : "")} />
+          <input type="checkbox" checked={confirmed === selection} onChange={event => setConfirmed(event.target.checked ? selection : undefined)} />
           <span>{ungated.label}</span>
         </label>}
       </div>
@@ -111,14 +108,16 @@ export default function QuickFirePlanner({ caseId, guests, cookTime, purchaseRaw
             <div><dt>Temperatura del equipo</dt><dd>{profile.tempC} °C</dd></div>
             <div><dt>Cocción orientativa</dt><dd>{cookWindow}</dd>{hasBudget && budgetTime !== cookWindow && <small>Combustible previsto para {budgetTime}.</small>}</div>
           </dl>
-          {hasPurchase && <p className="quick-fire-note">Compra para {guests} {guests === 1 ? "persona" : "personas"}: {formatWeight(purchaseRawGrams)} en crudo{preparation.boneIn ? " con hueso" : ""}{sameBatch ? " (tanda de referencia)" : ""}.</p>}
-          {!sameBatch && <p className="quick-fire-note">Tanda de referencia: {formatWeight(preparation.recipeBatch.rawGrams)} en crudo.
-            {biggerBatch && (transfer ? <> Si no cabe la compra en una tanda, <a href="#planificador-avanzado" onClick={event => {
+          {plan && <p className="quick-fire-note">{plan.mode === "available" ? availableSummary(plan, preparation) :
+            <>Compra para {plan.guests} {plan.guests === 1 ? "persona" : "personas"}: {plan.purchaseLabel} {rawDescription(preparation)}{sameBatch ? " (tanda de referencia)" : ""}.</>}</p>}
+          {!sameBatch && <p className="quick-fire-note">Tanda de referencia: {formatWeight(preparation.recipeBatch.rawGrams)} {rawDescription(preparation)}.
+            {available && plan && <> El tiempo corresponde a la receta base, no se ajusta al peso.</>}
+            {biggerBatch && (transfer ? <> Si no cabe {available ? "la carne" : "la compra"} en una tanda, <a href="#planificador-avanzado" onClick={event => {
               event.preventDefault(); onOpenAdvanced({ ...transfer });
             }}>ajusta la duración en el planificador avanzado</a>.</> : result.kind === "electric"
               ? " Para cocinar por tandas, revisa la capacidad de tu horno. El planificador avanzado no calcula hornos eléctricos."
               : " Para planear varias tandas, primero verifica un equipo compatible con esta preparación.")}</p>}
-          {groupNeedsReview && <p className="quick-fire-note">El cálculo de compra quedó incompleto. Esta estimación sigue siendo para la tanda de referencia. <a href="#carne">Revisar el grupo y la porción</a>.</p>}
+          {groupNeedsReview && <p className="quick-fire-note">{available ? "Falta completar el cálculo de porciones." : "El cálculo de compra quedó incompleto."} Esta estimación sigue siendo para la tanda de referencia. <a href="#carne">{available ? "Revisar el peso y la porción" : "Revisar el grupo y la porción"}</a>.</p>}
           {ovenVariant && <p className="quick-fire-note">Referencia para un costillar de 0.9–1.8 kg. Comprueba la temperatura interna y que esté tierno.</p>}
           {(ovenVariant || result.kind === "budget" || result.kind === "briquettes") && <details className="quick-fire-details">
             <summary>Supuestos y fuentes</summary>
@@ -137,7 +136,7 @@ export default function QuickFirePlanner({ caseId, guests, cookTime, purchaseRaw
     </div>
     <div className="quick-fire-actions">
       <button type="button" className="action-red" onClick={onOpenMeat}>Calcular carne</button>
-      {preparation && <button type="button" className="action-red" onClick={() => onOpenRecipe(preparation.recipeId, ovenVariant ? "horno" : undefined)}>Ver receta</button>}
+      {preparation && <button type="button" className="action-red" onClick={() => onOpenRecipe(preparation.recipeId)}>Ver receta</button>}
     </div>
   </div>;
 }

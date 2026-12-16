@@ -6,15 +6,18 @@ portal conserva la preparación, personas, inclusión de guarniciones y
 porción manual mientras navegas. Cada preparación conserva su porción manual
 mientras dura la visita. No se transfieren datos de cálculo a Tiendanube.
 
-- **Carne.** La meta es peso cocido comestible, sin hueso. Se divide entre el
-  rendimiento del corte para estimar la compra, redondeando a 50 g o a piezas
-  completas. La [guía de compra USDA](https://foodbuyingguide.fns.usda.gov/Appendix/ResourceAppendixB)
-  separa esos dos pesos; la [tabla 2 de University of Georgia Extension](https://openscholar.uga.edu/nanna/record/24508/files/B1039.pdf#page=16)
-  muestra varios tamaños de porción cocida para parrilladas. El valor inicial
-  de Lumbre es 150 g cocidos por persona con guarniciones (110 g para
-  hamburguesa), editable. No es una ración oficial ni un rendimiento medido
-  en cocina. Los factores y sus fuentes se muestran en «Cómo se calculó».
-  El chorizo sigue siendo opcional y no modifica el peso de res.
+- **Carne · Voy a comprar.** Personas × gramos comestibles por adulto = meta
+  de servicio. Se divide entre el rendimiento neto y se compra hacia arriba en
+  pasos de 50 g o en piezas completas. La meta no es todo lo que rinde la
+  compra: el excedente no es merma.
+- **Carne · Ya tengo la carne.** Peso crudo disponible × rendimiento = carne
+  cocida comestible. Las porciones completas se cuentan hacia abajo, antes de
+  redondear las etiquetas. Admite gramos enteros o kg con punto o coma y hasta
+  tres decimales (1 g a 500 kg). No se completa el peso hasta la siguiente
+  pieza. El peso y la unidad se conservan por corte durante la visita. Al
+  cambiar de modo se recupera el grupo sin sobrescribirlo con ese resultado.
+  Las guarniciones usan el número de porciones completas; si no alcanza para
+  una, no se anuncia una lista para cero personas. El chorizo es opcional.
 - **Fuego.** La vista rápida solo pide preparación y equipo, y ofrece ahumar
   u hornear para el costillar de cerdo. Usa un kettle de 57 cm con briquetas
   por defecto, las referencias Weber cuando corresponden y los rangos
@@ -44,3 +47,33 @@ herramienta independiente y no cambia al seleccionar un platillo.
 Los números de ficha identifican entradas del portal, no expedientes de
 producción. Las estimaciones de uso no sustituyen pruebas de cocina ni validación
 de rendimientos.
+
+## Criterios de porcionado y rendimiento · revisión local 2026-12-16
+
+Los datos por preparación viven en `portal/data/quick-cooks.ts`. El porcentaje
+relaciona peso crudo de entrada y carne cocida comestible: no se vuelve a
+descontar el hueso, la grasa o la cocción. Cuando solo existe un rendimiento
+neto, no se inventa un desglose. «Cómo se calculó» identifica el corte, la
+fuente y las aproximaciones. Los valores son de planeación, no garantías.
+
+- Para cortes limpios a la parrilla se usan las [tablas de cocción del USDA](https://www.ars.usda.gov/ARSUserFiles/80400525/Data/retn/USDA_CookingYields_MeatPoultry.pdf).
+  Para pollo, pavo, pescado, camarón y espaldilla, la
+  [guía de compra del USDA](https://foodbuyingguide.fns.usda.gov/files/Reports/USDA_FBG_Section1_MeatsAndMeatAlternatesYieldTable.pdf).
+  La pechuga usa el solomillo como aproximación; las piezas de pollo incluyen
+  piel y el pavo no. El camarón se pesa pelado y desvenado, sin hielo.
+- La [placa de res ahumada](https://www.nationalbeef.com/wp-content/uploads/2025/10/Project-BBQ_OpportunityGuide_ShortRibs.pdf#page=4)
+  usa el rendimiento deshuesado. Para brisket se distingue el [peso entero antes del recorte](https://meat.tamu.edu/texas-bbq/meat-selection/)
+  del [peso ya recortado](https://www.iastatedigitalpress.com/mmb/article/18281/galley/16328/view/#page=7).
+  En costillar de cerdo ambos métodos son aproximaciones: el ahumado se
+  contrasta con [porciones de costillar de lomo de Weber](https://www.weber.com/US/en/blog/grilling-inspiration/best-on-the-block-baby-back-ribs/weber-29701.html);
+  el horno usa como referencia las costillas tipo spareribs de la guía de compra,
+  no una medición específica de la receta de lomo.
+- Las sugerencias por adulto toman como orientación [porciones de servicio BBQ](https://www.harpersbbq.com/catering.html)
+  y [eventos con o sin guarniciones](https://www.angrymoosebbq.com/blog/how-much-bbq-per-person-catering/).
+  Con acompañamientos se proponen 150–180 g; sin ellos, 225 g. Hamburguesas:
+  100 g cocidos (sencilla) o 200 g (doble). La opción abundante de 250 g es
+  una preferencia de planeación, no una recomendación nutricional. Cualquier
+  porción manual sustituye a la sugerencia, no se multiplica de nuevo.
+- Recetario y Fuego comparten el cálculo activo. La receta impresa conserva
+  su tanda de referencia. Ni las horas de cocción ni el combustible se
+  multiplican por persona o por kg.

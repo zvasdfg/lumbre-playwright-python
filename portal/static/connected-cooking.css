@@ -75,7 +75,7 @@
     gap: var(--cook-gap);
     align-items: start;
   }
-  #carne .meat-field :is(input, select, textarea),
+  #carne .meat-field :is(input:not([type="checkbox"]), select, textarea),
   #planificador .quick-fire-controls select {
     width: 100%;
     min-width: 0;
@@ -86,6 +86,15 @@
     background: var(--cook-field-paper, #fff);
     color: inherit;
     font: 400 1rem/1.35 var(--font-mulish), sans-serif;
+  }
+  /* Wrap native labels where supported; Firefox forces a single line when closed. */
+  #carne .meat-field select,
+  #planificador .quick-fire-controls select,
+  #laboratorio .lab-toolbar select {
+    white-space: normal;
+    text-overflow: ellipsis;
+    padding-block: 0;
+    height: max(48px, calc(2lh + 2px));
   }
   :is(#carne, #recetas) :is(a, button, input, select, summary, textarea):focus-visible,
   #planificador .quick-fire :is(a, button, input, select, summary):focus-visible,

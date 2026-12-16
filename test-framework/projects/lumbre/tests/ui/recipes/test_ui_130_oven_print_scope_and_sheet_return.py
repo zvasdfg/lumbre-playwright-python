@@ -29,6 +29,7 @@ def test_oven_sheet_and_print_context(portal):
     meat = page.locator("#carne")
     meat.get_by_label("Personas", exact=True).fill("8")
     meat.get_by_role("button", name="Ver receta", exact=True).click()
+    expect(recipe.locator(".recipe-sheet-meta")).to_contain_text("1 h 30 min–2 h en horno")
     expect(recipe.get_by_role("button", name="Imprimir receta base", exact=True)).to_be_visible()
     expect(recipe.get_by_role("region", name="Herramientas para esta receta")).to_contain_text("8 personas")
     page.emulate_media(media="print")

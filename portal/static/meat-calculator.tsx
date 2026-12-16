@@ -1,20 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { productionProducts } from "../data/production-products.ts";
-import { calculateFreeMeat, calculateSide, DEFAULT_MEAT_CUT, formatWeight, getMeatCut, MAX_GUESTS, MAX_PORTION_GRAMS, MEAT_CUTS, MIN_PORTION_GRAMS, suggestedGrams, validGuestCount, validManualPortion, WITHOUT_SIDES_PERCENT } from "./meat-portion.ts";
+import type { QuickCook } from "../data/quick-cooks.ts";
+import {
+  availableSummary, batchServings, calculateSide, formatWeight, MAX_GUESTS, MAX_PORTION_GRAMS,
+  MAX_RAW_GRAMS, MEAT_CUTS, meatYield, MIN_PORTION_GRAMS, parseRawGrams, portionCount,
+  rawDescription, suggestedGrams, validGuestCount, validManualPortion,
+  type MeatMode, type MeatPlan, type WeightDraft, type WeightUnit,
+} from "./meat-portion.ts";
 import "./meat-calculator.css";
 
 type MeatCalculatorProps = {
-  caseId: string;
+  cut: QuickCook;
+  variant?: "horno";
+  result: MeatPlan | null;
+  mode: MeatMode;
+  weight: WeightDraft;
+  onWeightChange: (weight: WeightDraft) => void;
+  onModeChange: (mode: MeatMode) => void;
   guestDraft: string;
-  guests: number;
   withSides: boolean;
   portion: string;
-  onCaseChange: (id: string) => void;
+  onCaseChange: (id: string, variant?: "horno") => void;
   onGuestsChange: (guests: string) => void;
   onSidesChange: (value: boolean) => void;
   onPortionChange: (value: string) => void;
   onOpenRecipe: (recipeId: number) => void;
-  onOpenFuel: (purchaseLabel: string) => void;
+  onOpenFuel: () => void;
   onOpenProduct?: (code: string) => void;
 };
 
@@ -22,28 +33,35 @@ const groups = [...new Set(MEAT_CUTS.map(cut => cut.group))];
 type Side = (typeof MEAT_CUTS)[number]["sides"][number];
 
 export default function MeatCalculator({
-  caseId, guestDraft, guests, withSides, portion, onCaseChange, onGuestsChange, onSidesChange, onPortionChange, onOpenRecipe, onOpenFuel, onOpenProduct,
+  cut, variant, result, mode, weight, onWeightChange, onModeChange, guestDraft, withSides, portion,
+  onCaseChange, onGuestsChange, onSidesChange, onPortionChange, onOpenRecipe, onOpenFuel, onOpenProduct,
 }: MeatCalculatorProps) {
-  const cut = getMeatCut(caseId || DEFAULT_MEAT_CUT) ?? MEAT_CUTS[0];
+  const available = mode === "available";
+  const trimmed = available && !!weight.trimmed;
+  const yieldInfo = meatYield(cut, { variant, trimmed });
+  const grams = parseRawGrams(weight);
+  const badWeight = weight.value !== "" && grams === null;
+  const guests = result?.guests ?? 0;
+  const servings = batchServings(cut, variant);
   const [extras, setExtras] = useState<Record<string, boolean>>({});
   const [copyFeedback, setCopyFeedback] = useState<{ text: string; copied: boolean } | null>(null);
   const manualCopyField = useRef<HTMLTextAreaElement>(null);
   const manualGrams = portion === "" ? undefined : Number(portion);
-  const validGuests = validGuestCount(guests);
+  const validGuests = validGuestCount(Number(guestDraft));
   const badPortion = manualGrams !== undefined && !validManualPortion(manualGrams);
-  const result = calculateFreeMeat(cut.id, guests, withSides, manualGrams);
   const recipeId = cut.recipeId;
   const productCode = cut.productCode;
   const product = productCode ? productionProducts.find(p => p.details.productCode === productCode) : undefined;
   const optionalId = (sideId: string) => `${cut.id}/${sideId}`;
   const included = (item: Side) => withSides && (!item.optional || !!extras[optionalId(item.id)]);
   const piecesLabel = result?.pieces ? `${result.pieces.count} ${result.pieces.label}` : undefined;
-  const rawLabel = cut.boneIn ? "peso crudo con hueso" : "peso crudo";
-  const showRecipeBatch = result && (guests !== cut.recipeBatch.servings || result.rawGrams !== cut.recipeBatch.rawGrams);
-  const shoppingText = result ? [
-    `${cut.label} · ${guests} ${guests === 1 ? "persona" : "personas"}`,
-    `Comprar: ${result.purchaseLabel} · ${rawLabel}${piecesLabel ? ` (${piecesLabel})` : ""}`,
-    `Para servir: ${result.cookedTargetLabel} de carne cocida comestible`,
+  const rawLabel = rawDescription(cut, trimmed);
+  const showRecipeBatch = !available && result && (guests !== servings || result.rawGrams !== cut.recipeBatch.rawGrams);
+  const shoppingText = result && guests > 0 ? [
+    `${cut.label}${cut.ovenYield ? (variant === "horno" ? " al horno" : " ahumado") : ""} · ${guests} ${guests === 1 ? "persona" : "personas"}`,
+    available ? availableSummary(result, cut) : `Comprar: ${result.purchaseLabel} ${rawLabel}${piecesLabel ? ` (${piecesLabel})` : ""}`,
+    `Rendimiento estimado: ${result.estimatedCookedLabel} de carne cocida comestible`,
+    `Para servir: ${result.cookedTargetLabel} de carne cocida comestible (${result.cookedGramsPerPerson} g por persona)`,
     ...cut.sides.filter(included).map(item => `${item.label}: ${calculateSide(item, guests)}`),
   ].join("\n") : "";
   const feedback = copyFeedback?.text === shoppingText ? copyFeedback : null;
@@ -67,6 +85,12 @@ export default function MeatCalculator({
   return <div className="meat-calculator">
     <div className="meat-layout">
       <div className="meat-inputs">
+        <div className="meat-modes" role="radiogroup" aria-label="Qué quieres calcular">
+          {(["buy", "available"] as const).map(value => <label key={value}>
+            <input type="radio" name="meat-mode" checked={mode === value} onChange={() => onModeChange(value)} />
+            <span>{value === "buy" ? "Voy a comprar" : "Ya tengo la carne"}</span>
+          </label>)}
+        </div>
         <div className="meat-field">
           <label htmlFor="meat-cut">Preparación</label>
           <select id="meat-cut" value={cut.id} onChange={e => onCaseChange(e.currentTarget.value)}>
@@ -75,13 +99,44 @@ export default function MeatCalculator({
             </optgroup>)}
           </select>
         </div>
-        <div className="meat-field">
+        {cut.ovenYield && <div className="meat-field">
+          <label htmlFor="meat-method">Cocción del costillar</label>
+          <select id="meat-method" value={variant === "horno" ? "hornear" : "ahumar"}
+            onChange={e => onCaseChange(cut.id, e.currentTarget.value === "hornear" ? "horno" : undefined)}>
+            <option value="ahumar">Ahumar</option><option value="hornear">Hornear sin humo</option>
+          </select>
+        </div>}
+        {available ? <div className="meat-field">
+          <label htmlFor="meat-weight">Peso crudo disponible{cut.boneIn ? " con hueso" : ""}</label>
+          <div className="meat-weight-input">
+            <input id="meat-weight" type="text" inputMode={weight.unit === "kg" ? "decimal" : "numeric"}
+              value={weight.value} placeholder={`Ej. ${cut.recipeBatch.rawGrams / (weight.unit === "kg" ? 1000 : 1)}`}
+              aria-invalid={badWeight} aria-describedby={badWeight ? "meat-weight-error" : "meat-weight-help"}
+              onChange={e => onWeightChange({ ...weight, value: e.currentTarget.value })} />
+            <select id="meat-unit" aria-label="Unidad de peso" value={weight.unit} onChange={e => {
+              const unit = e.currentTarget.value as WeightUnit;
+              onWeightChange({ ...weight, unit, value: grams === null ? weight.value : String(grams / (unit === "kg" ? 1000 : 1)) });
+            }}>
+              <option value="kg">kg</option><option value="g">g</option>
+            </select>
+          </div>
+          {badWeight ? <p id="meat-weight-error">Escribe {weight.unit === "kg" ? `de 0.001 a ${MAX_RAW_GRAMS / 1000} kg, con hasta tres decimales` : `de 1 a ${MAX_RAW_GRAMS} g, sin decimales`}.</p> :
+            <p className="meat-note" id="meat-weight-help">{cut.trimmedYield
+              ? (trimmed ? "Pesa el brisket después de limpiarlo, antes de ahumar." : "Usa el peso del brisket antes de limpiarlo.")
+              : cut.boneIn ? "Suma el peso de todas las piezas, incluidos los huesos."
+              : cut.id === "camaron-limpio" ? "Pesa los camarones sin cabeza, cáscara ni hielo."
+              : "Pesa únicamente la carne cruda, sin hueso ni acompañamientos."}</p>}
+          {cut.trimmedYield && <label className="meat-check">
+            <input type="checkbox" checked={trimmed} onChange={e => onWeightChange({ ...weight, trimmed: e.currentTarget.checked })} />
+            <span>Ya recorté el brisket</span>
+          </label>}
+        </div> : <div className="meat-field">
           <label htmlFor="meat-guests">Personas</label>
           <input id="meat-guests" type="number" inputMode="numeric" min="1" max={MAX_GUESTS} step="1"
             value={guestDraft} onChange={e => onGuestsChange(e.currentTarget.value)}
             aria-invalid={!validGuests} aria-describedby={!validGuests ? "meat-guests-error" : undefined} />
           {!validGuests && <p id="meat-guests-error">Escribe un número entero entre 1 y {MAX_GUESTS}.</p>}
-        </div>
+        </div>}
         <label className="meat-check">
           <input type="checkbox" checked={withSides} onChange={e => onSidesChange(e.currentTarget.checked)} />
           <span>Incluir acompañamientos</span>
@@ -94,43 +149,53 @@ export default function MeatCalculator({
               max={MAX_PORTION_GRAMS} step="1" placeholder={String(suggestedGrams(cut, withSides))}
               value={portion} onChange={e => onPortionChange(e.currentTarget.value)} aria-invalid={badPortion}
               aria-describedby={badPortion ? "meat-portion-error" : "meat-portion-help"} />
-            {!badPortion && <p className="meat-note" id="meat-portion-help">Cuenta sólo la carne comestible, sin hueso. Vacío usa la sugerencia Lumbre. Tu porción manual no cambia al incluir o quitar acompañamientos.</p>}
+            {!badPortion && <p className="meat-note" id="meat-portion-help">Cuenta solo la carne, sin hueso. Si escribes una cantidad, se conserva aunque cambies los acompañamientos.</p>}
+            <div className="meat-presets">
+              <button type="button" onClick={() => onPortionChange("")}>Sugerida · {suggestedGrams(cut, withSides)} g</button>
+              <button type="button" onClick={() => onPortionChange("250")}>Abundante · 250 g</button>
+            </div>
           </div>
         </details>
         {badPortion && <p className="meat-note meat-portion-error" id="meat-portion-error">Escribe un número entero de {MIN_PORTION_GRAMS} a {MAX_PORTION_GRAMS} g.</p>}
       </div>
       <div className="meat-result" aria-labelledby="meat-result-title">
-        <h3 id="meat-result-title">Lista de compra</h3>
+        <h3 id="meat-result-title">{available ? "¿Para cuántos alcanza?" : "Lista de compra"}</h3>
         <div className="meat-purchase-summary" aria-live="polite" aria-atomic="true">
-          <p className="meat-amount">{result ? <><strong>{result.purchaseLabel}</strong> · {rawLabel}</> : validGuests ? "Revisa la porción para calcular." : "Completa el número de personas para calcular."}</p>
+          <p className="meat-amount">{!result
+            ? badPortion ? "Revisa la porción para calcular." : available ? "Ingresa el peso crudo para calcular." : "Completa el número de personas para calcular."
+            : available
+              ? guests ? <strong>{portionCount(guests)} {guests === 1 ? "completa" : "completas"}</strong> : "No alcanza para una porción completa."
+              : <><strong>{result.purchaseLabel}</strong> {rawLabel}</>}</p>
           {result && <>
-            {piecesLabel && <p className="meat-purchase-cut">{piecesLabel}</p>}
+            {piecesLabel && <p className="meat-purchase-cut">{piecesLabel}{result.pieces && result.pieces.count > 1 && <> de {formatWeight(result.pieces.referenceGrams)} aprox.</>}</p>}
             <dl className="meat-weight-facts">
-              <div><dt>Para servir a tu grupo</dt><dd>{result.cookedTargetLabel} cocidos</dd></div>
+              <div><dt>Carne cocida comestible</dt><dd>≈ {result.estimatedCookedLabel}{cut.boneIn && " sin hueso"}</dd></div>
+              {!available && <div><dt>Para servir a tu grupo</dt><dd>{result.cookedTargetLabel} cocidos</dd></div>}
               <div><dt>Por persona · {result.manual ? "manual" : "sugerencia"}</dt><dd>{result.cookedGramsPerPerson} g cocidos</dd></div>
             </dl>
-            {result.pieces && <p className="meat-note">
-              De la compra saldrían aprox. {result.estimatedCookedLabel} comestibles ({result.estimatedPortions} {result.estimatedPortions === 1 ? "porción" : "porciones"} completas con esta porción).
-              {result.estimatedSurplusGrams >= 50 && <> Podrían sobrar aprox. {result.estimatedSurplusLabel} cocidos después de servir a tu grupo.</>}
-            </p>}
+            <p className="meat-note">
+              Rendimiento estimado: {yieldInfo.percent} % del peso crudo{cut.boneIn ? ", una vez retirados los huesos" : ""}.
+              {guests > 0 && result.estimatedSurplusGrams >= 10 && <> Sobrante estimado: {result.estimatedSurplusLabel} tras servir {portionCount(guests)}.</>}
+              {!guests && <> Prueba una porción menor o agrega más carne.</>}
+            </p>
           </>}
         </div>
         <div className="meat-sides">
           <h4>Acompañamientos sugeridos</h4>
           {!!cut.sides.length && <>
-            {!withSides && <p className="meat-note">No incluidos en la lista de compra.</p>}
+            {!withSides && <p className="meat-note">{available ? "No incluidos en el cálculo." : "No incluidos en la lista de compra."}</p>}
             <ul>{cut.sides.map(item => <li key={item.id}>
               {item.optional ? <label className="meat-check meat-side-option">
                 <input type="checkbox" aria-label={item.label} disabled={!withSides} checked={included(item)}
                   onChange={e => setExtras({ ...extras, [optionalId(item.id)]: e.currentTarget.checked })} />
                 <span>{item.label} <small>· {included(item) ? "incluido" : "opcional, no incluido"}</small></span>
               </label> : <span>{item.label}</span>}
-              {validGuests && included(item) && <strong>{calculateSide(item, guests)}</strong>}
+              {guests > 0 && included(item) && <strong>{calculateSide(item, guests)}</strong>}
             </li>)}</ul>
           </>}
           {!cut.sides.length && <p className="meat-note">No hay acompañamientos documentados para esta preparación.</p>}
         </div>
-        {result && <>
+        {shoppingText && <>
           <button type="button" className="action-red" onClick={() => void copyShopping()}>Copiar lista</button>
           <p className="meat-note" role="status">{feedback ? (feedback.copied ? "Lista copiada." : "Copia la lista en el campo de abajo.") : ""}</p>
           {feedback && !feedback.copied && <label className="meat-field">
@@ -140,23 +205,25 @@ export default function MeatCalculator({
         </>}
         <details className="meat-assumptions">
           <summary>Cómo se calculó</summary>
-          <p>Con acompañamientos, Lumbre sugiere {cut.cookedGramsWithSides} g de carne cocida comestible por persona. Sin acompañamientos, la sugerencia aumenta un {WITHOUT_SIDES_PERCENT} %.</p>
-          <p>La compra se calcula dividiendo la meta cocida entre un rendimiento aproximado de {cut.yield.percent} %. Por peso, redondeamos hacia arriba en pasos de 50 g; para piezas enteras, comprueba el peso real en la tienda.</p>
-          <p>{cut.yield.basis} <a href={cut.yield.source.url} target="_blank" rel="noreferrer">{cut.yield.source.title}</a>.</p>
-          {cut.wholePiece && <p>La pieza de referencia para la compra es de {formatWeight(cut.wholePiece.referenceGrams)}
+          <p>Por adulto: {suggestedGrams(cut, true)} g cocidos con acompañamientos o {suggestedGrams(cut, false)} g sin ellos. Puedes ajustar la porción.</p>
+          <p>{available
+            ? "Multiplicamos el peso que ingresaste por el rendimiento y contamos sólo las porciones completas. No redondeamos la pieza ni el peso de entrada."
+            : "Dividimos la cantidad que quieres servir entre el rendimiento. Redondeamos la compra hacia arriba a 50 g o a piezas completas."}</p>
+          <p>De cada kilo crudo estimamos {yieldInfo.percent * 10} g comestibles. El resto incluye la merma de cocción{cut.boneIn ? ", los huesos" : ""} y los descartes, si los hay.</p>
+          <p>{yieldInfo.basis} <a href={yieldInfo.source.url} target="_blank" rel="noreferrer">{yieldInfo.source.title}</a>.</p>
+          {!available && cut.wholePiece && <p>La pieza de referencia para la compra es de {formatWeight(cut.wholePiece.referenceGrams)}
             {cut.wholePiece.minGrams && cut.wholePiece.maxGrams ? ` (referencia ${formatWeight(cut.wholePiece.minGrams)}–${formatWeight(cut.wholePiece.maxGrams)} por pieza)` : ""}.
-            {cut.wholePiece.source && <> <a href={cut.wholePiece.source.url} target="_blank" rel="noreferrer">{cut.wholePiece.source.title}</a>.</>}
+            {cut.wholePiece.source && cut.wholePiece.source !== yieldInfo.source && <> <a href={cut.wholePiece.source.url} target="_blank" rel="noreferrer">{cut.wholePiece.source.title}</a>.</>}
           </p>}
           <p>Son supuestos de planeación, no recomendaciones nutricionales ni rendimientos medidos.</p>
           {cut.note && <p>{cut.note}</p>}
-          <p>El peso servido cambia con la cocción, el recorte y el hueso.</p>
         </details>
       </div>
     </div>
-    {showRecipeBatch && <p className="meat-note meat-recipe-reference">Receta base: {formatWeight(cut.recipeBatch.rawGrams)} en crudo · {cut.recipeBatch.servings} porciones.</p>}
+    {showRecipeBatch && <p className="meat-note meat-recipe-reference">Receta base: {formatWeight(cut.recipeBatch.rawGrams)} {rawDescription(cut)} · {portionCount(servings)} con guarniciones.</p>}
     <nav className="meat-next" aria-label="Continuar con esta preparación">
       {typeof recipeId === "number" && <button type="button" className="action-red" onClick={() => onOpenRecipe(recipeId)}>Ver receta</button>}
-      <button type="button" className="action-red" disabled={!result} onClick={() => result && onOpenFuel(result.purchaseLabel)}>Calcular combustible</button>
+      <button type="button" className="action-red" disabled={!result} onClick={onOpenFuel}>Calcular combustible</button>
       {product && productCode && onOpenProduct && <button type="button" className="action-red" onClick={() => onOpenProduct(productCode)}>Ver {product.name.toLocaleLowerCase("es-MX")}</button>}
     </nav>
     {!cut.fire && <p className="meat-note">Esta preparación no precarga una estimación de combustible; elige equipo y horas en el calculador.</p>}

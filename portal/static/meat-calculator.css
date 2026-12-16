@@ -13,6 +13,44 @@
   background: #fff;
 }
 .meat-result { border-top: 2px solid var(--ember, #7b251b); }
+.meat-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 18px;
+  border: 1px solid var(--ember);
+}
+.meat-modes label { position: relative; display: grid; min-width: 0; }
+.meat-modes input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.meat-modes span, .meat-presets button {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  min-height: 46px;
+  text-align: center;
+  color: var(--ember);
+  background: #fff;
+  font: 800 .9375rem/1.25 var(--font-exo), sans-serif;
+}
+.meat-modes input:hover + span, .meat-presets button:hover { background: #f8eeeb; }
+.meat-modes input:checked + span { background: var(--ember); color: white; }
+.meat-modes input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px; }
+.meat-weight-input { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; gap: 8px; }
+#carne .meat-weight-input input { max-width: none; }
+#carne .meat-weight-input select { height: 48px; }
+.meat-field .meat-note { margin: 0; }
+.meat-presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.meat-presets button { border: 1px solid var(--ember); cursor: pointer; font-size: .875rem; }
+@media (forced-colors: active) {
+  .meat-modes input:checked + span { outline: 3px solid Highlight; outline-offset: -4px; }
+}
 .meat-field { display: grid; min-width: 0; gap: 6px; margin: 0 0 14px; }
 .meat-field label,
 .meat-check {
@@ -21,6 +59,7 @@
   line-height: 1.4;
 }
 .meat-field input { max-width: 9rem; }
+.meat-field .meat-check input { max-width: 20px; }
 #carne .meat-field [aria-invalid="true"] { border-color: var(--ember, #7b251b); }
 .meat-field p[id$="-error"] { margin: 0; color: var(--ember, #7b251b); font-size: .875rem; }
 .meat-check {
@@ -45,7 +84,7 @@
 .meat-purchase-cut { overflow-wrap: anywhere; }
 .meat-weight-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 8px 12px;
   margin: 12px 0;
   font-size: .875rem;
@@ -95,4 +134,7 @@
 .meat-next .action-red { justify-content: flex-start; text-align: start; }
 @media screen and (max-width: 520px) {
   .meat-next .action-red { width: 100%; }
+  .meat-weight-facts { grid-template-columns: 1fr; }
+  .meat-weight-facts div { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; }
+  .meat-weight-facts dd { text-align: right; }
 }

@@ -1,6 +1,6 @@
 # Lumbre · catálogo numerado de pruebas
 
-Revisión de código y colección: **2026-11-04**. Una sola suite activa, con la
+Revisión de colección: **2026-12-16**. Una sola suite activa, con la
 separación original: core reutilizable, proyecto, POMs/componentes, datos y tests.
 Este documento define casos y cobertura; el [README principal](../../../README.md)
 define instalación, ejecución local/headed/CI, destinos y evidencia de releases.
@@ -35,7 +35,7 @@ antiguo checkpoint por su hash ni se debe mezclar historia previa a la limpieza.
 En la tabla, **N** cuenta ejecuciones Chromium de la colección actual. Salvo
 STORE, todos son portal. **M** va a la matriz, **S** al grupo serial y **C** se
 repite además en Firefox/WebKit. Sin letra: lane general. C no es otro caso.
-La colección completa tiene 593 ejecuciones: 569 framework/portal y 24 STORE
+La colección completa tiene 654 ejecuciones: 630 framework/portal y 24 STORE
 opt-in. Descubrir/coleccionar no demuestra PASS.
 
 ## Casos UI, en orden de ID
@@ -114,13 +114,14 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-110 | fire_planner | 2 | Fuego rápido por equipo, confirmación de kamado, offset, horneado, incompatibilidades y editor avanzado separado |
 | UI-111 | home | 4 | Orden de menú y secciones, compra sin scroll, teclado, foco e historial |
 | UI-112 | recipes | 2 | Tandas de costillas, brisket y pulled pork, porción cocida frente a compra cruda, guarniciones y marinados |
-| UI-122 | home | 4 por motor | Primer toque o clic del menú móvil en dos tamaños |
-| UI-123 | recipes | 2 por motor | Búsqueda de costillar de cerdo: horno en tarjeta, ficha y sugerencias; método explícito incompatible no se ofrece |
-| UI-124 | recipes | 2 | Ida y vuelta entre receta al horno y calculador sin sustituir equipo |
+| UI-122 | home | 4 por motor | Primer toque o clic en 320 y 390 px, sin desborde en los calculadores ni al cargar Blend Creator |
+| UI-123 | recipes | 2 | Búsqueda de costillar de cerdo: horno en tarjeta, ficha y sugerencias; método explícito incompatible no se ofrece |
+| UI-124 | recipes | 2 por motor | Horno → ahumado → horno en la misma sesión, directo y vía Carne, sin sustituir el equipo |
 | UI-125 | fire_planner | 4 | Equipo y combustible en salto a avanzado para cuatro equipos |
 | UI-126 | home | 4 | Atajos en dos columnas y primera compra sin scroll |
 | UI-132 | home | 1 por motor | Cierre del menú móvil al actuar fuera o pulsar Escape |
 | UI-133–135 | fire_planner | 3 | Protección del borrador, equipo no compatible y confirmación del montaje |
+| UI-136 | recipes | 2 | «Ya tengo la carne» en 390 y 1440 px: kg/g, porciones y guarniciones, peso inválido o insuficiente, receta, combustible y borradores por corte |
 
 Fuentes ejecutables: [home](tests/ui/home), [recipes](tests/ui/recipes),
 [ingredient_lab](tests/ui/ingredient_lab), [fire_planner](tests/ui/fire_planner),
@@ -152,10 +153,10 @@ seriales. accessibility/print_pdf seleccionan contratos transversales.
 
 | Selección de CI | Ejecuciones |
 | --- | --- |
-| framework_unit or (portal and not matrix and not specialized) | 301 |
+| framework_unit or (portal and not matrix and not specialized) | 303 |
 | portal and matrix | 319: planner 48 + ingredientes 60 + recetas 1 + almanaque 210 |
 | portal and specialized | 8 |
-| portal and cross_browser | 33 por motor; ya incluidas en Chromium general |
+| portal and cross_browser | 35 por motor; ya incluidas en Chromium general |
 | store | 24, ejecución manual de solo lectura |
 
 Los ocho grupos seriales llaman scripts retenidos mediante support/specialized.py;

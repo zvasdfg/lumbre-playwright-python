@@ -28,6 +28,7 @@ def test_mobile_menu_first_press(page, app_url, width, height, activation):
     for name, section in (
         ("Calculador de carne", "carne"),
         ("Calculador de combustible", "planificador"),
+        ("Blend Creator", "laboratorio"),
         ("Método", "metodo"),
     ):
         # A real pointer press on an anchor need not focus the anchor in
@@ -40,3 +41,9 @@ def test_mobile_menu_first_press(page, app_url, width, height, activation):
         expect(page).to_have_url(re.compile(rf"#{section}$"))
         expect(menu).not_to_have_attribute("open", "")
         expect(page.locator(f"#{section}")).to_be_focused()
+        if section == "laboratorio":
+            # Check the real lazy-loaded control, not the narrower placeholder.
+            heat = page.get_by_label("Primero, el fuego", exact=True)
+            expect(heat).to_be_visible()
+            heat.select_option("indirecto")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), section
