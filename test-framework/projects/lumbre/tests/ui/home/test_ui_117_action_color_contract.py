@@ -101,7 +101,8 @@ def test_portal_action_color_contract(portal, app_url, test_log, browser_name):
         recipe_card = recipes.get_by_test_id("recipe-card").first
         recipe_name = recipe_card.get_by_role("heading", level=3).inner_text()
         open_recipe = recipe_card.get_by_role("button", name=re.compile(r"^Ver receta ", re.I))
-        assert_action(open_recipe, RED_FILL)
+        assert_action(open_recipe, INK_FILL)
+        assert_action(recipes.locator('.recipe-pagination [aria-current="page"]'), INK_FILL)
         previous = recipes.get_by_role("button", name=re.compile(r"Anterior", re.I))
         expect(previous).to_be_disabled()
         expect(previous).not_to_have_css("background-color", RED)
@@ -128,7 +129,7 @@ def test_portal_action_color_contract(portal, app_url, test_log, browser_name):
         meat = page.locator("#carne")
         for label in ("Copiar lista", "Imprimir lista", "Ver receta"):
             assert_action(meat.get_by_role("button", name=label, exact=True), INK_OUTLINE)
-        assert_action(meat.get_by_role("button", name=re.compile("^Ver sazonador")), RED_FILL)
+        assert_action(meat.get_by_role("button", name=re.compile("^Ver sazonador")), RED_OUTLINE)
         calculate_fuel = meat.get_by_role("button", name="Calcular combustible", exact=True)
         assert_action(calculate_fuel, INK_FILL)
         people = meat.get_by_label("Personas", exact=True)
@@ -178,7 +179,14 @@ def test_portal_action_color_contract(portal, app_url, test_log, browser_name):
         entrance.click()
         almanac = page.get_by_role("dialog", name="Almanaque de fuego", exact=True)
         open_almanac = almanac.get_by_role("button", name="Abrir el almanaque", exact=True)
-        assert_action(open_almanac, RED_FILL)
+        assert_action(open_almanac, INK_FILL)
+        expect(open_almanac).to_be_in_viewport(ratio=0.999)
+        caption = almanac.locator(".almanac-cover-description")
+        artwork = almanac.locator(".almanac-cover-art")
+        assert caption.evaluate("e => parseFloat(getComputedStyle(e).fontSize)") >= 13
+        art, text = artwork.bounding_box(), caption.bounding_box()
+        assert text["y"] >= art["y"] + art["height"] or text["x"] >= art["x"] + art["width"]
         expect(almanac.get_by_role("button", name="Página anterior", exact=True)).to_be_disabled()
         open_almanac.click()
         expect(almanac.get_by_test_id("almanac-page-status")).to_contain_text("DOC. 001")
+        assert_action(almanac.get_by_role("button", name="Copiar enlace de esta lámina"), PAPER_OUTLINE)

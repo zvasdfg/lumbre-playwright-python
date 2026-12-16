@@ -97,7 +97,7 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-092 | almanac | 264 M | 132 láminas × dos tamaños: imagen cuadrada, ordinal, 059 único, lectura en texto, nota editorial, desborde y vuelta a la imagen |
 | UI-093 | almanac | 16 | Ocho láminas × dos tamaños, incluidas 105, 106 y 132: zoom, ajuste y reinicio del desplazamiento |
 | UI-094 | almanac | 2 C | Flechas, límites, Escape y foco en disparador |
-| UI-095 | almanac | 2 C | Cerrar/reabrir, scroll y backdrop de escritorio |
+| UI-095 | almanac | 2 C | Cerrar/reabrir, scroll, Atrás/Adelante, foco de destino y lectura al cruzar el umbral de 850 px |
 | UI-096 | home | 6 C | Chunks de almanaque/receta/producto abortados/503 y recarga |
 | UI-097 | almanac | 4 | Imagen abortada/503 y recuperación al revisitar |
 | UI-098 | almanac | 34 | Diecisiete láminas × dos tamaños: nota editorial y destino de la fuente |
@@ -111,9 +111,9 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-107 | recipes | 2 | De la ficha de cerdo a costillar, compra para 8 y estimación de fuego sin elegir de nuevo |
 | UI-108 | ingredient_lab | 2 | Edición de gramos sin duplicar campos, ejemplo opcional de 20 g, completar solo vacíos y límite de 150 g |
 | UI-109 | fire_planner | 2 | Mismas 14 preparaciones, porción y personas en Carne, Fuego y Recetario; acompaña sin cambiar el peso de res |
-| UI-110 | fire_planner | 2 | Fuego rápido por equipo, confirmación de kamado, offset, horneado, incompatibilidades y editor avanzado separado |
+| UI-110 | fire_planner | 2 | Fuego rápido por equipo, confirmación de kamado, offset, horneado, incompatibilidades y etiquetas del editor avanzado a 320 px |
 | UI-111 | home | 4 | Orden de menú y secciones, compra sin scroll, accesos de Método, teclado, foco e historial |
-| UI-112 | recipes | 2 | Tandas de costillas, brisket y pulled pork, porción cocida frente a compra cruda, guarniciones y marinados |
+| UI-112 | recipes | 2 | Tandas de costillas, brisket y pulled pork, grupo explícito frente al sugerido, porción cocida frente a compra cruda, guarniciones y marinados |
 | UI-119 | ingredient_lab | 2 | Búsqueda por alias y tildes, recuperación de filtros, borradores y deshacer |
 | UI-120 | almanac | 2 | Diez consultas cotidianas, búsquedas por número (106 y 132) y título, resultado vacío y desplazamiento con zoom |
 | UI-122 | home | 4 por motor | Primer toque o clic en 320 y 390 px, sin desborde en los calculadores ni al cargar Blend Creator |
@@ -121,7 +121,7 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-124 | recipes | 2 por motor | Horno → ahumado → horno en la misma sesión, directo y vía Carne, sin sustituir el equipo |
 | UI-125 | fire_planner | 4 | Equipo y combustible en salto a avanzado para cuatro equipos |
 | UI-126 | home | 4 | Atajos en dos columnas y primera compra sin scroll |
-| UI-129 | almanac | 2 | Lectura en texto, copia manual si falla el portapapeles, reanudación, portada y enlace directo |
+| UI-129 | almanac | 2 | Lectura en texto, copia manual si falla el portapapeles, reanudación al recargar, portada y cierre de enlace directo |
 | UI-132 | home | 1 por motor | Cierre del menú móvil al actuar fuera o pulsar Escape |
 | UI-133–135 | fire_planner | 3 | Protección del borrador, equipos alternativos sin perder el peso ni cambiar el método y confirmación del montaje |
 | UI-136 | recipes | 2 | «Ya tengo la carne» en 390 y 1440 px: kg/g, porciones y guarniciones, peso inválido o insuficiente, receta, combustible y borradores por corte |

@@ -56,7 +56,19 @@
 @media screen and (max-width: 1100px) {
   #tienda .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media screen and (min-width: 851px) and (max-width: 1050px) {
+/* Preserve a square, uncropped pack shot. On laptops, limit the whole row
+   by the available height rather than letting wide cards push Buy away. */
+@media screen and (min-width: 1101px) {
+  #tienda.shop-section-first { max-width: clamp(1120px, 400svh - 1680px, 1680px); margin-inline: auto; }
+}
+@media screen and (min-width: 851px) and (max-height: 820px) {
+  #tienda.shop-section-first { padding-top: 16px; }
+  #tienda .shop-heading { margin-bottom: 16px; }
+  #tienda .shop-heading > p { margin: 0; }
+  #tienda #store-title { margin: 6px 0; }
+  #tienda .product-card { padding-bottom: 0; }
+  #tienda .product-card > p { margin-block: 10px 4px; }
+  #tienda .product-purchase { margin-top: 8px; }
 }
 @media screen and (max-width: 850px) {
   .site-header { grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; padding-inline: 16px; }
@@ -96,18 +108,21 @@
   .mobile-nav > nav a:last-child { border-bottom: 0; }
   .mobile-nav > nav a[aria-current="location"] { border-inline-start-color: var(--ember); background: #f3f0eb; }
 }
-@media screen and (max-width: 520px) {
-  #tienda .product-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  #tienda .product-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: min-content min-content 1fr auto; column-gap: 14px; padding: 14px; }
+@media screen and (max-width: 1100px) {
+  #tienda .product-card { display: grid; grid-template-columns: clamp(100px, 14vw, 156px) minmax(0, 1fr); grid-template-rows: min-content min-content 1fr auto; column-gap: 14px; padding: 14px; }
   #tienda .product-visual { grid-column: 1; grid-row: 1 / 4; align-self: start; }
-  #tienda .product-art { width: 112px; height: 112px; border: 0; }
+  #tienda .product-art { border: 0; }
   #tienda .product-card > p { grid-column: 2; grid-row: 1; margin: 0 0 6px; font-size: 10px; letter-spacing: 0; }
   #tienda .product-card .product-title { grid-column: 2; grid-row: 2; min-height: 0; margin: 0; font-size: 18px; }
   #tienda .product-card .product-use { grid-column: 2; grid-row: 3; margin: 5px 0 0; }
-  #tienda .product-purchase { grid-column: 1 / -1; grid-row: 4; margin: 12px 0; }
+  #tienda .product-purchase { grid-column: 1 / -1; grid-row: 4; margin: 12px 0 0; }
   .mobile-nav summary { min-width: 48px; }
 }
-@media screen and (max-width: 520px) and (max-height: 620px),
+@media screen and (max-width: 669px), screen and (max-width: 850px) and (max-height: 500px) {
+  #tienda .product-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  #tienda .product-card { grid-template-columns: 112px minmax(0, 1fr); }
+}
+@media screen and (max-width: 850px) and (max-height: 620px),
        screen and (max-width: 359px) and (max-height: 650px) {
   /* Keep purchase visible on short phones without adding a second ficha control. */
   #tienda.shop-section-first { padding-top: 12px; }
@@ -115,7 +130,20 @@
   #tienda .shop-heading { margin-bottom: 8px; }
   #tienda .shop-heading > .store-intro { font-size: .8125rem; }
   #tienda .product-card { grid-template-columns: 96px minmax(0, 1fr); gap: 0 12px; padding-block: 10px; }
-  #tienda .product-art { width: 96px; height: 96px; }
   #tienda .product-visual-label { padding: 2px 1px; line-height: 1.25; }
   #tienda .product-purchase { margin: 7px 0 0; }
+}
+/* In landscape keep the two-column tool menu beside the heading. The first
+   price and purchase action can then sit alongside the product image. */
+@media screen and (min-width: 521px) and (max-width: 850px) and (max-height: 500px) {
+  .mobile-nav > nav { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(440px, 100vw - 32px); }
+  .mobile-nav > nav a:nth-child(odd) { border-inline-end: 1px solid var(--line); }
+  .mobile-nav > nav a:nth-last-child(2) { border-bottom: 0; }
+  #tienda.shop-section-first { padding-top: 8px; }
+  #tienda .shop-heading { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; align-items: center; }
+  #tienda #store-title { font-size: clamp(19px, 3.6vw, 26px); margin: 0; }
+  #tienda .shop-heading > :is(.section-index, .store-intro), .store-tool-heading { display: none; }
+  #tienda .store-tool-links { margin: 0; }
+  #tienda .product-card { grid-template-columns: 88px minmax(0, 1fr) minmax(154px, 35%); padding: 8px; }
+  #tienda .product-purchase { grid-column: 3; grid-row: 1 / 4; align-self: center; margin: 0; }
 }

@@ -43,8 +43,11 @@ las auditorías oficiales y el resultado del despliegue de cada revisión están
 | Provisiones | Cuatro rubs LMB-F con ficha, ingredientes declarados, radar orientativo, sugerencias de uso y enlace al producto correspondiente en Tiendanube. La disponibilidad final se consulta en la tienda. |
 | Resiliencia | Módulos diferidos con recuperación explícita, diálogos con foco contenido y restaurado, manejo de almacenamiento corrupto/denegado y PDF autocontenido. |
 
-**Laboratorio:** agregar o retirar un ingrediente conserva los gramos de los
-demás. Con la mesa vacía se puede probar una adaptación de 20 g de la lámina
+**Laboratorio:** se aceptan coma o punto y hasta dos decimales por ingrediente.
+El total se suma en centésimas de gramo. Las milésimas se señalan para corregir
+antes de guardar, sin redondearlas ni sustituirlas por la cantidad base.
+Agregar o retirar un ingrediente conserva los gramos de los demás.
+Con la mesa vacía se puede probar una adaptación de 20 g de la lámina
 didáctica 017, con ajo y cebolla granulados en vez de polvos. En una mezcla
 propia, un control opcional previsualiza el total antes de completar solo los
 campos vacíos a igual peso. Ninguna opción usa fórmulas comerciales. Los
@@ -70,8 +73,14 @@ textos alternativos; el [manifiesto](portal/data/almanac-release.json) registra
 las revisiones y los hashes de imagen. Cada número debe tener una
 [versión de lectura](portal/static/almanac-reading-text.ts) y ser localizable
 en el [buscador](portal/static/almanac-search.ts). Para revisar la ampliación,
-busca `106` y `132`, alterna «Leer como texto» y «Ver lámina» y comprueba
-que `/?lamina=132#metodo` abra la última lámina.
+busca `DOC. 106`, `132` o «¿Puedo asar en la cochera?». Escape en el
+buscador o sus resultados cierra solo la búsqueda. Alterna «Leer como texto»
+y «Ver lámina» y comprueba que `/?lamina=132#metodo` abra la última lámina.
+Si entras por un enlace compartido, avanzar actualiza `lamina` sin añadir un
+paso al historial; recargar conserva la página actual. Cerrar el lector quita
+ese parámetro. Al abrirlo desde el portal, la lectura se recuerda en la pestaña
+sin cambiar la dirección. Atrás entre secciones cierra el lector y devuelve
+el foco a la sección de destino.
 
 ## Portada orientada a compra — decisión UX del 2 de noviembre de 2026
 
@@ -93,9 +102,10 @@ todo el artículo. La primera imagen carga con prioridad al abrir Tienda. Las
 tarjetas usan miniaturas adaptadas al ancho y la densidad de pantalla; las
 fichas conservan los originales. Entrar directamente por `#recetas` no descarga
 los frascos hasta visitar Tienda o abrir una ficha de producto. Hay cuatro columnas en
-escritorio ancho, dos en tabletas y tarjetas de miniatura/texto en móvil: la
-identidad del primer producto y su botón deben caber sin scroll en 320×640,
-390×667 y 390×844.
+escritorio ancho y dos entre 670 y 1100 px. Por debajo de 670 px, o en móvil
+horizontal de hasta 850 px de ancho y 500 px de alto, se usa una columna.
+El primer producto y Comprar deben caber sin desplazar, incluidos 320×568,
+390×844, 520×700, 521×700, 568×320 y 1280×720.
 Esto se comprueba por coordenadas, centro y esquinas libres de overlays,
 no sólo con `to_be_visible()`. No es garantía para todo dispositivo/zoom.
 

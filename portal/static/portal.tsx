@@ -29,7 +29,7 @@ type SheetFrame = Sheet & { restore?: SheetPosition };
 const sheetKey = (sheet: Sheet) => sheet.kind === "product" ? `product:${sheet.product.details.productCode}` : `recipe:${sheet.recipe.recipeId}`;
 const storefrontUses: Record<string, string> = { "LMB-F-001": "Carnes y vegetales", "LMB-F-002": "Cortes y hamburguesas", "LMB-F-003": "Costillas y espaldilla", "LMB-F-004": "Pollo y pavo" };
 // Match the thumbnail, two-column and four-column layouts in ux-audit.css.
-const productCardSizes = "(max-width: 520px) 112px, (max-width: 850px) calc(50vw - 32px), (max-width: 1100px) calc(45vw - 12px), (max-width: 1440px) calc(22.5vw - 17px), calc(25vw - 53px)";
+const productCardSizes = "(max-width: 669px) 112px, (max-width: 1100px) clamp(100px, 14vw, 156px), (max-width: 1440px) calc(22.5vw - 17px), 368px";
 function productFromLocation() {
   const code = new URLSearchParams(window.location.search).get(PRODUCT_SHEET_PARAM)?.toUpperCase();
   return productionProducts.find(item => item.details.productCode === code);
@@ -54,7 +54,7 @@ function paginationItems(currentPage: number, pageCount: number): Array<number |
 export default function StaticPortal() {
   const [readingRequest, setReadingRequest] = useState<ReadingRequest>();
   function readingLink(document: string, label: string) {
-    return <a className="action-red" href={`?lamina=${document}#metodo`} aria-haspopup="dialog" onClick={event => {
+    return <a className="action-red action-neutral" href={`?lamina=${document}#metodo`} aria-haspopup="dialog" onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       setReadingRequest({ document, trigger: event.currentTarget });
@@ -323,7 +323,7 @@ export default function StaticPortal() {
                 setSearch(event.target.value); setRecipePage(event.target.value.trim() ? 1 : browsingRecipePage.current);
               }} placeholder="Buscar receta..." />
             </label>
-            <button className="recipe-clear action-red action-outline" type="button" aria-label="Limpiar búsqueda" disabled={!search}
+            <button className="recipe-clear action-red action-neutral" type="button" aria-label="Limpiar búsqueda" disabled={!search}
               onClick={() => clearRecipeSearch()}>Limpiar<span className="recipe-clear-context"> búsqueda</span></button>
           </div>
           <div className="filter-group" role="group" aria-label="Filtrar recetas">
@@ -351,7 +351,7 @@ export default function StaticPortal() {
                       ? <Image {...getRecipeIllustration(cook.recipeId, "card")} className="quick-recipe-illustration" decoding="async" />
                       : <span className="quick-recipe-illustration" aria-hidden="true" />}
                   </div>
-                  <button className="action-red" type="button" onClick={event => openRecipe(cook.recipeId, undefined, event.currentTarget, variant)}
+                  <button className="action-red action-ink" type="button" onClick={event => openRecipe(cook.recipeId, undefined, event.currentTarget, variant)}
                     aria-label={`Ver receta ${cook.label}`} aria-describedby={timingId}>Ver receta <span aria-hidden="true">→</span></button>
                 </article>
               );
@@ -392,7 +392,7 @@ export default function StaticPortal() {
                 const variant = recipeVariantForSearch(search, cook);
                 const timingId = variant && `recipe-suggestion-timing-${cook.recipeId}`;
                 return <li key={cook.recipeId}>
-                  <button className="action-red" type="button" aria-label={`Ver receta ${cook.label}`} aria-describedby={timingId}
+                  <button className="action-red action-ink" type="button" aria-label={`Ver receta ${cook.label}`} aria-describedby={timingId}
                     onClick={event => openRecipe(cook.recipeId, undefined, event.currentTarget, variant)}>
                     <span>{cook.label}{variant && <><span aria-hidden="true"> · </span><span id={timingId}>{PORK_RIB_OVEN_WINDOW_LABEL} en horno</span></>}</span><span aria-hidden="true">→</span>
                   </button>
@@ -402,7 +402,7 @@ export default function StaticPortal() {
           </> : <>
             <p>No tenemos una receta compatible con esa búsqueda.</p>
             {/\s(?:y|\+)\s/i.test(search) && <p>Si buscas varios platillos, prueba con uno a la vez.</p>}
-            <button className="action-red" type="button" onClick={() => clearRecipeSearch(true)}>Explorar todas las recetas</button>
+            <button className="action-red action-neutral" type="button" onClick={() => clearRecipeSearch(true)}>Explorar todas las recetas</button>
           </>}
         </div>}
       </section>
@@ -449,7 +449,7 @@ export default function StaticPortal() {
             <span>01 / COMBUSTIBLE</span><h3>Elige por duración, no sólo por aroma.</h3>
             <p>Carbón para respuesta rápida; leña estable y bien seca cuando el tiempo y el humo forman parte del resultado.</p>
             <strong>VARIABLE: ENERGÍA</strong>
-            <a className="action-red" href="#planificador">Calcular combustible</a>
+            <a className="action-red action-ink" href="#planificador">Calcular combustible</a>
           </article>
           <article>
             <span>02 / GEOMETRÍA</span><h3>Crea más de una zona de calor.</h3>
@@ -467,7 +467,7 @@ export default function StaticPortal() {
             <span>04 / REGISTRO</span><h3>Cambia una cosa por prueba.</h3>
             <p>Anota proporción, temperatura y tiempo. Así una buena casualidad puede convertirse en protocolo.</p>
             <strong>VARIABLE: EVIDENCIA</strong>
-            <a className="action-red" href="#laboratorio">Crear una mezcla</a>
+            <a className="action-red action-ink" href="#laboratorio">Crear una mezcla</a>
           </article>
         </div>
         <aside className="knowledge-note"><span>PRINCIPIO DE CAMPO</span><p>La brasa no es un fondo escénico: es una fuente de energía que se distribuye, se agota y deja señales.</p></aside>

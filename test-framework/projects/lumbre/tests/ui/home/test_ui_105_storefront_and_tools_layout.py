@@ -17,8 +17,10 @@ def luminance(rgb):
 
 
 @pytest.mark.case("UI-105", "Storefront and tool layouts remain clear without floating obstructions")
-@pytest.mark.parametrize("width,height", [(320, 640), (390, 844), (768, 1024),
-                                        (1024, 768), (1440, 900)])
+@pytest.mark.parametrize("width,height", [(320, 568), (320, 640), (390, 844), (520, 700),
+                                        (521, 700), (568, 320), (669, 700), (670, 700),
+                                        (768, 1024), (844, 390), (850, 700), (851, 700),
+                                        (1024, 768), (1280, 720), (1440, 900)])
 def test_storefront_and_tools_layout(page, app_url, width, height):
     page.set_viewport_size({"width": width, "height": height})
     lab_requests = []
@@ -29,6 +31,12 @@ def test_storefront_and_tools_layout(page, app_url, width, height):
     page.evaluate("document.fonts.ready")
     first = page.get_by_test_id("product-card").first
     expect(first.locator("img")).not_to_have_js_property("naturalWidth", 0)
+    # Check before any interaction can scroll the page. A sliver of the
+    # button in the viewport must not count as an available purchase action.
+    buy = first.get_by_role("link", name=re.compile(r"^Comprar "))
+    expect(buy).to_be_in_viewport(ratio=0.999)
+    assert round(buy.bounding_box()["height"], 3) >= 44
+    expect(first.locator(".product-purchase-meta")).to_be_in_viewport(ratio=0.999)
     expect(page.locator("main > section").first).to_have_attribute("id", "tienda")
     assert not lab_requests, "Opening the first storefront must not request the laboratory"
     expect(page.locator("#store-title")).to_have_count(1)
@@ -43,7 +51,8 @@ def test_storefront_and_tools_layout(page, app_url, width, height):
     columns = page.locator("#tienda .product-grid").evaluate(
         "e => getComputedStyle(e).gridTemplateColumns.split(' ').length"
     )
-    assert columns == (1 if width <= 520 else 2 if width <= 1100 else 4), columns
+    compact = width < 670 or (width <= 850 and height <= 500)
+    assert columns == (1 if compact else 2 if width <= 1100 else 4), columns
     shortcuts = navigation.get_by_role("link")
     labels = ["Recetario", "Calculador de carne", "Calculador de combustible", "Blend Creator"]
     expected_labels = labels if width <= 850 else ["Tienda", *labels, "Método"]
@@ -80,6 +89,7 @@ def test_storefront_and_tools_layout(page, app_url, width, height):
         menu = page.locator(".mobile-nav")
         menu.locator("summary").click()
         expect(menu).to_have_attribute("open", "")
+        expect(menu.get_by_role("link", name="Método", exact=True)).to_be_in_viewport(ratio=0.999)
         menu.locator("summary").press("Escape")
         expect(menu).not_to_have_attribute("open", "")
         expect(menu.locator("summary")).to_be_focused()

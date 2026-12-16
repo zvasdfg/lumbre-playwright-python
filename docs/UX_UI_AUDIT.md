@@ -120,9 +120,11 @@ contorno, los deshabilitados borde discontinuo y las selecciones una marca
 además del color. La compra directa conserva el rojo sólido.
 Las fuentes y los enlaces de lectura siguen como enlaces, no como llamadas a la acción.
 
-- **Tienda y Recetario:** «Ver ficha» y «Ver receta» ya no parecen texto al pie
-  de la imagen; compra conserva su enlace directo y recibe un foco visible en
-  fondo blanco. Las sugerencias de búsqueda no cambian de contenido.
+- **Tienda y Recetario:** Comprar conserva el rojo sólido. «Ver ficha» tiene
+  contorno rojo y «Ver receta» usa tinta. Limpiar la búsqueda usa contorno
+  negro. Las sugerencias respetan el corte, método, proteína y exclusiones
+  conocidas del sazonador y del plato (por ejemplo, pan o aceite obligatorios).
+  No son un filtro de alérgenos.
 - **Recetas · B Ligera:** carne en negro, combustible con borde negro y
   sazonador con borde rojo. Dos columnas en escritorio y una hasta 620 px.
   Índice subrayado en tinta; los títulos de lectura conservan el rojo.
@@ -133,10 +135,25 @@ Las fuentes y los enlaces de lectura siguen como enlaces, no como llamadas a la 
 - **Blend Creator:** «Ficha», «Agregar», revisar, guardar e imprimir se
   distinguen de retirar y eliminar. El sazonador recomendado regresa a la
   ficha técnica, con la etiqueta correcta.
-- **Almanaque:** el acceso y la acción de abrir la portada son visibles; el
-  control compacto distingue «Ampliar» y «Ajustar», con áreas táctiles y foco
-  visibles. No se alteró el arte de las láminas.
+- **Almanaque:** se mantiene el acceso con contorno rojo. La descripción y
+  «Abrir el almanaque» quedan en papel, fuera del dibujo; la acción es negra.
+  «Copiar enlace» tiene contorno blanco sobre fondo oscuro. No se alteró el
+  arte de las láminas.
 
 UI-117 comprueba el color, las áreas táctiles, la separación de estados, la
 impresión de ficha y los enlaces de lectura en Chromium a 320 y 1440 px. La
 revisión visual añadió 390 px y cubrió todo el portal local. Sin despliegue.
+
+### Continuidad del lector y formularios compactos
+
+- Con el Almanaque abierto, el historial del navegador debe devolver el foco
+  a la sección de destino. Un enlace con `?lamina=` sigue el avance sin crear
+  una entrada por página; una lectura iniciada desde el menú no cambia la URL.
+  UI-095 y UI-129 cubren el historial, la recarga y el cambio de ancho 850/851 px.
+- En el planificador avanzado, equipo, combustible y montaje deben mostrar
+  la opción completa a 320 px. No basta medir el ancho de la página: UI-110
+  también contrasta el texto visible con la opción seleccionada. Hasta 620 px
+  se usa una sola columna.
+- En Carne, escribir el número ya sugerido cuenta como elección explícita.
+  Al cambiar de corte se conserva el grupo; si no se ha editado se usa el
+  rendimiento sugerido del nuevo corte (UI-112).
