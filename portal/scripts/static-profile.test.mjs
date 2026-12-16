@@ -152,7 +152,7 @@ test("static lock matches its manifest and excludes legacy dependency chains", (
     assert.match(lock.packages[`node_modules/${name}`].integrity, /^sha512-/);
   }
   // Reviewed security patches; npm audit remains the current-advisory gate.
-  for (const [name, version] of [["vite", "8.3.5"], ["zod", "4.6.7"]]) {
+  for (const [name, version] of [["vite", "8.3.7"], ["zod", "4.6.7"]]) {
     assert.equal(lock.packages[`node_modules/${name}`].version, version, `${name}: keep the reviewed patch pinned`);
   }
 });
@@ -177,6 +177,7 @@ test("deploy profile is separate, patched and portable to the public CI registry
   assert.equal(deploy.overrides.miniflare.sharp, "0.35.5");
   assert.equal(lock.packages["node_modules/ws"].version, "8.23.0", "Keep GHSA-37g9-w4hg-h9qr patched");
   assert.equal(deploy.overrides.miniflare.ws, "8.23.0");
+  assert.equal(lock.packages["node_modules/semver"].version, "7.8.6", "Keep GHSA-rfgr-cjwv-66j6 patched");
   for (const name of ["react", "react-dom", "vite", "tailwindcss", "next", "better-auth", "drizzle-orm"]) {
     assert.equal(lock.packages[`node_modules/${name}`], undefined, name);
   }

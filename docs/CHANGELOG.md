@@ -1,5 +1,17 @@
 # Engineering changes and verification history
 
+## 2026-12-16 — Restore the static release audit
+
+Run 49886798270 stopped at the static dependency audit before deployment.
+The local audit identified GHSA-p4f5-76q4-ffq7 in Vite 8.3.5. Pin the fixed
+8.3.7 patch in development and static release, including all platform
+bindings required by Rolldown. Update the deploy-only semver lock to 7.8.6
+for GHSA-rfgr-cjwv-66j6 without changing Wrangler or its existing overrides.
+Clean npm 11.17.0 installs in separate workspaces reported no vulnerabilities
+on the configured registry. Type checking, recipe validation, 112 static tests,
+9 profile tests and the static build passed locally. GitHub Actions retains
+its independent public-registry audits and deployment verification.
+
 ## 2026-12-03 — Patch deploy-only WebSocket dependency
 
 Production run 47163700092 stopped before browser tests and deployment because
