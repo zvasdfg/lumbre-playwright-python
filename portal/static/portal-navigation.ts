@@ -97,17 +97,28 @@ export function usePortalNavigation() {
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(entries => {
       if (entries.some(entry => entry.target === header)) measureHeader();
       const pending = awaitingLabLayout.current;
-      if (!pending || !entries.some(entry => entry.target === lab) || labIsLoading(lab)) return;
-      releaseAnchor();
+      onScroll();
+      if (!pending || labIsLoading(lab)) return;
+      // The lab can settle over several frames. Keep the original destination
+      // only while it still has focus and the visitor hasn't started scrolling.
       const focused = document.activeElement;
-      if (getDestination(window.location.hash) === pending &&
-          (focused?.id === targetId(pending) || (pending === "hipotesis" && focused === document.body))) {
+      const target = document.getElementById(targetId(pending));
+      if (!target || getDestination(window.location.hash) !== pending ||
+          (focused !== target && !(pending === "hipotesis" && focused === document.body))) {
+        releaseAnchor();
+        return;
+      }
+      if (pending === "hipotesis") {
+        releaseAnchor();
         alignDestination(pending);
-        onScroll();
+      } else if (Math.abs(target.getBoundingClientRect().top - header.getBoundingClientRect().bottom) > 1) {
+        target.scrollIntoView({ block: "start", behavior: "instant" });
       }
     });
     observer?.observe(header);
-    if (lab) observer?.observe(lab);
+    if (lab) observer?.observe(lab, { box: "border-box" });
+    const portal = header.closest("main");
+    if (portal) observer?.observe(portal);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", measureHeader);
     window.addEventListener("hashchange", onHash);

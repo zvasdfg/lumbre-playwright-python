@@ -166,3 +166,26 @@ def test_portal_wayfinding(page, app_url, width, height, browser_name, new_conte
         held[0].continue_()
         expect(cold.locator('#laboratorio > [aria-busy="true"]')).to_have_count(0)
         expect_waypoint(cold, cold_nav, "metodo", focus=True)
+
+        # A second layout pass above the destination must not switch the active
+        # link back to Blend Creator. Disable native anchoring to isolate our own.
+        cold.evaluate("""async () => {
+            document.documentElement.style.overflowAnchor = 'none';
+            const lab = document.getElementById('laboratorio');
+            lab.style.paddingBottom = '48px';
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }""")
+        cold.wait_for_function("""() => Math.abs(document.getElementById('metodo').getBoundingClientRect().top
+            - document.querySelector('.site-header').getBoundingClientRect().bottom) <= 2""", timeout=3000)
+        expect_waypoint(cold, cold_nav, "metodo", focus=True)
+
+        # Once the user scrolls back, later layout updates cannot force a jump.
+        cold.mouse.wheel(0, -260)
+        expect_active_section(cold_nav, "laboratorio")
+        cold.wait_for_function("() => document.getElementById('metodo').getBoundingClientRect().top > 200")
+        cold.evaluate("""async () => {
+            document.getElementById('laboratorio').style.paddingBottom = '60px';
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }""")
+        expect_active_section(cold_nav, "laboratorio")
+        assert cold.locator("#metodo").bounding_box()["y"] > 200
