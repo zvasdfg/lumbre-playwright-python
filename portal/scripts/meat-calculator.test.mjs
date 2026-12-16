@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { recipePreparations } from "../data/recipe-preparations.ts";
-import { quickRecipePreparations } from "../data/quick-recipes.ts";
+import { personalizeRecipe, quickRecipePreparations } from "../data/quick-recipes.ts";
+import { getQuickMarinade } from "../data/quick-marinades.ts";
+import { getQuickSideRecipe } from "../data/quick-sides.ts";
 import { calculateMeat, calculateSide, COOK_CASES, getCookCase, MAX_GUESTS } from "../static/cook-cases.ts";
 import { buildShoppingList, calculateAvailableMeat, calculateFreeMeat, DEFAULT_MEAT_CUT, getMeatCut, MAX_PORTION_GRAMS, MAX_RAW_GRAMS, MEAT_CUTS, MIN_PORTION_GRAMS, parseRawGrams, shoppingExtraKey } from "../static/meat-portion.ts";
 
@@ -303,4 +305,101 @@ test("shopping never re-rounds the raw weight on hand, loses the method, or sugg
   assert.match(roasted.title, /al horno · 8 personas/);
   assert.match(roasted.meat, /4\.05 kg en crudo con hueso/);
   assert.match(roasted.text, /Elotes: 4 pzas\./);
+});
+
+test("all 14 recipe cards use the actual plan and shopping quantities without rewriting the base or cooking guidance", () => {
+  const originals = structuredClone(quickRecipePreparations);
+  assert.equal(MEAT_CUTS.length, 14);
+  for (const cut of MEAT_CUTS) {
+    const base = originals[cut.recipeId];
+    for (const plan of [calculateFreeMeat(cut.id, 7, false, 155), calculateAvailableMeat(cut.id, 1005, false)]) {
+      const list = buildShoppingList(cut, plan, { withSides: false });
+      const custom = personalizeRecipe(cut, plan, list);
+      assert.equal(custom.servings, plan.guests, cut.id);
+      assert.ok(custom.ingredients[0].startsWith(`${plan.purchaseLabel} de `), cut.id);
+      assert.doesNotMatch(custom.ingredients[0], /2 piezas de 400 g|4 porciones|4 filetes|cuatro bisteces|una pieza/);
+      const required = list.ingredients.filter(item => item.id !== "sazonador").map(item => `${item.label}: ${item.quantity}`);
+      assert.deepEqual(custom.ingredients.slice(1).filter(line => !line.includes("opcional")),
+        [...required, `Sazonador Lumbre ${cut.productCode}, al gusto`], cut.id);
+      for (const key of ["total", "timing", "cookTime", "fire", "doneness", "sources"]) {
+        assert.deepEqual(custom[key], base[key], `${cut.id}: ${key}`);
+      }
+    }
+  }
+  assert.deepEqual(quickRecipePreparations, originals);
+});
+
+test("burger toppings scale by diners, oil by meat, and instructions agree with the number of buns", () => {
+  const cut = getMeatCut("res-molida");
+  const burgers = plan => personalizeRecipe(cut, plan, buildShoppingList(cut, plan, { withSides: false }));
+  const seven = burgers(calculateFreeMeat(cut.id, 7, false, 155));
+  assert.deepEqual(seven.ingredients.slice(0, 5), [
+    "1.6 kg de carne molida de res refrigerada", "Pan para hamburguesa: 7 pzas.", "Aceite neutro: 21 g",
+    "210 g de jitomate lavado en rebanadas (opcional)", "70 g de lechuga lavada (opcional)",
+  ]);
+  assert.match(seven.steps[1], /Forma 7 hamburguesas/);
+  const one = burgers(calculateAvailableMeat(cut.id, 50, false, 25));
+  assert.equal(one.ingredients[1], "Pan para hamburguesa: 1 pza.");
+  assert.equal(one.ingredients[2], "Aceite neutro: menos de 1 g");
+  assert.match(one.steps[1], /Forma una hamburguesa/);
+  assert.match(quickRecipePreparations[cut.recipeId].steps[1], /Forma cuatro hamburguesas/);
+});
+
+test("optional liquids follow actual whole-piece or trimmed weight, not the number of diners", () => {
+  for (const [id, plan, amount] of [
+    ["costilla-res", calculateFreeMeat("costilla-res", 7, true), "240 g de agua"],
+    ["brisket", calculateAvailableMeat("brisket", 1005, true, 200, { trimmed: true }), "30 g de agua"],
+    ["costilla-cerdo", calculateFreeMeat("costilla-cerdo", 8, true, undefined, "horno"), "210 g de salsa BBQ"],
+    ["espaldilla-cerdo", calculateFreeMeat("espaldilla-cerdo", 4, true), "150 g de agua"],
+  ]) {
+    const cut = getMeatCut(id);
+    const list = buildShoppingList(cut, plan, { withSides: true, variant: cut.ovenYield ? "horno" : undefined });
+    const recipe = personalizeRecipe(cut, plan, list);
+    assert.ok(recipe.ingredients.some(line => line.startsWith(amount) && line.includes("opcional")), id);
+    assert.ok(!list.text.includes(amount), id);
+    if (plan.trimmed) {
+      assert.match(recipe.ingredients[0], /^1\.005 kg.*ya recortado/);
+      assert.doesNotMatch(recipe.steps[0], /retira la membrana|rebájala/);
+    }
+  }
+});
+
+test("marinades use raw grams, keep the original time and seasoning, and fall back to 500 g only without a plan", () => {
+  for (const [id, first, second] of [
+    ["res-sin-hueso", "3 cucharadas de jugo de naranja", "1 ½ cucharadas de aceite"],
+    ["pollo-sin-hueso", "1 ½ cucharadas de jugo de limón", "3 cucharadas de aceite"],
+    ["cerdo-sin-hueso", "1 ½ cucharadas de mostaza", "1 ½ cucharadas de aceite"],
+  ]) {
+    const base = getQuickMarinade(id);
+    const scaled = getQuickMarinade(id, 750);
+    assert.equal(base.meatGrams, 500);
+    assert.equal(scaled.meatGrams, 750);
+    assert.deepEqual(scaled.ingredients.slice(0, 2), [first, second]);
+    assert.equal(scaled.ingredients.at(-1), base.ingredients.at(-1));
+    assert.deepEqual(scaled.steps, base.steps);
+    assert.deepEqual(getQuickMarinade(id), base);
+    assert.equal(getQuickMarinade(id, 0), undefined);
+  }
+  assert.equal(getQuickMarinade("brisket", 750), undefined);
+});
+
+test("sides scale to diners, round whole units, and keep raw ingredients separate from cooked yield", () => {
+  const sides = new Set(MEAT_CUTS.flatMap(cut => cut.sides.map(item => item.id)));
+  for (const id of sides) {
+    const base = getQuickSideRecipe(id);
+    const scaled = getQuickSideRecipe(id, 7);
+    assert.equal(base.servings, 4, id);
+    assert.equal(scaled.servings, 7, id);
+    assert.notDeepEqual(scaled.ingredients, base.ingredients, id);
+    assert.deepEqual(scaled.steps, base.steps, id);
+    assert.deepEqual(getQuickSideRecipe(id), base, id);
+  }
+  assert.equal(getQuickSideRecipe("papas").ingredients[0], "500 g de papas");
+  assert.equal(getQuickSideRecipe("papas", 7).ingredients[0], "840 g de papas");
+  assert.equal(getQuickSideRecipe("arroz", 8).ingredients[0], "300 g de arroz blanco de grano largo");
+  assert.equal(getQuickSideRecipe("chorizo", 7).ingredients[0], "350 g de chorizo fresco de cerdo");
+  assert.deepEqual(getQuickSideRecipe("elotes", 5).ingredients.slice(0, 2),
+    ["3 elotes sin hojas ni barbas", "1 ½ cucharadas de aceite"]);
+  assert.equal(getQuickSideRecipe("limon", 1).ingredients[0], "1 limón");
+  assert.equal(getQuickSideRecipe("col", 0), undefined);
 });

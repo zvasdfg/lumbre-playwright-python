@@ -103,6 +103,7 @@ export function calculateAvailableMeat(cutId: string, rawGrams: number, withSide
 }
 
 export type MeatPlan = NonNullable<ReturnType<typeof calculateFreeMeat | typeof calculateAvailableMeat>>;
+export type ShoppingList = NonNullable<ReturnType<typeof buildShoppingList>>;
 
 export function portionCount(count: number) {
   return count === 1 ? "1 porción" : `${count} porciones`;
