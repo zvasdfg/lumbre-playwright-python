@@ -30,6 +30,14 @@
 }
 .lab-impact .impact-lines > div:first-child { color: var(--ink); }
 .lab-impact .impact-lines > div.impact-caution { color: var(--ember); }
+.design-suggestion .lab-impact .impact-dose {
+  color: var(--ink);
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  text-wrap: pretty;
+}
+.design-suggestion .lab-impact .impact-dose.impact-caution { color: var(--ember); }
 .lab-impact summary {
   cursor: pointer;
   min-height: 44px;

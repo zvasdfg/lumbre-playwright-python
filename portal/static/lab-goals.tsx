@@ -28,7 +28,8 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
   const id = useId();
   const [bank, setBank] = useState(0);
   const [active, setActive] = useState<string>();
-  const [weighted, setWeighted] = useState(false);
+  const [view, setView] = useState<"weight" | "contributions">();
+  const weighted = view ? view === "weight" : priorities.length > 0;
   const byAxis = new Map(actual.map(row => [row.axis, row]));
   const hasMix = actual.some(row => row.score !== null);
   const contributions = hasMix && !weighted ? ingredientContributions(
@@ -40,6 +41,11 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
   const ranges = new Map(hasMix ? axes.map(({ axis }) =>
     [axis, sliderRange(ingredients, selection, axis, goals, { ...options, priorities })]) : []);
   const range = focus ? ranges.get(focus) : undefined;
+  function adjust(axis: string, value: number | null) {
+    setActive(axis);
+    setView("weight");
+    onChange(axis, value);
+  }
   function preview(axis: string) {
     if (!chosen(axis) || blocked(axis)) return;
     const measured = byAxis.get(axis)?.score;
@@ -69,7 +75,8 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
     const limits = number.format(range.min) + "–" + number.format(range.max);
     if (baseline && range.max === range.min && goals[key] > range.max) {
       return label + ": estos ingredientes no pueden aportar más. " +
-        (options.onlySelected ? "Revisa «Solo mis ingredientes»." : "Revisa las sugerencias o añade otro ingrediente.");
+        (options.onlySelected ? "Revisa «Solo mis ingredientes»." : suggestions.length
+          ? "Revisa las sugerencias o añade otro ingrediente." : "Para subir más, cambia los ingredientes.");
     }
     if (goals[key] > range.max) return label + ": máximo " + number.format(range.max) + "/5 con esta selección. Para subir más, cambia los ingredientes.";
     if (goals[key] === 0 && key === "picante" && range.min > 0) {
@@ -81,18 +88,18 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
 
   return <section className="lab-goals lab-radar" aria-label="Perfil deseado">
     {hasMix && <div className="goal-mode" role="group" aria-label="Lectura de las gráficas">
-      <button type="button" aria-pressed={!weighted} onClick={() => setWeighted(false)}>Por ingrediente</button>
-      <button type="button" aria-pressed={weighted} onClick={() => setWeighted(true)}>Por peso</button>
+      <button type="button" aria-pressed={!weighted} onClick={() => setView("contributions")}>Por ingrediente</button>
+      <button type="button" aria-pressed={weighted} onClick={() => setView("weight")}>Por peso</button>
     </div>}
-    <div className="goal-key">
-      {hasMix ? <><span>{contributions ? "Aporte" : "Mezcla por peso"}</span>
-        {baseline && weighted && <span className="goal-original">Original</span>}
+    <div className="goal-key" aria-live="polite" aria-atomic="true">
+      {contributions ? <span>Aporte por ingrediente</span> : hasMix ? <>
+        <span>Mezcla<small className="sr-only"> por peso</small></span>
+        {baseline && <span className="goal-original">Original</span>}
         <span className="goal-target">Objetivo</span></> : <><span>Objetivo</span><small>Sin mezcla todavía</small></>}
     </div>
-    <p id={id + "-help"}>Mueve una barra o un eje de 0 a 5.
-      {contributions ? " El borde indica que un ingrediente destaca en ese rasgo, no su intensidad por peso."
-        : hasMix && " El área estima el perfil según los gramos de cada ingrediente."}
-      {hasMix && " Cada máximo se calcula por separado."}</p>
+    <p id={id + "-help"}>{hasMix
+      ? "Al mover una barra o un eje verás la mezcla por peso (0–5). En «Por ingrediente», el borde solo indica que un ingrediente destaca."
+      : "Mueve una barra o un eje de 0 a 5 para fijar un objetivo."}</p>
     <div className="goal-switch" role="group" aria-label="Elige una gráfica">
       {groups.map(({ name }, i) => <button key={name} type="button" aria-pressed={bank === i}
         aria-controls={id + "-" + i} onClick={() => setBank(i)}>{name}</button>)}
@@ -108,7 +115,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
           <h4>{name}</h4>
           <LabLiveRadar goals group={name} rows={targets} original={mix} baseline={base} activeAxis={focus} blocked={blocked}
             contributions={contributions?.[i].rows}
-            onAdjust={(key, value) => { setActive(key); onChange(key, value); }} />
+            onAdjust={adjust} />
           <div className="goal-labels" aria-hidden="true">
             <span>Rasgo</span><span>Objetivo</span><span>Mezcla</span>
           </div>
@@ -141,12 +148,9 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                 onClick={event => {
                   // Native ranges do not dispatch a change when the free thumb
                   // is pressed at its current position, including zero.
-                  if (neutral && event.currentTarget.valueAsNumber === position) onChange(axis, position);
+                  if (neutral && event.currentTarget.valueAsNumber === position) adjust(axis, position);
                 }}
-                onChange={event => {
-                  setActive(axis);
-                  onChange(axis, event.currentTarget.valueAsNumber);
-                }} />
+                onChange={event => adjust(axis, event.currentTarget.valueAsNumber)} />
                 {max != null && <span className="goal-tick" aria-hidden="true"
                   style={{ "--max": max * 20 + "%" } as CSSProperties} />}
               </div>
@@ -157,15 +161,14 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                     // With no reading, releasing a goal removes this button.
                     // Return keyboard focus to the same axis, not the page.
                     if (!neutral && measured === 0) event.currentTarget.parentElement?.querySelector("input")?.focus();
-                    setActive(axis);
-                    onChange(axis, neutral ? measured : null);
+                    adjust(axis, neutral ? measured : null);
                   }}>
                   {neutral ? "Fijar" : "Quitar"}
                 </button>}
                 <button type="button" className="goal-action goal-avoid"
                   aria-label={"Evitar " + label} aria-pressed={score === 0}
                   data-avoid={neutral ? axis : undefined}
-                  onClick={() => { setActive(axis); onChange(axis, score === 0 ? null : 0); }}>
+                  onClick={() => adjust(axis, score === 0 ? null : 0)}>
                   Evitar
                 </button>
               </>}
@@ -178,7 +181,8 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
     <details className="goal-help">
       <summary>Cómo leer y ajustar las barras</summary>
       <p>El área por ingrediente llega a la mitad cuando el aporte es secundario y al borde cuando destaca.
-        La columna Mezcla estima cada rasgo por peso. El triángulo indica el máximo con estos ingredientes.
+        En «Por peso», el área roja y la columna Mezcla estiman cada rasgo según los gramos. Los aros marcan tus objetivos.
+        El triángulo indica el máximo con estos ingredientes. Cada máximo se calcula por separado.
         Puedes pedir varios 5, aunque una mezcla de 100 g no siempre pueda alcanzarlos juntos.</p>
       <p>«Fijar» toma el nivel de la mezcla como objetivo. «Quitar» deja el rasgo libre.
         «Evitar» busca el 0 sin excluir ingredientes. Para excluirlos, usa Restricciones.</p>

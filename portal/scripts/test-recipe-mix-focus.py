@@ -55,7 +55,7 @@ def check(page, engine, width):
     expect(kitchen).to_be_hidden()
     button(lab, "Picor y aromas").click()
     lab.get_by_role("slider", name="Cítrico", exact=True).press("End")
-    lab.get_by_role("button", name=re.compile("^Añadir semilla cilantro", re.I)).click()
+    lab.get_by_role("button", name=re.compile("^Aplicar cambio: semilla cilantro", re.I)).click()
     expect(lab.locator(".design-recipe")).to_contain_text("semilla cilantro")
     button(lab, "Usar en mi receta").click()
     sheet = page.locator("dialog.product-sheet[open]")

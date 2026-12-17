@@ -101,8 +101,9 @@ def run(context, touch):
     advice = panel.locator(".design-warning").filter(has_text="ahumar durante la cocción")
     expect(advice).to_be_visible()
     if touch:
-        button(panel, "Ver sugerencias ↓").tap()
-        expect(panel.locator(".design-output")).to_be_focused()
+        panel.locator(".design-go-suggestions").tap()
+        expect(panel.locator(".design-suggestions")).to_be_focused()
+        expect(panel.locator(".design-suggestion").first).to_be_in_viewport()
         button(panel, "Volver a las barras ↑").tap()
         expect(panel.locator(".design-plots")).to_be_focused()
     suggestions = panel.locator('.design-suggestion button[aria-label^="Añadir "]')
@@ -178,6 +179,29 @@ def run(context, touch):
     assert not errors, errors
 
 
+def check_small_changes(context, touch):
+    """Near the goal, skip the extra spice but retain the exact batch."""
+    page = context.new_page()
+    page.goto(BASE_URL + "/#laboratorio")
+    editor = page.locator(".lab-designer")
+    editor.get_by_role("combobox", name="Receta de partida", exact=True).select_option("105")
+    bar = slider(editor, "Amargo")
+    bar.press("Home")
+    for _ in range(10):
+        bar.press("ArrowRight")
+    expect(bar).to_have_value("1")
+    expect(bar).to_have_attribute("data-score", "0.98")
+    expect(editor.locator(".design-suggestions")).to_contain_text("No hay un cambio que justifique")
+    expect(editor.locator(".design-suggestion,.design-go-suggestions")).to_have_count(0)
+    weights = editor.locator("td[data-grams]")
+    assert sum(Decimal(g) for g in weights.evaluate_all("cells => cells.map(c => c.dataset.grams)")) == 100
+    bar.press("End")
+    expect(editor.locator(".design-suggestion").first).to_be_visible()
+    for card in editor.locator(".design-suggestion").all():
+        title = card.locator("strong").filter(has_text=re.compile(r" · \d+(?:\.\d+)? g$"))
+        assert Decimal(title.inner_text().split(" · ")[-1].removesuffix(" g")) >= 3
+
+
 def check_readings(context, touch):
     """Two strong ingredients can reach the rim without being two 5/5 doses."""
     page = context.new_page()
@@ -201,6 +225,7 @@ def check_readings(context, touch):
     }""")
     for name in ("Salado", "Dulce"):
         slider(editor, name).press("End")
+    expect(svg).to_have_attribute("data-view", "weight")
     expect(svg.locator(".live-goal")).to_have_count(2)
     for name in ("Salado", "Dulce"):
         bar = slider(editor, name)
@@ -212,7 +237,7 @@ def check_readings(context, touch):
         button(editor, title).click()
         expect(svg).to_have_attribute("data-view", view)
         expect(svg.locator(".live-ring")).to_have_count(2 if view == "contributions" else 5)
-        expect(svg.locator(".live-goal")).to_have_count(2)
+        expect(svg.locator(".live-goal")).to_have_count(0 if view == "contributions" else 2)
         expect(editor.locator("td[data-grams]")).to_have_text(amounts)
         assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         page.wait_for_function("""() => {
@@ -222,7 +247,7 @@ def check_readings(context, touch):
             const top = spoke.y2.baseVal.value, center = +s.querySelector('circle.live-handle').getAttribute('cy');
             const score = +document.querySelector('.mix-row[data-axis="salado"] input').dataset.score;
             const expected = s.dataset.view === 'weight' ? center + (top - center) * score / 5 : top;
-            return Math.abs(tip.cy.baseVal.value - top) < .1 &&
+            return (s.dataset.view === 'weight' ? Math.abs(tip.cy.baseVal.value - top) < .1 : tip === null) &&
               Math.abs(s.querySelector('polygon[data-proposal]').points[0].y - expected) < .1;
         }""")
         if os.environ.get("LAB_SCREENSHOTS"):
@@ -282,7 +307,7 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(**browser_launch_options())
         for width, height, touch in ((1280, 800, False), (320, 640, True)):
-            for scenario in (check_radar, check_readings, run):
+            for scenario in (check_radar, check_readings, check_small_changes, run):
                 context = browser.new_context(
                     viewport={"width": width, "height": height}, is_mobile=touch, has_touch=touch,
                     reduced_motion="reduce" if touch else "no-preference",
@@ -292,5 +317,5 @@ if __name__ == "__main__":
                 finally:
                     context.close()
             mode = "touch + reduced motion" if touch else "mouse"
-            print(f"PASS {width}: {mode}, radar gestures, whole proposal, independent goals, smoke, weight, opt-in, veto, undo and recovery", flush=True)
+            print(f"PASS {width}: {mode}, radar gestures, whole proposal, meaningful changes, independent goals, smoke, weight, opt-in, veto, undo and recovery", flush=True)
         browser.close()

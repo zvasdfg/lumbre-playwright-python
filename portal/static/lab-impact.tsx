@@ -1,6 +1,8 @@
 import { ingredients } from "../data/ingredients";
+import { minSuggestionGrams } from "./lab-design";
 import type { LabSelection } from "./lab-formula";
 import { compareLabMixes, sensoryProfile } from "./lab-sensory";
+import type { suggestionDose } from "./lab-kitchen";
 import "./lab-impact.css";
 
 const number = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
@@ -11,10 +13,10 @@ type Props = {
   next: LabSelection;
   goals: Record<string, number>;
   active: readonly string[];
-  losesDose: boolean;
+  dose: ReturnType<typeof suggestionDose>;
 };
 
-export default function LabImpact({ current, next, goals, active, losesDose }: Props) {
+export default function LabImpact({ current, next, goals, active, dose }: Props) {
   const added = next.ids.find(id => !current.ids.includes(id));
   if (!added || next.ids.length < 2) return null;
 
@@ -65,11 +67,13 @@ export default function LabImpact({ current, next, goals, active, losesDose }: P
       <span>{row.caption && row.caption + " · "}{row.label}{row.goal !== undefined && " (meta " + fmt(row.goal) + ")"}</span>
       <span className="impact-projection" data-rasgo={row.axis} data-after={row.after}>{row.reading}</span>
     </div>;
-  const count = 2;
+  // Keep small redistributions in the full breakdown, not the headline.
+  const count = diff ? Math.min(2, diff.weights.filter(row =>
+    row.id !== added && Math.abs(row.delta) >= minSuggestionGrams).length) : 2;
   const rest = [...changes.filter(row => !visible.has(row)).map(score), ...lines.slice(count)];
   return <div className="lab-impact" id={"impact-" + added}>
-    {losesDose && <p className="impact-caution">Con este ingrediente no hay dosis automática. Prueba primero en una porción pequeña.</p>}
-    <strong>{diff ? "Si lo añades · antes → después" : "Así quedaría el primer lote"}</strong>
+    {dose && <p className={dose.caution ? "impact-dose impact-caution" : "impact-dose"}>{dose.text}</p>}
+    <strong>{diff ? "Antes → después · lote de 100 g" : "Así quedaría el primer lote"}</strong>
     <div className="impact-lines">
       {Array.from(visible, score)}
       {lines.slice(0, count)}

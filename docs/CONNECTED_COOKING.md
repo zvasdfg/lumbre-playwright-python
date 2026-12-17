@@ -89,6 +89,33 @@ pedir intensidad cero. La propuesta inicial y los consejos para completar o equi
 acción explícita. Los diez indicadores ponderados corresponden
 a la mezcla seca. El fuego cambia los consejos y las propuestas nuevas (sin
 azúcar morena sugerida en directo), no el perfil de una fórmula ya aceptada.
+
+Al explorar, «Por ingrediente» destaca la presencia de un rasgo sin colocar
+una meta numérica sobre esa escala. Al mover un eje o barra se activa «Por
+peso»: resultado y objetivo se comparan en la misma escala de 0 a 5. Cambiar
+la vista no cambia los gramos. «Ver mezcla» y «Ver sugerencias» tienen destinos
+y focos separados. El guardado queda debajo de la tabla. Si ya hay una dosis,
+la sugerencia anticipa su cambio o retirada antes de cambiar el lote; una
+proporción de prueba personal no se transfiere a una fórmula diferente.
+
+En un lote completo, una sugerencia debe incorporar al menos 3 g del nuevo
+ingrediente. Para acercarse a una meta debe reducir la distancia al menos
+0.1 puntos de 5, un paso de la barra. Son filtros de utilidad, no umbrales
+de percepción. La dilución de una mezcla concentrada y los contrapuntos
+voluntarios tienen fines distintos. Los cambios menores en otros ingredientes
+se consultan en «Ver los demás cambios». La precisión de la báscula, las
+dosis de aplicación y las cantidades elegidas manualmente no se redondean
+para cumplir estos filtros.
+
+Al empezar desde cero se comparan lotes completos compatibles con el alimento,
+el fuego, los vetos y la báscula. La propuesta usa entre tres y seis ingredientes
+de al menos tres familias. Las variantes comprueban también límites conjuntos:
+por ejemplo, las dos cebollas no multiplican su presupuesto de 35 g. Son
+criterios de diseño del lote, no dosis de consumo ni resultados de cata.
+La selección manual y los gramos de una ficha recuperada no se sustituyen
+por una propuesta. Si dos alternativas empatan en el eje objetivo y otro
+rasgo las distingue, se muestra la mayor diferencia estimada.
+
 El rendimiento de «Calcular dosis» se calcula exclusivamente con pesos de una
 prueba propia: alimento cubierto = peso del lote × alimento de prueba / mezcla
 empleada. Para repetirla se escala la mezcla empleada en razón del nuevo peso

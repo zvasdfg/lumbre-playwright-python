@@ -104,8 +104,8 @@ export default function LabLiveRadar({ rows, original, activeAxis, group, relati
     onAdjust(rows[index].axis, Math.max(0, Math.min(50, Math.round(fraction * 50))) / 10);
   }
   const active = rows.findIndex(row => row.axis === activeAxis);
-  // Contributions use the same three categories as the product sheets.
-  // Goal handles always use 0–5. Neither view rescales the data to fill a chart.
+  // The ingredient tiers are not scores. Keep the animated weight trace
+  // separate so switching views never interpolates between unlike scales.
   const levelsByAxis = contributions && new Map(contributions.map(row => [row.axis, row.level]));
   const showMix = !!goals && original.some(row => row.score !== null);
   const mixTrace = showMix || !!baseline;
@@ -113,14 +113,16 @@ export default function LabLiveRadar({ rows, original, activeAxis, group, relati
   const reference = baseline ?? original;
   const limit = 5;
   const normalized = (row: Profile[number]) => row.score === null ? null : row.score / limit;
-  const scores = useLiveScores(main.map(row => {
-    if (!levelsByAxis) return normalized(row);
+  const weightedScores = useLiveScores(main.map(normalized));
+  const scores = levelsByAxis ? main.map(row => {
     const level = levelsByAxis.get(row.axis);
     return level == null ? null : level / 2;
-  }));
+  }) : weightedScores;
   const comparison = useLiveScores(reference.map(normalized));
   const targets = useLiveScores(rows.map(normalized));
   const selection = active >= 0 ? ` · ${rows[active].label} seleccionado` : "";
+  const reading = contributions ? "Aporte por ingrediente" : showMix ? "Mezcla por peso y objetivos de 0 a 5"
+    : (goals ? "Objetivo" : relative ? "Nivel de ajuste" : "Perfil sensorial") + " de 0 a 5";
   const hasReference = !!baseline || original !== rows && original.some(row => row.score !== null);
   const description = rows.map(({ label, score }, i) => {
     const level = levelsByAxis?.get(rows[i].axis);
@@ -131,9 +133,9 @@ export default function LabLiveRadar({ rows, original, activeAxis, group, relati
     return original === rows ? `${label}: ${score ?? "sin dato"}` : `${label}: original ${original[i].score ?? "sin dato"}, propuesta ${score ?? "sin dato"}`;
   }).join(". ");
   return <svg className="lab-live-radar" viewBox="0 0 324 234" width="324" height="234"
-    data-group={group} data-limit={limit} role="img" aria-describedby={id + "-values"}
+    data-group={group} data-limit={contributions ? undefined : limit} role="img" aria-describedby={id + "-values"}
     data-view={contributions ? "contributions" : showMix ? "weight" : undefined}
-    aria-label={`${group} · ${contributions ? "Aporte por ingrediente y objetivo" : goals ? "Objetivo" : relative ? "Nivel de ajuste" : "Perfil sensorial"} de 0 a 5${selection}`}>
+    aria-label={`${group} · ${reading}${selection}`}>
     <desc id={id + "-values"}>{description}</desc>
     {(contributions ? contributionRings : rings).map((points, i) => <polygon key={i} className="live-ring" points={points} />)}
     {rows.map(({ axis, label }, i) => {
@@ -144,13 +146,13 @@ export default function LabLiveRadar({ rows, original, activeAxis, group, relati
           textAnchor="middle" dominantBaseline="central">{label}</text>
       </g>;
     })}
-    <text className="live-scale" x="316" y="13" textAnchor="end" dominantBaseline="central">{contributions ? "Meta" : goals ? "Escala" : relative ? "Nivel" : "Perfil"} 0–{limit}</text>
+    {!contributions && <text className="live-scale" x="316" y="13" textAnchor="end" dominantBaseline="central">{goals ? "Escala" : relative ? "Nivel" : "Perfil"} 0–{limit}</text>}
     {hasReference && !mixTrace && <Trace scores={comparison} active={active} reference />}
     <Trace scores={scores} active={active} />
     {baseline && !contributions && <g className="live-baseline">
       <Trace scores={comparison} active={-1} reference />
     </g>}
-    {showMix && targets.map((target, i) => {
+    {showMix && !contributions && targets.map((target, i) => {
       if (target === null || rows[i].score === null || blocked?.(rows[i].axis)) return null;
       const [x, y] = point(i, target);
       return <circle key={rows[i].axis} className="live-goal" data-target={rows[i].axis} cx={x} cy={y} r="6" />;

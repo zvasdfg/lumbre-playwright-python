@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ingredients, type Ingredient } from "../data/ingredients";
 import { familyLabel } from "./ingredient-family-presentation";
 import { createLabSearch, sensoryAxes, validAmounts, type LabIntent, type LabSelection } from "./lab-formula";
@@ -8,10 +8,10 @@ import { labPreset, labPresets } from "./lab-presets";
 import { recipeDraft } from "./lab-preset-editor";
 import { sensoryProfile } from "./lab-sensory";
 import { toBatch } from "./lab-scale";
-import { addToMix, designMix, initialGoals, removeFromMix, type Goals } from "./lab-design";
+import { addToMix, designMix, designStarter, initialGoals, removeFromMix, type Goals } from "./lab-design";
 import LabGoals from "./lab-goals";
 import LabImpact from "./lab-impact";
-import { hasFirstUseDose } from "./lab-kitchen";
+import { hasFirstUseDose, suggestionDose, type KitchenTrial } from "./lab-kitchen";
 import LabScalePanel from "./lab-scale-panel";
 import ModalBackdrop from "./modal-backdrop";
 import "./lab-designer.css";
@@ -25,7 +25,7 @@ type Props = Snapshot & {
   step: number; heat: "directo" | "indirecto"; heatControl: ReactNode; nameField: ReactNode; save: ReactNode;
   illustration: (item: Ingredient) => ReactNode; plate: (item: Ingredient) => ReactNode;
   onChange: (next: LabSelection, intent?: LabIntent) => void;
-  onClear: () => void; onDose: () => void; doseSummary?: string;
+  onClear: () => void; onDose: () => void; doseSummary?: string; trial?: KitchenTrial;
   hydrated: boolean; presetError: string;
   onPreset: (id: number) => void;
   onRecipe: (mode: "original" | "apply", trigger: HTMLElement) => void;
@@ -39,7 +39,7 @@ function filtered(source: LabSelection, options: BalanceOptions) {
 }
 
 export default function LabDesigner({ selection, intent, step, heat, heatControl, nameField, save, illustration, plate, onChange, onClear, onDose,
-  hydrated, presetError, onPreset, onRecipe, doseSummary }: Props) {
+  hydrated, presetError, onPreset, onRecipe, doseSummary, trial }: Props) {
   const food = foods.find(f => f.value === intent?.food) ?? foods[0];
   const preset = labPreset(intent?.recipeId);
   const baseline = useMemo(() => preset && sensoryProfile(
@@ -59,9 +59,20 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
   const gesture = useRef<{ axis: string; base: Snapshot } | null>(null);
   const plots = useRef<HTMLDivElement>(null);
   const output = useRef<HTMLDivElement>(null);
+  const suggestions = useRef<HTMLDivElement>(null);
+  const confirmation = useRef<HTMLDivElement>(null);
+  const applied = useRef(false);
+  // The accepted card is removed. Move focus to a stable confirmation
+  // instead of leaving the next keystroke at the top of the document.
+  useLayoutEffect(() => {
+    if (!applied.current) return;
+    applied.current = false;
+    confirmation.current?.focus({ preventScroll: true });
+    confirmation.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [selection]);
   function jump(node: HTMLElement | null) {
     node?.focus({ preventScroll: true });
-    node?.scrollIntoView({ block: "start" });
+    node?.scrollIntoView({ block: "start", behavior: "instant" });
   }
   const results = useMemo(() => search(query), [query]);
   const goals = intent?.targets ?? initialGoals(ingredients, ready ? selection : empty);
@@ -74,23 +85,17 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
     { ...options, priorities, heat, keepWeights: true }, food.value),
     [selection, goals, options, priorities, heat, food.value, legacy]);
   const proposals = result.suggestions.filter(s => !ids.includes(s.id) && !excludedIngredient(catalog.get(s.id)!, options));
+  const showGuidance = !legacy && (hasTarget || ids.length > 0);
+  const showSuggestions = showGuidance && !onlySelected && ids.length < 12;
   // Preview a complete batch without mutating the user's tray. Only explicit
   // acceptance makes it a draft. No automatic counterpoint once a pair exists.
   const starter = useMemo(() => {
-    if (ids.length || onlySelected || !priorities.some(key => goals[key] > 0)) return;
-    const first = result.suggestions.find(s => s.kind === "target")?.next;
-    if (!first) return;
-    const params = { ...options, priorities, heat, keepWeights: true };
-    const pair = designMix(ingredients, first, goals, params, food.value).suggestions[0]?.next;
-    if (!pair) return;
-    const extra = designMix(ingredients, pair, goals, params, food.value).suggestions;
-    const error = (batch: LabSelection) => sensoryProfile(batch.ids.map(id => catalog.get(id)!), batch.amounts)
-      .reduce((sum, r) => sum + (priorities.includes(r.axis) ? Math.abs((r.score ?? 0) - goals[r.axis]) : 0), 0);
-    const best = extra.filter(s => s.kind === "target").reduce((best, s) =>
-      error(s.next) < error(best) - .1 ? s.next : best, pair);
+    if (ids.length) return;
+    const best = designStarter(ingredients, goals, { ...options, priorities, heat }, food.value);
+    if (!best) return;
     return { batch: best, readings: sensoryProfile(best.ids.map(id => catalog.get(id)!), best.amounts)
       .filter(row => priorities.includes(row.axis)) };
-  }, [ids.length, onlySelected, priorities, goals, result, options, heat, food.value]);
+  }, [ids.length, priorities, goals, options, heat, food.value]);
   const current: LabIntent = { ...options, priorities, axis: intent?.axis, targets: goals, food: food.value };
   const sample = filtered({ ids: Object.keys(food.amounts), amounts: food.amounts }, options);
 
@@ -142,13 +147,14 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
       axis: current.axis && kept.includes(current.axis) ? current.axis : kept.at(-1) }, removed.length ? "Se excluyó: " + removed.join(", ") + "." : "");
   }
 
-  function add(id: string, proposal?: LabSelection) {
+  function add(id: string, proposal?: LabSelection, doseChange?: string) {
     const next = proposal ?? addToMix(ingredients, selection, id, options);
     if (!next || excludedIngredient(catalog.get(id)!, options) || ids.includes(id) || ids.length >= 12) return;
     setQuery("");
     const fitted = !proposal && hasTarget
       ? designMix(ingredients, next, goals, { ...options, priorities, onlySelected: true }, food.value).mix : next;
-    commit(fitted, current, "Añadiste " + catalog.get(id)!.nombre + ".");
+    applied.current = Boolean(proposal);
+    commit(fitted, current, "Añadiste " + catalog.get(id)!.nombre + "." + (doseChange ? " " + doseChange : ""));
   }
 
   function remove(id: string) {
@@ -222,11 +228,17 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
           <LabGoals goals={goals} actual={actual} baseline={baseline} priorities={priorities} onChange={move}
             suggestions={ready && !onlySelected && ids.length < 12 ? proposals : []}
             selection={selection} options={options} lastAxis={intent?.axis} />
-          <button type="button" className="design-hop design-link" onClick={() => jump(output.current)}>
-            {ready ? preset && hasTarget && proposals.length ? "Ver cantidades y sugerencias" : "Ver cantidades" : hasTarget && proposals.length ? "Ver sugerencias" : "Elegir ingredientes"} ↓
-          </button>
+          <div className="design-hops">
+            <button type="button" className="design-hop design-go-mix action-red action-ink" onClick={() => jump(output.current)}>
+              {ready ? "Ver mezcla" : starter ? "Ver propuesta" : "Elegir ingredientes"} ↓
+            </button>
+            {showSuggestions && proposals.length > 0 && <button type="button"
+              className="design-hop design-go-suggestions action-red action-neutral" onClick={() => jump(suggestions.current)}>
+              Ver sugerencias ({proposals.length}) ↓
+            </button>}
+          </div>
         </div>
-        <div className="design-output" ref={output} tabIndex={-1}>
+        <div className="design-output" ref={output} tabIndex={-1} role="region" aria-label="Tu sazonador">
           <div className="design-output-head"><h3>Tu sazonador</h3>
             {undo && <button type="button" className="design-link" onClick={() => {
               gesture.current = null; setRestoreError(""); onChange(undo.selection, undo.intent); setUndo(undefined); setNotice("Cambio deshecho.");
@@ -265,37 +277,44 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
           {ready && <div className="design-save">{save}</div>}
           {ids.length === 1 && <p>Elige otro ingrediente para repartir los 100 g.</p>}
           {ready && <div className="design-dose">
-            <button className="action-red action-neutral" type="button" onClick={onDose}>Calcular dosis</button>
+            <button className="action-red action-neutral" type="button" onClick={() => {
+              setNotice("");
+              onDose();
+            }}>Calcular dosis</button>
             {doseSummary ? <strong className="design-dose-summary" role="status">{doseSummary}</strong> : <small>{canEstimate
               ? "100 g es el lote. Calcula cuánto usar según el peso del alimento."
               : "Sin dosis automática. Te guiamos para probar una porción con tu báscula."}</small>}
             {preset && <button className="action-red action-ink design-use-recipe" type="button"
               onClick={event => onRecipe("apply", event.currentTarget)}>Usar en mi receta</button>}
           </div>}
-          <div role="status" className="design-note">{notice}</div>
-          {!legacy && (hasTarget || ids.length > 0) && <>
+          <div role="status" className="design-note" tabIndex={-1} ref={confirmation}>{notice}</div>
+          {showGuidance && (showSuggestions || result.note) && <div className="design-suggestions" tabIndex={-1} ref={suggestions}
+            role="region" aria-label="Sugerencias">
+            {showSuggestions && <h4>{starter ? "Sugerencias individuales" : "Sugerencias"}</h4>}
             {result.note && <p className="design-warning">{result.note}
               {ready && priorities.includes("terroso") && goals.terroso === 0 && goals.ahumado > 0 && <strong> Terroso en la mezcla: {actual.find(a => a.axis === "terroso")?.score ?? "sin dato"}/5.</strong>}
             </p>}
-            {!onlySelected && ids.length < 12 && <div className="design-suggestions">
-              <h4>{starter ? 'O elige uno por uno' : 'Sugerencias'}</h4>
+            {showSuggestions && <>
               {proposals.map(({ id, reason, next, kind }) => {
                 const item = catalog.get(id)!;
+                const dose = suggestionDose(selection, next, ingredients, trial, food.value, step, preset?.recipeId);
                 return <div className="design-suggestion" data-ingredient-id={id} key={id}>
                   {art(item)}
                   <div><strong>{item.nombre}{next.ids.length > 1 ? " · " + grams.format(next.amounts[id]) + " g" : ""}</strong>
                     <p>{kind === "balance" ? "Para equilibrar: " : ""}{reason}</p>
                   </div>
-                  <LabImpact current={selection} next={next} goals={goals} active={priorities}
-                    losesDose={canEstimate && !hasFirstUseDose(next, ingredients, food.value)} />
-                  <button className="action-red action-neutral" type="button" aria-label={"Añadir " + item.nombre}
+                  <LabImpact current={selection} next={next} goals={goals} active={priorities} dose={dose} />
+                  <button className="action-red action-neutral" type="button"
+                    aria-label={(ready ? "Aplicar cambio: " : "Añadir ") + item.nombre}
                     aria-describedby={next.ids.length > 1 ? "impact-" + id : undefined}
-                    onClick={() => add(id, next)}>Añadir</button>
+                    onClick={() => add(id, next, dose?.text)}>{ready ? "Aplicar cambio" : "Añadir"}</button>
                 </div>;
               })}
-              {!proposals.length && <p>No hay otra sugerencia compatible. Puedes cambiar las restricciones o buscar un ingrediente.</p>}
-            </div>}
-          </>}
+              {!proposals.length && <p>{result.minorOnly
+                ? "No hay un cambio que justifique añadir otro ingrediente. Puedes conservar tu mezcla o ajustar las barras."
+                : "No hay otra sugerencia compatible. Puedes cambiar las restricciones o buscar un ingrediente."}</p>}
+            </>}
+          </div>}
           {ids.length === 12 && <p role="status">Límite de 12 ingredientes. Retira uno para añadir otro.</p>}
           <details className="design-search" onToggle={event => setSearchOpen(event.currentTarget.open)}>
             <summary>Buscar ingrediente</summary>

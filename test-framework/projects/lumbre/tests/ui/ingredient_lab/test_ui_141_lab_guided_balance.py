@@ -20,12 +20,17 @@ def show_balance(lab, name):
     expect(editor.get_by_role("slider")).to_have_count(5 if compact else 10)
     expect(radar).to_be_visible()
     expect(radar.locator("text[data-axis]")).to_have_count(5)
-    expect(radar).to_have_attribute("data-limit", "5")
-    contributions = editor.get_by_role("button", name="Por ingrediente", exact=True).is_visible()
-    if contributions:
+    mode = editor.get_by_role("button", name="Por ingrediente", exact=True)
+    if mode.is_visible() and mode.get_attribute("aria-pressed") == "true":
         expect(radar).to_have_attribute("data-view", "contributions")
         expect(radar.locator(".live-ring")).to_have_count(2)
-    expect(radar.locator("text.live-scale")).to_have_text("Meta 0–5" if contributions else "Escala 0–5")
+        expect(radar.locator(".live-scale, .live-goal")).to_have_count(0)
+    else:
+        expect(radar).to_have_attribute("data-limit", "5")
+        expect(radar.locator("text.live-scale")).to_have_text("Escala 0–5")
+        expect(radar.locator(".live-ring")).to_have_count(5)
+        if mode.is_visible():
+            expect(radar).to_have_attribute("data-view", "weight")
     return radar
 
 
@@ -184,11 +189,11 @@ def check_optional_counterpoint(lab):
     key = extra.get_attribute("data-ingredient-id")
     amount = extra.locator("strong").filter(has_text=re.compile(r" · \d+(?:\.\d+)? g$"))
     expect(amount).to_be_visible()
-    expect(extra.locator(".lab-impact")).to_contain_text("Si lo añades · antes → después")
+    expect(extra.locator(".lab-impact")).to_contain_text("Antes → después · lote de 100 g")
     expect(extra.locator(".lab-impact > .impact-lines")).to_be_visible()
     offered = Decimal(amount.inner_text().split(" · ")[-1].removesuffix(" g"))
     assert key not in before and offered > 0
-    extra.get_by_role("button", name=re.compile("^Añadir ")).click()
+    extra.get_by_role("button", name=re.compile("^Aplicar cambio: ")).click()
     after = batch(lab)
     assert set(after) == set(before) | {key} and after[key] == offered
     assert lab.goals() == goals

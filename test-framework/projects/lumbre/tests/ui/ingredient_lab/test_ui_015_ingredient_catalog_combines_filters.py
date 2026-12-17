@@ -31,7 +31,7 @@ def test_lab_search_recalculation_and_alias(portal):
     ):
         group = lab.show_group(name)
         expect(group).to_have_attribute(
-            "aria-label", re.compile(rf"^{name} · Aporte por ingrediente y objetivo de 0 a 5(?: · .+ seleccionado)?$")
+            "aria-label", re.compile(rf"^{name} · Aporte por ingrediente(?: · .+ seleccionado)?$")
         )
         expect(group).to_have_attribute("data-view", "contributions")
         expect(group.locator("desc")).to_contain_text("mezcla por peso")
@@ -42,6 +42,14 @@ def test_lab_search_recalculation_and_alias(portal):
     goals = lab.goals()
     salt.press("End")
     expect(salt).to_have_value("5")
+    expect(lab.editor.locator('svg[data-view="weight"]')).to_have_count(2)
+    expect(lab.editor.locator('.live-goal[data-target="salado"]')).to_have_count(1)
+    lab.editor.get_by_role("button", name="Por ingrediente", exact=True).click()
+    expect(lab.editor.locator(".live-goal, .goal-target, .live-scale")).to_have_count(0)
+    expect(salt).to_have_value("5")
+    salt.press("ArrowLeft")
+    expect(lab.editor.locator('svg[data-view="weight"]')).to_have_count(2)
+    salt.press("End")
     assert lab.goals() == {**goals, "Salado": 5}
     after = lab.weights()
     assert after.keys() == before.keys() and sum(after.values()) == 100

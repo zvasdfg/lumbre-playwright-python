@@ -389,7 +389,6 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
     setTrial(last => last && { ...last, target: initialWeight ? String(initialWeight) : "" });
   }, [initialWeight]);
   const application = preset && recipeSeasoning(selection, ingredients, trial, preset.food, step, preset.recipeId);
-  const doseSummary = application?.dose;
   const untouched = preset && !intent?.priorities?.length && heat === preset.heat &&
     title === "Mi mezcla · " + preset.title &&
     matchesBase(selection, { ids: Object.keys(preset.amounts), amounts: preset.amounts });
@@ -626,7 +625,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
       {!draftStorageAvailable && <p className="lab-error" role="alert">No se pudo guardar el borrador en este navegador.</p>}
       <div ref={editorStart} id="design-start" tabIndex={-1}>
         <LabDesigner key={editorRevision} heat={heat} selection={selection} intent={intent} step={step}
-          heatControl={heatControl} doseSummary={doseSummary} onDose={() => {
+          heatControl={heatControl} doseSummary={application?.dose} trial={trial} onDose={() => {
             if (!trial && initialWeight) setTrial({ ...emptyTrial, target: String(initialWeight) });
             setDose(true);
           }}
