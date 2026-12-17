@@ -198,6 +198,40 @@ export function kitchenDose(
     boneIn, cutLabel, matchesRecipe, edibleGrams, guide, grams };
 }
 
+// Applying a suggestion changes the formula. Preview the same transition as
+// the editor: retain the target/cut but never reuse a measured blend ratio.
+export function suggestionDose(
+  current: LabSelection, next: LabSelection, catalog: readonly KitchenIngredient[],
+  trial: KitchenTrial | undefined, food: string, step: number, recipeId?: number,
+) {
+  if (!completeBatch(current) || !completeBatch(next) || trial?.salted) return;
+  if (trial?.repeat) {
+    if (trial.blend || trial.food) return {
+      caution: true, text: "La dosis de tu prueba anterior no aplica a esta mezcla. Vuelve a medirla.",
+    };
+    return;
+  }
+  const dish = trial?.dish ?? food;
+  if (!trial?.target.trim()) {
+    if (hasFirstUseDose(current, catalog, dish) && !hasFirstUseDose(next, catalog, dish)) return {
+      caution: true, text: "Con este cambio no hay dosis automática. Prueba primero en una porción pequeña.",
+    };
+    return;
+  }
+  const before = kitchenDose(current, catalog, trial, food, step, recipeId);
+  const after = kitchenDose(next, catalog, clearTrialMeasurements(trial), food, step, recipeId);
+  if (!before.targetGrams || before.grams === after.grams) return;
+  const weight = before.targetGrams.toLocaleString("es-MX") + " g" + (before.boneIn ? " con hueso" : " netos");
+  const label = (recipeId && !before.matchesRecipe ? "Solo en la calculadora. " : "") + "Dosis para " + weight + ": ";
+  if (after.grams === null) return {
+    caution: true, text: label + (after.guide.reason === "scale"
+      ? "por debajo de la precisión de tu báscula. No redondees hacia arriba."
+      : "ya no hay dosis automática. Prueba primero en una porción pequeña."),
+  };
+  const was = before.grams === null ? "sin estimación" : before.grams.toLocaleString("es-MX") + " g";
+  return { caution: false, text: label + was + " → " + after.grams.toLocaleString("es-MX") + " g." };
+}
+
 // Snapshot only the trial for this cut. Re-evaluate the original ratio or
 // first-use limits, never multiply a rounded dose when a plan changes.
 export function recipeSeasoning(

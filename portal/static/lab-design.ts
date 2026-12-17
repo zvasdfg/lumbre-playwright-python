@@ -2,12 +2,18 @@ import { excludedIngredient, type BalanceOptions } from "./lab-adjust.ts";
 import { labGramTotal, sensoryAxes, type LabIngredient, type LabSelection } from "./lab-formula.ts";
 import { labSteps, toBatch } from "./lab-scale.ts";
 import { sensoryProfile } from "./lab-sensory.ts";
-import { labPreset } from "./lab-presets.ts";
+import { labPreset, labPresets } from "./lab-presets.ts";
+import { foods } from "./lab-bases.ts";
 
 type Item = LabIngredient & { nombre: string; compatibilidad?: Record<string, number | null> };
 export type Goals = Record<string, number>;
 export type Suggestion = { id: string; next: LabSelection; reason: string; kind: "target" | "balance" };
-type Design = { mix: LabSelection; suggestions: Suggestion[]; note?: string };
+type Design = { mix: LabSelection; suggestions: Suggestion[]; note?: string; minorOnly?: boolean };
+
+// Recommendation thresholds for a 100 g batch, not weighing precision or
+// a claim about perception. Never round a potent ingredient up to qualify.
+export const minSuggestionGrams = 3;
+const minGoalGain = .1; // One slider step on the 0–5 scale.
 
 const empty = (): LabSelection => ({ ids: [], amounts: {} });
 const one = (id: string): LabSelection => ({ ids: [id], amounts: { [id]: 100 } });
@@ -23,6 +29,7 @@ const strongHerb = (item: Item) => ["romero", "tomillo", "salvia_seca", "oregano
 // never raises the allowance for árbol, other chiles or pungent spices.
 // The upper 50 g corresponds to the catalog's 5 g/kg at 10 g of blend/kg.
 const black = (item: Item) => item.id === "pimienta_negra";
+const onion = (item: Item) => item.id === "cebolla_granulada" || item.id === "cebolla_tostada";
 function bounds(goals: Goals, options: BalanceOptions, selection: LabSelection) {
   const pepper = options.priorities?.includes("picante") && !options.noHeat
     ? Math.max(25, Math.min(50, Math.round(10 * (goals.picante || 0)))) : 25;
@@ -47,7 +54,15 @@ function bounds(goals: Goals, options: BalanceOptions, selection: LabSelection) 
       const current = selection.amounts[item.id];
       return current && current < saltFloor ? current : Math.min(60, Math.floor(1.5 * startingSalt));
     }
-    if (!recipe) return cap(item);
+    if (selection.ids.length >= 3 && item.id === "comino") return 10;
+    if (selection.ids.length >= 3 && item.id === "pimienta_rosa") return 15;
+    if (!recipe) {
+      // A hand-picked pair can be a concentrate. A complete design has
+      // room for supports, so do not fill it with a single aromatic.
+      if (selection.ids.length < 3) return cap(item);
+      if (item.id === "paprika_dulce") return 40;
+      return Math.min(cap(item), 35);
+    }
     // Toastiness is support, not a main smoke source.
     if (item.id === "cebolla_tostada" && !recipe.amounts[item.id] && options.priorities?.includes("ahumado")) return 25;
     return Math.min(40, cap(item));
@@ -62,6 +77,14 @@ function bounds(goals: Goals, options: BalanceOptions, selection: LabSelection) 
       // Combining two assertive herbs or several peels must not multiply
       // the space reserved for that note in the dry batch.
       { test: strongHerb, grams: 25 },
+      ...(selection.ids.length >= 3 ? [
+        { test: onion, grams: 35 },
+        { test: (item: Item) => item.familia === "Allium", grams: 45 },
+        // Keep salt-free three-part herb rubs feasible (35 g peel + two
+        // mild herbs). Starters have stricter family limits below.
+        { test: (item: Item) => item.familia === "Hierba", grams: selection.ids.length === 3 ? 65 : 40 },
+        { test: (item: Item) => item.familia === "Umami", grams: 40 },
+      ] : []),
       { test: (item: Item) => item.familia === "Citrico", grams: 45 }],
   };
 }
@@ -302,6 +325,73 @@ const targets: Record<string, [string, string[]]> = {
   terroso: ["la nota terrosa", ["comino", "porcini_seco", "chile_pasilla"]],
 };
 
+// Score complete, uncommitted batches, not the first two individually
+// compatible ingredients. A starter is a practice blend, never a food dose.
+export function designStarter(catalog: Item[], goals: Goals, options: BalanceOptions, food: string) {
+  const axes = options.priorities ?? [];
+  const requested = axes.filter(k => goals[k] > 0);
+  if (!requested.length || options.onlySelected) return;
+  const index = byId(catalog);
+  const step = gramStep(options.step);
+  const canUse = (id: string) => {
+    const item = index.get(id);
+    return item && usable(item) && !excludedIngredient(item, options) &&
+      (item.compatibilidad?.[food] ?? 3) >= 3 &&
+      !(id === "azucar_morena" && options.heat === "directo") &&
+      !(salt(item) && axes.includes("salado") && goals.salado === 0) &&
+      !(item.familia === "Chile" && item.perfil_sensorial.picante! >= 4);
+  };
+  const saltId = targets.salado[1].find(canUse);
+  const seeds = [...foods.filter(f => f.value === food), ...labPresets.filter(p => p.food === food)]
+    .map(p => p.amounts);
+  // A neutral alternative also gives a salt-free or heat-free brief enough
+  // headroom when the normal bases have lost several vetoed ingredients.
+  seeds.push({ sal_kosher: 35, paprika_dulce: 25, cebolla_granulada: 20, ajo_granulado: 20 });
+  if (options.noHeat || options.noSalt || options.banned?.length || (axes.includes("salado") && goals.salado === 0)) {
+    seeds.push({ sal_kosher: 30, paprika_dulce: 22, cebolla_tostada: 20, cascara_limon: 14, perejil_seco: 14 });
+  }
+  const accents = requested.map(k => targets[k][1].filter(canUse));
+  const lead = accents.map(a => a[0]).filter(Boolean);
+  const variants = [[], ...[...new Set(accents.flat())].map(id => [id])];
+  if (lead.length > 1) variants.push(lead.slice(0, 3));
+  let best: { batch: LabSelection; cost: number } | undefined;
+  for (const seed of seeds) for (const variant of variants) {
+    const weights = new Map<string, number>();
+    for (const [id, grams] of Object.entries(seed)) {
+      const key = id === "sal_kosher" ? saltId : id;
+      if (key && canUse(key)) weights.set(key, grams);
+    }
+    for (const id of variant) if (!weights.has(id)) weights.set(id, 12);
+    const ids = [...weights.keys()];
+    if (ids.length < 3 || ids.length > 6) continue;
+    const items = ids.map(id => index.get(id)!);
+    if (new Set(items.map(item => item.familia)).size < 3 || items.filter(onion).length > 1 || items.filter(salt).length > 1) continue;
+    const seedBatch = batch(ids, Object.fromEntries(weights), step);
+    const rules = bounds(goals, options, seedBatch);
+    // Leave a recognizable role for each support, not a list of 0.01 g
+    // traces. Salt can be reduced or removed by an explicit preference.
+    const limits = {
+      ...rules,
+      limits: [...rules.limits, { test: (item: Item) => item.familia === "Hierba", grams: 40 }],
+      min: (item: Item) => salt(item) ? (axes.includes("salado") ? 1 : 20) : Math.min(minSuggestionGrams, rules.max(item)),
+      max: (item: Item) => salt(item) ? (axes.includes("salado") ? 60 : 50)
+        : item.familia === "Hierba" ? Math.min(20, rules.max(item)) : rules.max(item),
+    };
+    if (items.reduce((s, item) => s + limits.max(item), 0) < 100) continue;
+    const mix = fit(items, seedBatch, goals, step, limits, axes, { previous: seedBatch, recipe: true });
+    if (concentrated(items, mix, limits) || items.some(item => mix.amounts[item.id] < limits.min(item))) continue;
+    const after = readings(items, mix);
+    const error = axes.reduce((sum, k) => sum + (after[k] - goals[k]) ** 2, 0);
+    // Prefer the food's starting proportions when two solutions taste
+    // similar on paper; favor compatible ingredients over extra complexity.
+    const drift = items.reduce((sum, item) => sum + ((mix.amounts[item.id] - seedBatch.amounts[item.id]) / 100) ** 2, 0);
+    const affinity = items.reduce((sum, item) => sum + (5 - (item.compatibilidad?.[food] ?? 3)) * mix.amounts[item.id] / 100, 0);
+    const cost = error + .12 * drift + .025 * affinity + .004 * ids.length;
+    if (!best || cost < best.cost) best = { batch: mix, cost };
+  }
+  return best?.batch;
+}
+
 export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
   options: BalanceOptions = {}, food?: string): Design {
   const index = byId(catalog);
@@ -332,6 +422,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     { previous: reference, recipe: !!reference, enforce: !!options.priorities });
   const actual = readings(items, mix);
   const suggestions: Suggestion[] = [];
+  let skippedMinor = false;
   const notes: string[] = [];
   if (wanted.ahumado > 0 && options.noHeat) {
     notes.push("Sin picante descarta la paprika ahumada y los chiles. Para dar humo, puedes ahumar durante la cocción.");
@@ -371,9 +462,18 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     // Do not turn a smoke request into a full-strength chile blend. This
     // restraint only applies to an unsolicited source of heat, never a veto.
     const accent = hot(item) && key !== "picante" && !(wanted.picante > 0 && axes.includes("picante"));
-    const proposed = accent ? { ...rules, max: (candidate: Item) =>
-      candidate.id === id ? Math.min(10, rules.max(candidate)) : rules.max(candidate) } : rules;
-    const next = fit(combined, added, wanted, step, proposed, axes,
+    const nextRules = items.length <= 3 ? bounds(wanted, options, { ids: added.ids, amounts: mix.amounts }) : rules;
+    const proposed = accent ? { ...nextRules, max: (candidate: Item) =>
+      candidate.id === id ? Math.min(10, nextRules.max(candidate)) : nextRules.max(candidate) } : nextRules;
+    // When several targets compete, the optimizer otherwise squeezes an
+    // optional mild counterpoint down to a trace. Give it a real role,
+    // subject to the same caps, vetoes and protected reductions as before.
+    const contrast = id === "cascara_limon" ? "citrico" : "dulce";
+    const counterpoint = kind === "balance" && !needsBase && items.length >= 2 && intense &&
+      (options.priorities ? axes.length > 1 && !axes.includes(contrast) : wanted[contrast] >= actual[contrast] - .05);
+    const proposalRules = counterpoint ? { ...proposed, min: (candidate: Item, grams: number) =>
+      candidate.id === id ? Math.min(5, grams, proposed.max(candidate)) : proposed.min(candidate, grams) } : proposed;
+    const next = fit(combined, added, wanted, step, proposalRules, axes,
       { previous: reference ?? mix, recipe: !!reference, beforeAddition: mix });
     // The accepted formula may be impossible to balance with a single new
     // ingredient. Never suggest another out-of-bounds batch as the solution.
@@ -387,13 +487,20 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
         // A sweet addition is not a way to cut sweetness, even when a
         // simultaneous reduction of the sugar masks it in the final score.
         if (reductions.some(k => item.perfil_sensorial[k]! > actual[k])) return false;
-        if (options.priorities?.length === 1 && progress(options.priorities[0]) <= 0) return false;
+        if (counterpoint && projected[contrast] - actual[contrast] + 1e-8 < minGoalGain) return false;
+      }
+      const goal = key ?? (options.priorities?.length === 1 ? axes[0] : undefined);
+      if (next.amounts[id] < minSuggestionGrams ||
+          (!needsBase && goal && progress(goal) + 1e-8 < minGoalGain)) {
+        skippedMinor = true;
+        return false;
       }
     }
     suggestions.push({ id, next, reason, kind });
     return true;
   }
 
+  const intense = wanted.salado >= 3 || wanted.picante >= 3 || actual.salado >= 3 || actual.picante >= 3;
   if (!options.onlySelected && items.length < 12) {
     if (needsBase) {
       ["cebolla_granulada", "paprika_dulce", "ajo_granulado", "cebolla_tostada", "perejil_seco", "azucar_morena"]
@@ -432,12 +539,12 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
         else choices.some(suggest);
       }
     }
-    const intense = wanted.salado >= 3 || wanted.picante >= 3 || actual.salado >= 3 || actual.picante >= 3;
     const accents = intense ? ["paprika_dulce", "cebolla_granulada", "azucar_morena", "cascara_limon"]
       : ["cebolla_granulada", "paprika_dulce", "ajo_granulado", "perejil_seco"];
     if (!needsBase && (intense || items.length < 2 || !suggestions.length)) {
-      const balance = (id: string) => offer(id, intense ? "Un contrapunto dulce para la sal o el picor." :
-        "Una base suave para dar cuerpo a la mezcla.", "balance");
+      const balance = (id: string) => offer(id, !intense ? "Una base suave para dar cuerpo a la mezcla."
+        : id === "cascara_limon" ? "Un contraste cítrico para la sal o el picor."
+        : "Un contrapunto dulce para la sal o el picor.", "balance");
       if (compareBatches) [...accents, "cebolla_tostada"].forEach(balance);
       else accents.some(balance);
     }
@@ -458,6 +565,23 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
       const distance = (error: number) => error <= best + .05 + 1e-8 ? 0 : error;
       ranked.sort((a, b) => distance(a.error) - distance(b.error) || b.affinity - a.affinity || a.drift - b.drift);
       suggestions.splice(0, suggestions.length, ...ranked.slice(0, 2).map(r => r.s));
+      // A tie on the chosen axis is not a tie in the kitchen. Compare the
+      // other notes of the two *whole* batches, not the spices in isolation.
+      const profiles = suggestions.map(({ next }) =>
+        sensoryProfile(next.ids.map(id => index.get(id)!), next.amounts));
+      const chosen = sensoryAxes.indexOf(axis);
+      if (profiles[0][chosen].score === profiles[1][chosen].score) {
+        const contrast = profiles[0].map(({ label, score }, i) =>
+          ({ i, label, delta: (score ?? 0) - (profiles[1][i].score ?? 0) }))
+          .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))[0];
+        if (Math.abs(contrast.delta) >= .05) {
+          suggestions.forEach((s, i) => {
+            s.reason = "Mismo resultado en " + profiles[i][chosen].label +
+              ". " + contrast.label + ": " + profiles[i][contrast.i].score +
+              " frente a " + profiles[1 - i][contrast.i].score + " de la otra opción.";
+          });
+        }
+      }
     }
     if (items.length < 2 && !suggestions.length) {
       ["paprika_dulce", "cebolla_granulada", "azucar_morena", "ajo_granulado", "sal_kosher"]
@@ -479,5 +603,6 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
   } else if (items.length === 1 && !options.onlySelected && !suggestions.length) {
     notes.push("No basta con un ingrediente más para proponer un lote equilibrado. Elige dos bases suaves o revisa tus restricciones.");
   }
-  return { mix, suggestions, ...(notes.length && { note: notes.join(" ") }) };
+  return { mix, suggestions, minorOnly: skippedMinor && !suggestions.length && !needsBase,
+    ...(notes.length && { note: notes.join(" ") }) };
 }

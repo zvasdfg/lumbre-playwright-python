@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { clearTrialMeasurements, emptyTrial, firstUse, hasFirstUseDose, kitchenDose, kitchenEstimate,
-  recipeSeasoning } from "../static/lab-kitchen.ts";
+  recipeSeasoning, suggestionDose } from "../static/lab-kitchen.ts";
 import { QUICK_COOKS } from "../data/quick-cooks.ts";
 import { labPreset } from "../static/lab-presets.ts";
 
@@ -14,6 +14,45 @@ const catalog = [
 const mix = amounts => ({ ids: Object.keys(amounts), amounts });
 const selection = mix({ sal_kosher: 50, ajo_granulado: 25, paprika_ahumada: 25 });
 const trial = { blend: "1,25", food: "125", target: "750" };
+
+test("a suggestion previews the dose that the kitchen and recipe actually use after the change", () => {
+  const herbal = mix({ sal_kosher: 30, ajo_granulado: 15, paprika_ahumada: 20, romero: 35 });
+  const target = { ...emptyTrial, target: "800" };
+  const preview = suggestionDose(selection, herbal, catalog, target, "cerdo", 1, 109);
+  assert.deepEqual(preview, { caution: false, text: "Dosis para 800 g netos: 8 g → 5 g." });
+  assert.match(recipeSeasoning(herbal, catalog, target, "cerdo", 1, 109).dose, /5 g de mezcla para 800 g/);
+  const boneIn = { ...target, target: "2500.5" };
+  const before = kitchenDose(selection, catalog, boneIn, "res", .01, 106);
+  const after = kitchenDose(herbal, catalog, boneIn, "res", .01, 106);
+  assert.equal(suggestionDose(selection, herbal, catalog, boneIn, "res", .01, 106).text,
+    "Dosis para 2,500.5 g con hueso: " + before.grams + " g → " + after.grams + " g.");
+  assert.match(suggestionDose(herbal, selection, catalog, target, "cerdo", 1, 109).text, /5 g → 8 g/);
+  assert.match(suggestionDose(selection, herbal, catalog, { ...target, cut: "neto" }, "res", 1, 106).text,
+    /Solo en la calculadora/);
+  assert.equal(suggestionDose(selection, herbal, catalog, { ...target, salted: true }, "cerdo", 1, 109), undefined);
+  assert.equal(suggestionDose(selection, herbal, catalog, { ...target, target: "abc" }, "cerdo", 1), undefined);
+  assert.equal(suggestionDose(selection, selection, catalog, target, "cerdo", 1), undefined);
+});
+
+test("the preview distinguishes scale limits, unsupported ingredients and invalidated personal measurements", () => {
+  const strong = mix({ sal_kosher: 45, ajo_granulado: 25, paprika_ahumada: 25, chile_arbol: 5 });
+  const herbal = mix({ sal_kosher: 30, ajo_granulado: 15, paprika_ahumada: 20, romero: 35 });
+  for (const value of [trial, emptyTrial, undefined]) {
+    const change = suggestionDose(selection, strong, catalog, value, "res", 1, 103);
+    assert.equal(change.caution, true);
+    assert.match(change.text, /no hay dosis automática/);
+  }
+  assert.match(suggestionDose(selection, herbal, catalog, { ...trial, target: "100" }, "res", 1, 103).text,
+    /precisión de tu báscula/);
+  assert.match(suggestionDose(strong, selection, catalog, trial, "res", 1, 103).text, /sin estimación → 7 g/);
+  const personal = { ...trial, repeat: true };
+  const change = suggestionDose(selection, herbal, catalog, personal, "res", 1, 103);
+  assert.equal(change.caution, true);
+  assert.match(change.text, /prueba anterior/);
+  assert.doesNotMatch(change.text, /\d/);
+  assert.equal(kitchenDose(herbal, catalog, clearTrialMeasurements(personal), "res", 1, 103).grams, null);
+  assert.equal(suggestionDose(selection, herbal, catalog, { ...personal, salted: true }, "mariscos", 1, 116), undefined);
+});
 
 test("changing a formula clears even hidden measurements without changing the food or target", () => {
   const measured = { blend: "5", food: "500", target: "1800", dish: "res", cut: "neto", repeat: true };
