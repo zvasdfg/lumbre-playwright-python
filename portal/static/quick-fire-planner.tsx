@@ -18,6 +18,7 @@ type Props = {
   available: boolean;
   cookTime?: string;
   groupNeedsReview?: boolean;
+  mixTitle?: string;
   onCaseChange: (id: string, variant?: RecipeVariant) => void;
   onOpenMeat: () => void;
   onOpenRecipe: (id: number) => void;
@@ -31,7 +32,7 @@ const durationLabel = (hours: number) => {
   return [whole ? `${whole} h` : "", minutes % 60 ? `${minutes % 60} min` : ""].filter(Boolean).join(" ");
 };
 
-export default function QuickFirePlanner({ selection, plan, cookTime, available, groupNeedsReview, onCaseChange, onOpenMeat, onOpenRecipe, onOpenAdvanced }: Props) {
+export default function QuickFirePlanner({ selection, plan, cookTime, available, groupNeedsReview, mixTitle, onCaseChange, onOpenMeat, onOpenRecipe, onOpenAdvanced }: Props) {
   const id = useId();
   const equipmentField = useRef<HTMLSelectElement>(null);
   const [equipment, setEquipment] = useState<QuickFireEquipment>(DEFAULT_QUICK_FIRE_EQUIPMENT);
@@ -135,6 +136,7 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
           </dl>
           {plan && <p className="quick-fire-note">{plan.mode === "available" ? availableSummary(plan, preparation) :
             <>Compra para {plan.guests} {plan.guests === 1 ? "persona" : "personas"}: {plan.purchaseLabel} {rawDescription(preparation)}{sameBatch ? " (tanda de referencia)" : ""}.</>}</p>}
+          {mixTitle && <p className="quick-fire-note" style={{ overflowWrap: "anywhere" }}>Mezcla en tu receta: <strong>{mixTitle}</strong></p>}
           {!sameBatch && <p className="quick-fire-note">Tanda de referencia: {formatWeight(preparation.recipeBatch.rawGrams)} {rawDescription(preparation)}.
             {available && plan && <> El tiempo corresponde a la receta base, no se ajusta al peso.</>}
             {biggerBatch && (transfer ? <> Si no cabe {available ? "la carne" : "la compra"} en una tanda, <a href="#planificador-avanzado" onClick={event => {

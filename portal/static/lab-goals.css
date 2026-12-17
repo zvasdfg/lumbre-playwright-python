@@ -56,9 +56,9 @@
 .lab-radar.lab-goals .lab-live-radar { max-width: 312px; margin: 10px auto; touch-action: none; }
 .lab-goals :is(.goal-control, .goal-labels) {
   display: grid;
-  grid-template-columns: 7ch minmax(0, 1fr) 44px 6ch;
+  grid-template-columns: minmax(0, 1fr) 64px 64px;
   align-items: center;
-  gap: 8px;
+  column-gap: 8px;
   font-size: 14px;
 }
 .lab-goals .goal-labels {
@@ -67,16 +67,14 @@
   color: var(--text-muted);
 }
 .lab-goals .goal-labels span { font-size: 12px; white-space: nowrap; }
-.lab-goals .goal-labels span:nth-child(2) {
-  grid-column: 2 / 4;
-  text-align: end;
-  color: var(--ember);
-}
+.lab-goals .goal-labels span:not(:first-child), .lab-goals .goal-value,
+.lab-goals .goal-measured { text-align: center; }
+.lab-goals .goal-labels span:nth-child(2) { color: var(--ember); }
+.lab-goals .goal-control { border-bottom: 1px solid var(--line); padding: 6px 0; row-gap: 2px; }
+.lab-goals .goal-label { font-weight: 700; }
 .lab-goals .mix-row {
-  grid-column: 1 / 3;
-  display: grid;
-  grid-template-columns: subgrid;
-  align-items: center;
+  grid-column: 1;
+  display: flex;
   min-width: 0;
   min-height: 44px;
   margin: 0;
@@ -84,20 +82,23 @@
   cursor: pointer;
   user-select: none;
 }
-.lab-goals .goal-value {
-  font: inherit; font-weight: 700; color: var(--ember);
-  background: none; border: 0; min-height: 44px; padding: 0;
-  text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer;
+.lab-goals .goal-value { font-weight: 700; color: var(--ember); font-size: 13px; }
+.lab-goals .goal-value[data-free=true], .lab-goals .goal-measured { color: var(--text-muted); font-weight: 400; }
+.lab-goals .goal-action {
+  color: var(--ink); background: #fff; font: inherit; font-size: 13px; font-weight: 700;
+  border: 1px solid #888; padding: 0 2px; min-height: 44px; cursor: pointer;
 }
-.lab-goals .goal-value[data-avoid] { color: var(--text-muted); }
-.lab-goals .goal-value:disabled { text-decoration: none; cursor: default; }
+.lab-goals .goal-avoid { grid-column: 3; }
+.lab-goals .goal-action[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.lab-goals .goal-action:hover { border-color: var(--ink); text-decoration: underline; }
+.lab-goals .goal-restricted { grid-column: 2 / -1; text-align: center; color: var(--text-muted); font-size: 13px; }
+.lab-goals .goal-preview { display: block; margin-bottom: 4px; }
 .lab-goals .goal-advice {
   border-left: 2px solid var(--ember); padding: 5px 10px;
   margin-top: 6px; color: var(--ink); font-size: 13px;
 }
 .lab-goals .mix-row input:disabled { opacity: .4; cursor: default; }
-.lab-goals .goal-measured, .lab-goals .goal-labels span:last-child { text-align: end; color: var(--text-muted); }
-.lab-goals .mix-row[data-active=true] > span:first-child { color: var(--ember); font-weight: 700; }
+.lab-goals .goal-control[data-active=true] .goal-label { color: var(--ember); }
 .lab-goals .mix-row input[type=range] {
   --rail: linear-gradient(to right, var(--ember) var(--goal-fill), #dededb var(--goal-fill));
   width: 100%;
@@ -166,7 +167,7 @@
   }
 }
 @container goals (max-width: 330px) {
-  .lab-goals :is(.goal-control, .goal-labels) { gap: 6px; font-size: 13px; }
+  .lab-goals :is(.goal-control, .goal-labels) { column-gap: 6px; font-size: 13px; }
   .lab-goals .goal-key { column-gap: 10px; font-size: 12px; }
   .lab-goals .goal-switch button { padding-inline: 2px; }
 }

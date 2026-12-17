@@ -111,6 +111,9 @@
 .meat-sides li:has(.meat-side-option) { padding-block: 0; }
 .meat-items li > :first-child { overflow-wrap: anywhere; }
 .meat-items strong { text-align: right; white-space: nowrap; }
+.meat-items .shopping-mix { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.meat-items .shopping-mix strong { white-space: normal; text-align: left; }
+.shopping-mix { overflow-wrap: anywhere; }
 @media screen {
   .meat-product-code { display: inline-block; color: var(--text-muted); font-size: .875rem; }
 }
@@ -175,5 +178,7 @@
     break-inside: avoid;
   }
   .shopping-print li::before { content: ""; width: 3mm; height: 3mm; border: 1pt solid; }
+  .shopping-print .shopping-mix { grid-template-columns: 4mm minmax(0, 1fr); }
+  .shopping-print .shopping-mix strong { grid-column: 2; }
   .shopping-yield { margin-top: 8mm; font-size: 10pt; break-inside: avoid; }
 }

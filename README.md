@@ -54,12 +54,16 @@ Para afinar un perfil sin desarmar el rub, el cálculo de preferencias positivas
 también pondera la distancia a las proporciones de partida. El control explícito
 de sal y los objetivos en cero tienen prioridad sobre esa conservación.
 «Restaurar original» respeta los vetos.
-«Volver a la receta» incorpora el lote completo a la ficha y su impresión;
-el lote no es la dosis del platillo.
+«Ver receta original» muestra el sazonador comercial sin perder el borrador.
+«Usar en mi receta» abre los ingredientes con la mezcla aplicada y permite
+imprimirla con el platillo. El lote de 100 g no es la dosis del platillo.
+Si después abres un calculador desde esa ficha, la mezcla acompaña al corte
+y a su lista de compras. Puedes volver al sazonador original sin borrar la mezcla.
 
 En «Sabores» y «Picor y aromas», arrastrar una
-barra o un eje fija un objetivo independiente entre 0 y 5. «—» deja ese eje
-libre, 0 intenta minimizarlo sin vetar ingredientes. Al crear desde cero, la línea continua representa la intención;
+barra o un eje fija un objetivo independiente entre 0 y 5. «Fijar» toma el nivel
+de la mezcla, «Quitar» libera la meta y «Evitar» intenta llevarla a cero sin
+vetar ingredientes. Al crear desde cero, la línea continua representa la intención;
 la discontinua, el perfil calculado por peso. Un 5 no implica que el catálogo
 permita alcanzar ese valor. Ahumado 5 con Terroso 0 conserva ambos objetivos:
 se muestran los aportes residuales y la alternativa de ahumar durante la cocción.

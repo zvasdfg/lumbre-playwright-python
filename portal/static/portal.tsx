@@ -9,7 +9,7 @@ import { DEFAULT_QUICK_COOK_ID, QUICK_COOK_GROUPS, QUICK_COOKS, getQuickCook, ty
 import { getRecipeIllustration } from "../data/recipe-illustrations";
 import { recipeVariantForSearch, searchRecipes, type RecipeVariant } from "./recipe-search";
 import type { SheetPosition } from "./printable-sheet";
-import type { RecipeMix } from "./recipe-sheet";
+import type { AppliedMix } from "./recipe-sheet";
 import type { IngredientLabProps } from "./ingredient-lab";
 const RecipeSheet = lazy(() => importWithRecovery("recipe-sheet", () => import("./recipe-sheet")));
 import { productionProducts } from "../data/production-products";
@@ -27,7 +27,7 @@ import "./connected-cooking.css";
 const ProductSheet = lazy(() => importWithRecovery("product-sheet", () => import("./product-sheet")));
 type RecipeFilter = "todas" | QuickCook["group"];
 type Sheet = { kind: "product"; product: typeof productionProducts[number] }
-  | { kind: "recipe"; recipe: QuickCook; variant?: RecipeVariant; lab?: { mix?: RecipeMix } };
+  | { kind: "recipe"; recipe: QuickCook; variant?: RecipeVariant; lab?: { mix?: AppliedMix; fromCalculator?: boolean } };
 type SheetFrame = Sheet & { restore?: SheetPosition };
 const sheetKey = (sheet: Sheet) => sheet.kind === "product" ? `product:${sheet.product.details.productCode}` : `recipe:${sheet.recipe.recipeId}`;
 const storefrontUses: Record<string, string> = { "LMB-F-001": "Carnes y vegetales", "LMB-F-002": "Cortes y hamburguesas", "LMB-F-003": "Costillas y espaldilla", "LMB-F-004": "Pollo y pavo" };
@@ -76,6 +76,7 @@ export default function StaticPortal() {
   const [recipePage, setRecipePage] = useState(1);
   const browsingRecipePage = useRef(1);
   const [selection, setSelection] = useState<CookSelection>({ id: DEFAULT_QUICK_COOK_ID });
+  const [linkedMix, setLinkedMix] = useState<AppliedMix>();
   const [presetRequest, setPresetRequest] = useState<IngredientLabProps["presetRequest"]>();
   const presetSequence = useRef(0);
   const clearPresetRequest = useCallback(() => setPresetRequest(undefined), []);
@@ -121,10 +122,30 @@ export default function StaticPortal() {
   const purchase = available
     ? calculateAvailableMeat(activeCase.id, parseRawGrams(weight) ?? NaN, withSides, manualGrams, { variant: selection.variant, trimmed: weight.trimmed })
     : calculateFreeMeat(activeCase.id, Number(guestDraft), withSides, manualGrams, selection.variant);
-  const shoppingOptions = { variant: selection.variant, withSides, extras };
+  // A whole brisket's purchase weight is not the net weight for seasoning.
+  const doseWeight = purchase && (!activeCase.trimmedYield || (purchase.mode === "available" && purchase.trimmed))
+    ? purchase.rawGrams : null;
+  const planMix = linkedMix && { ...linkedMix, ...linkedMix.forWeight?.(doseWeight) };
+  const shoppingOptions = { variant: selection.variant, withSides, extras, mix: planMix };
   const list = buildShoppingList(activeCase, purchase, shoppingOptions);
   const customPlan = available || guestOverride !== null || !withSides || manualGrams !== undefined
     || activeCase.sides.some(side => side.optional && isSideIncluded(activeCase, side, shoppingOptions));
+  // Preview an explicitly weighed batch without replacing the visitor's
+  // shopping plan. Keep a matching group, its sides and whole-piece counts.
+  function recipePlan(frame: Extract<Sheet, { kind: "recipe" }>) {
+    const sameCut = activeCase.id === frame.recipe.id;
+    const current = sameCut && customPlan && purchase && list ? { plan: purchase, list } : undefined;
+    if (frame.lab?.fromCalculator) return current;
+    const raw = frame.lab?.mix?.rawGrams;
+    const trimmed = !!frame.recipe.trimmedYield;
+    if (!raw || (raw === (current?.plan.rawGrams ?? frame.recipe.recipeBatch.rawGrams)
+      && (!trimmed || (current?.plan.mode === "available" && current.plan.trimmed)))) return current;
+    const sides = sameCut ? withSides : true;
+    const plan = calculateAvailableMeat(frame.recipe.id, raw, sides, sameCut ? manualGrams : undefined,
+      { variant: frame.variant, trimmed });
+    const scaledList = buildShoppingList(frame.recipe, plan, { withSides: sides, variant: frame.variant, extras });
+    return plan && scaledList ? { plan, list: scaledList } : current;
+  }
   const { matches: filteredRecipes, suggestions, outsideGroup } = useMemo(
     () => searchRecipes(search, recipeFilter), [recipeFilter, search],
   );
@@ -183,6 +204,7 @@ export default function StaticPortal() {
 
   function chooseCook(id: string, variant?: RecipeVariant) {
     if ((id === selection.id && variant === selection.variant) || !getQuickCook(id)) return;
+    if (id !== selection.id) setLinkedMix(undefined);
     setSelection({ id, variant });
   }
 
@@ -202,6 +224,11 @@ export default function StaticPortal() {
   }
 
   function openSelectedRecipe(recipeId: number) {
+    if (planMix && recipeId === activeCase.recipeId) {
+      showSheet({ kind: "recipe", recipe: activeCase, variant: selection.variant,
+        lab: { mix: planMix, fromCalculator: true } });
+      return;
+    }
     openRecipe(recipeId, undefined, undefined, selection.variant);
   }
 
@@ -213,10 +240,10 @@ export default function StaticPortal() {
     goToSection("laboratorio");
   }
 
-  function openPresetRecipe(recipeId: number, mix?: RecipeMix, trigger?: HTMLElement) {
+  function openPresetRecipe(recipeId: number, mix?: AppliedMix, trigger?: HTMLElement) {
     const recipe = QUICK_COOKS.find(item => item.recipeId === recipeId);
     if (!recipe) return;
-    // Keep the personal formula in this dialog stack only, never in the URL.
+    // Previewing a mix never changes the plan or puts the formula in the URL.
     showSheet({ kind: "recipe", recipe, lab: { mix },
       variant: recipe.id === selection.id ? selection.variant : undefined }, undefined, trigger);
   }
@@ -238,7 +265,22 @@ export default function StaticPortal() {
   }
 
   function openCookTool(target: "carne" | "planificador") {
-    if (sheet?.kind === "recipe" && sheet.lab) chooseCook(sheet.recipe.id, sheet.variant);
+    if (sheet?.kind === "recipe" && !sheet.lab?.fromCalculator) {
+      const { recipe, lab } = sheet;
+      chooseCook(recipe.id, sheet.variant);
+      setLinkedMix(lab?.mix);
+      if (lab?.mix) {
+        const raw = lab.mix.rawGrams;
+        const keepPlan = recipe.id === activeCase.id && customPlan && purchase && list
+          && (!raw || raw === doseWeight);
+        if (!keepPlan) {
+          const value = String(raw ?? recipe.recipeBatch.rawGrams);
+          setWeights(all => ({ ...all, [recipe.id]: { value, unit: "g", trimmed: !!raw && !!recipe.trimmedYield } }));
+          setMeatMode("available");
+          if (recipe.id !== activeCase.id) setWithSides(true);
+        }
+      }
+    }
     commitSheets([]);
     goToSection(target);
   }
@@ -439,6 +481,7 @@ export default function StaticPortal() {
         </div>
         <MeatCalculator cut={activeCase} variant={selection.variant} mode={meatMode} result={purchase}
           list={list} extras={extras} onExtrasChange={setExtras}
+          onRemoveMix={planMix ? () => setLinkedMix(undefined) : undefined}
           weight={weight} onWeightChange={next => setWeights(all => ({ ...all, [activeCase.id]: next }))} onModeChange={setMeatMode}
           guestDraft={guestDraft} withSides={withSides} portion={portion}
           onCaseChange={chooseCook} onGuestsChange={setGuests} onSidesChange={setWithSides} onPortionChange={value => setPortions(all => ({ ...all, [activeCase.id]: value }))}
@@ -447,7 +490,7 @@ export default function StaticPortal() {
 
       <section id="planificador" aria-label="Calculador de combustible">
         <QuickFirePlanner selection={selection} plan={purchase} cookTime={recipeTimes[activeCase.recipeId]}
-          groupNeedsReview={customPlan && !purchase} available={available}
+          groupNeedsReview={customPlan && !purchase} available={available} mixTitle={planMix?.title}
           onCaseChange={chooseCook} onOpenMeat={() => openCookTool("carne")}
           onOpenAdvanced={configuration => {
             setLinkedFireConfiguration(configuration);
@@ -461,6 +504,10 @@ export default function StaticPortal() {
       </section>
 
       <IngredientLab onOpenCookRecipe={openRecipe} presetRequest={presetRequest}
+        plannedWeight={customPlan && purchase ? {
+          recipeId: activeCase.recipeId, grams: purchase.rawGrams,
+          trimmed: purchase.mode === "available" && purchase.trimmed,
+        } : undefined}
         onPresetHandled={clearPresetRequest} onOpenPresetRecipe={openPresetRecipe} />
 
       <section className="knowledge-section" id="metodo" aria-labelledby="knowledge-title">
@@ -505,14 +552,16 @@ export default function StaticPortal() {
         <small>© 2026 Lumbre · Diseñado alrededor del fuego en México.</small>
       </footer>
 
-      <AsyncBoundary><Suspense fallback={<p role="status">Cargando ficha…</p>}>
+      <AsyncBoundary key={sheet ? sheetKey(sheet) : "closed"}
+        onDismiss={sheetParent ? backToSheet : () => commitSheets([])}
+        returnFocus={sheetTrigger}><Suspense fallback={<p role="status">Cargando ficha…</p>}>
         {sheet?.kind === "product" && <ProductSheet key={sheetKey(sheet)} product={sheet.product} restore={sheet.restore}
           returnFocus={sheetTrigger.current} onOpenRecipe={openRecipe} onClose={() => commitSheets([])}
           onBack={sheetParent ? backToSheet : undefined} />}
         {sheet?.kind === "recipe" && <RecipeSheet key={sheetKey(sheet)} cook={sheet.recipe} variant={sheet.variant} restore={sheet.restore}
           returnFocus={sheetTrigger.current}
           lab={sheet.lab} onPersonalize={personalizeSeasoning}
-          personal={customPlan && purchase && list && activeCase.id === sheet.recipe.id ? { plan: purchase, list } : undefined}
+          personal={recipePlan(sheet)}
           onOpenMeat={() => openCookTool("carne")} onOpenFuel={() => openCookTool("planificador")}
           onClose={sheetParent ? backToSheet : () => commitSheets([])} onBack={sheetParent ? backToSheet : undefined} onOpenBlend={openProduct} />}
       </Suspense></AsyncBoundary>

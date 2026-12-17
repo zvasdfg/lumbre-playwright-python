@@ -1,10 +1,10 @@
 import type { QuickCook } from "../data/quick-cooks";
-import { personalizeRecipe, quickRecipePreparations, quickRecipeTechniqueSources } from "../data/quick-recipes";
+import { personalizeRecipe, quickRecipeTechniqueSources } from "../data/quick-recipes";
 import { getRecipeIllustration } from "../data/recipe-illustrations";
 import { getQuickSideRecipe } from "../data/quick-sides";
 import { getQuickMarinade } from "../data/quick-marinades";
 import Image from "./image";
-import PrintableSheet, { type SheetPosition } from "./printable-sheet";
+import PrintableSheet, { focusSheetSection, type SheetPosition } from "./printable-sheet";
 import SheetAction from "./sheet-action";
 import SheetMark from "./sheet-mark";
 import { recipeEditorialNote, recipeSafetyNote, recipeSources } from "../data/recipe-sources";
@@ -39,12 +39,23 @@ function RecipeAddon({ title, batch, ingredients, steps, source }: {
   </article>;
 }
 
-export type RecipeMix = { title: string; ingredients: string[] };
+export type RecipeMix = {
+  title: string;
+  ingredients: string[];
+  dose?: string;
+  rawGrams?: number;
+  salted?: boolean;
+  warnings?: string[];
+};
+
+export type AppliedMix = RecipeMix & {
+  forWeight?: (grams: number | null) => Pick<RecipeMix, "dose" | "rawGrams" | "salted" | "warnings">;
+};
 
 export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlend, restore, returnFocus, personal, onOpenMeat, onOpenFuel, lab, onPersonalize }: {
   cook: QuickCook;
   variant?: "horno";
-  lab?: { mix?: RecipeMix };
+  lab?: { mix?: RecipeMix; fromCalculator?: boolean };
   onPersonalize: () => void;
   onClose: () => void;
   onBack?: () => void;
@@ -56,11 +67,17 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
   onOpenFuel: () => void;
 }) {
   const guestPlan = personal?.plan;
-  const preparation = personal ? personalizeRecipe(cook, personal.plan, personal.list) : quickRecipePreparations[cook.recipeId];
-  const blend = productionProducts.find(product => product.details.productCode === cook.productCode);
   const mix = lab?.mix;
+  const preparation = personalizeRecipe(cook, guestPlan, personal?.list, mix?.salted);
+  const blend = productionProducts.find(product => product.details.productCode === cook.productCode);
+  const servings = guestPlan?.guests ?? batchServings(cook, variant);
+  const rawGrams = guestPlan?.rawGrams ?? cook.recipeBatch.rawGrams;
+  const seafoodCaution = mix?.salted && (cook.id === "filete-pescado" || cook.id === "camaron-limpio");
+  const presetTitle = cook.label.split(" · ")[0];
+  const automaticTitle = mix && (mix.title === presetTitle || mix.title === "Mi mezcla · " + presetTitle);
+  const version = [guestPlan && "Cantidades ajustadas", mix && "Mezcla personalizada"].filter(Boolean).join(" · ") || "Receta base";
   const sources = [...preparation.sources.map(id => recipeSources[id]), ...(quickRecipeTechniqueSources[cook.recipeId] ?? [])];
-  const marinade = getQuickMarinade(cook.id, guestPlan?.rawGrams);
+  const marinade = mix?.salted ? undefined : getQuickMarinade(cook.id, rawGrams);
   const sides = personal ? cook.sides.filter(side => personal.list.sides.some(row => row.id === side.id)) : cook.sides;
   const prepNote = personal && cook.id === "costilla-cerdo" ? undefined : additionalPrepNotes[cook.id];
   const oven = cook.recipeId === 108 && variant === "horno";
@@ -68,22 +85,25 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
     ? `20 min preparación · ${PORK_RIB_OVEN_WINDOW_LABEL} en horno · 10 min reposo; precalentamiento aparte`
     : preparation.timing;
   return <PrintableSheet titleId="recipe-sheet-title" closeLabel="Cerrar ficha de receta" onClose={onClose}
-    back={lab ? { label: "Volver al Laboratorio", onClick: onClose } : onBack && { label: "Volver al sazonador", onClick: onBack }}
+    back={lab ? { label: lab.fromCalculator ? "Volver al calculador" : "Volver al Laboratorio", onClick: onClose }
+      : onBack && { label: "Volver al sazonador", onClick: onBack }}
     restore={restore} returnFocus={returnFocus}
+    initialFocusSelector={mix && !lab?.fromCalculator ? ".recipe-lab-mix" : undefined}
     printLabel={guestPlan || mix ? "Imprimir mi receta" : undefined}>
     <div className="product-sheet-intro recipe-sheet-intro">
       <div className="recipe-sheet-summary">
         <SheetMark />
         <p className="section-index">RECETA DE CAMPO · {String(cook.recipeId).padStart(3, "0")}</p>
         <h2 id="recipe-sheet-title">{cook.label}</h2>
+        <small className="recipe-version">{version}</small>
         <dl className="recipe-sheet-meta">
           {oven && <div><dt>Método seleccionado</dt><dd>Hornear sin humo</dd></div>}
           {guestPlan ? <div>
             <dt>{guestPlan.mode === "available" ? "Rendimiento estimado" : "Tu grupo"}</dt>
             <dd>{guestPlan.mode === "available" ? portionCount(guestPlan.guests)
               : `${guestPlan.guests} ${guestPlan.guests === 1 ? "persona" : "personas"}`}</dd>
-          </div> : <div><dt>Rinde con guarniciones</dt><dd>{batchServings(cook, variant)} porciones aprox.</dd></div>}
-          <div><dt>Tiempos orientativos{guestPlan && " por tanda"}</dt><dd>{recipeTiming}</dd></div>
+          </div> : <div><dt>Rinde con guarniciones</dt><dd>{servings} porciones aprox.</dd></div>}
+          <div><dt>Tiempos orientativos{guestPlan && " por tanda"}{seafoodCaution && " · solo para producto crudo"}</dt><dd>{recipeTiming}</dd></div>
         </dl>
       </div>
       <figure className="recipe-sheet-illustration">
@@ -103,20 +123,25 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
         <div className="connected-actions hide-in-print">
           <SheetAction className="action-ink" onClick={onOpenMeat} aria-label="Calcular carne para esta receta">Calcular carne</SheetAction>
           <SheetAction className="action-neutral" onClick={onOpenFuel}>Calcular combustible</SheetAction>
+          {!lab ? <SheetAction className="action-neutral" onClick={onPersonalize}
+            aria-describedby="recipe-flavor-help">Ajustar sabor</SheetAction>
+            : mix && <SheetAction className="action-neutral" onClick={event => {
+              focusSheetSection(event.currentTarget.closest("dialog"), ".recipe-lab-mix");
+            }}>{mix.dose ? "Ver mezcla y dosis" : "Ver mi mezcla"}</SheetAction>}
         </div>
+        {!lab && <small className="hide-in-print recipe-flavor-help" id="recipe-flavor-help">En el Laboratorio puedes adaptar el sazonador de esta receta.</small>}
       </section>
       <nav className="recipe-jump-links hide-in-print" aria-label="En esta receta">
         {[["recipe-ingredients-heading", "Ingredientes"], ["recipe-steps-heading", "Preparación"], ["recipe-sides-heading", "Acompañamientos"]]
           .filter(([id]) => id !== "recipe-sides-heading" || sides.length > 0).map(([id, label]) => (
           <a key={id} href={`#${id}`} onClick={event => {
             event.preventDefault();
-            const target = event.currentTarget.closest("dialog")?.querySelector<HTMLElement>(`#${id}`);
-            target?.focus({ preventScroll: true });
-            target?.scrollIntoView({ block: "start" });
+            focusSheetSection(event.currentTarget.closest("dialog"), `#${id}`);
           }}>{label}</a>
         ))}
       </nav>
       <section className="recipe-content-note"><h3>Antes de empezar</h3>
+        {seafoodCaution && <p className="recipe-lab-warning">Si ya está cocido, omite los tiempos y pasos de cocción. El peso y las instrucciones de esta ficha son para producto crudo.</p>}
         <p>{oven ? `Horno doméstico a ${PORK_RIB_OVEN_PROFILE.tempC} °C, con charola con borde. ${PORK_RIB_OVEN_WINDOW_LABEL} es una referencia para costillares de 0.9–1.8 kg; comprueba la temperatura interna y que esté tierno.` : preparation.fire}</p>
         {oven && <p>La opción de asador usa calor indirecto y tiene un tiempo distinto (4–5 h). Su tiempo y presupuesto de combustible no se aplican al horno.</p>}
         {prepNote && <p>{prepNote}</p>}
@@ -125,19 +150,32 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
         <ul>{preparation.ingredients.map(ingredient => {
           const isSeasoning = blend && ingredient.startsWith(`Sazonador Lumbre ${cook.productCode}`);
           return isSeasoning ? <li key={ingredient} className="recipe-blend">
-            {mix ? <div className="recipe-lab-mix">
-              <strong>{mix.title}</strong>
-              <p>Úsala al gusto en lugar de <span className="recipe-blend-code">{cook.productCode}</span>. No combines los dos sazonadores.</p>
+            {mix ? <div className="recipe-lab-mix" tabIndex={-1} role="group" aria-labelledby="recipe-mix-applied">
+              <div className="recipe-mix-confirmation hide-in-print" id="recipe-mix-applied" role="status">
+                <span aria-hidden="true">✓</span> Mezcla aplicada · {cook.label}
+              </div>
+              {!automaticTitle && <strong>{mix.title}</strong>}
+              {mix.salted && <p className="recipe-lab-warning">{seafoodCaution
+                ? "Si ya está cocido, no vuelvas a asarlo. Si está crudo y viene salado, marinado o en salmuera, cocínalo sin añadir más sal ni mezcla."
+                : "El alimento ya tiene sal o marinada. Cocina sin añadir más sal ni mezcla."} Prueba una porción ya cocida y ajusta solo si hace falta.</p>}
+              {mix.dose && <p className="recipe-lab-dose"><strong>{mix.dose}</strong></p>}
+              {mix.warnings?.map(warning => <p className="recipe-lab-warning" key={warning}>{warning}</p>)}
+              {mix.rawGrams && mix.rawGrams !== rawGrams &&
+                <p className="recipe-lab-warning">La dosis es solo para el peso de prueba. Las cantidades de la receta no se han escalado.</p>}
+              {!mix.salted && <p>{mix.dose ? "Usa tu mezcla" : "Prueba tu mezcla en una porción pequeña"} en lugar de <span className="recipe-blend-code">{cook.productCode}</span>. No combines los dos sazonadores.</p>}
               <p><strong>Lote de prueba de 100 g</strong> (no es la dosis para esta receta): {mix.ingredients.join(" · ")}.</p>
             </div> : <>{blend.name} Lumbre <span className="recipe-blend-code">{cook.productCode}</span>{ingredient.slice(`Sazonador Lumbre ${cook.productCode}`.length)}</>}
             <div className="recipe-blend-actions hide-in-print">
-              <SheetAction className="recipe-blend-link action-outline" aria-label={`Ver ficha del sazonador ${blend.details.productCode}`} onClick={event => onOpenBlend(cook.productCode, event.currentTarget.closest("dialog")?.scrollTop ?? 0)}>Ver ficha del sazonador</SheetAction>
+              <SheetAction className="recipe-blend-link action-outline" aria-label={mix ? undefined : `Ver ficha del sazonador ${blend.details.productCode}`}
+                onClick={event => onOpenBlend(cook.productCode, event.currentTarget.closest("dialog")?.scrollTop ?? 0)}>
+                {mix ? <>Ver producto original · <span className="recipe-blend-code">{cook.productCode}</span></> : "Ver ficha del sazonador"}
+              </SheetAction>
               {!lab && <SheetAction className="action-neutral" onClick={onPersonalize}>Personalizar sazonador</SheetAction>}
             </div>
           </li> : <li key={ingredient}>{ingredient}</li>;
         })}</ul>
       </section>
-      <section className="recipe-method"><h3 id="recipe-steps-heading" tabIndex={-1}>Preparación paso a paso</h3>
+      <section className="recipe-method"><h3 id="recipe-steps-heading" tabIndex={-1}>Preparación paso a paso{seafoodCaution && " · Solo para producto crudo"}</h3>
         <ol>{preparation.steps.map((step, index) => <li key={step}>
           {oven && index === 1 ? "Coloca el costillar con el hueso hacia abajo en una charola con borde y mételo al horno precalentado."
             : mix ? step.replaceAll(cook.productCode, "tu mezcla") : step}
@@ -148,14 +186,14 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
         <h3>Marinado opcional</h3>
         <RecipeAddon title={marinade.label} batch={`Para ${formatWeight(marinade.meatGrams)} de carne cruda`}
           ingredients={mix ? marinade.ingredients.map(item => item.includes(cook.productCode)
-            ? "Tu mezcla del Laboratorio, al gusto en lugar de sal" : item) : marinade.ingredients}
+            ? "Usa tu mezcla en lugar de sal, sin volver a sazonar al cocinar" : item) : marinade.ingredients}
           steps={marinade.steps} source={marinade.source} />
       </section>}
       {sides.length > 0 && <section className="recipe-addons">
         <h3 id="recipe-sides-heading" tabIndex={-1}>{personal ? "Acompañamientos para tu grupo" : "Acompañamientos habituales"}</h3>
         <div className="recipe-addons-grid">
           {sides.map(side => {
-            const recipe = getQuickSideRecipe(side.id, guestPlan?.guests);
+            const recipe = getQuickSideRecipe(side.id, servings);
             const quantity = personal?.list.sides.find(row => row.id === side.id)?.quantity;
             return recipe && <RecipeAddon key={side.id} title={recipe.label + (side.optional && !personal ? " (opcional)" : "")}
               batch={`Para ${recipe.servings} ${recipe.servings === 1 ? "persona" : "personas"}${quantity ? " · Para servir: " + quantity : ""}`}

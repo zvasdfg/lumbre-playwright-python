@@ -34,12 +34,13 @@ type MeatCalculatorProps = {
   onOpenRecipe: (recipeId: number) => void;
   onOpenFuel: () => void;
   onOpenProduct?: (code: string) => void;
+  onRemoveMix?: () => void;
 };
 
 const groups = [...new Set(MEAT_CUTS.map(cut => cut.group))];
 
 function ShoppingRows({ rows }: { rows: ShoppingList["ingredients"] }) {
-  return <ul>{rows.map(row => <li key={row.id}>
+  return <ul>{rows.map(row => <li key={row.id} className={row.id === "sazonador" && !row.code ? "shopping-mix" : undefined}>
     <span>{row.label}{row.code && <> <span className="meat-product-code">({row.code})</span></>}</span>
     <strong>{row.quantity}</strong>
   </li>)}</ul>;
@@ -67,7 +68,7 @@ function ShoppingPrint({ list }: { list: ShoppingList }) {
 }
 
 export default function MeatCalculator({
-  list, extras, onExtrasChange,
+  list, extras, onExtrasChange, onRemoveMix,
   cut, variant, result, mode, weight, onWeightChange, onModeChange, guestDraft, withSides, portion,
   onCaseChange, onGuestsChange, onSidesChange, onPortionChange, onOpenRecipe, onOpenFuel, onOpenProduct,
 }: MeatCalculatorProps) {
@@ -231,6 +232,9 @@ export default function MeatCalculator({
         {list && <div className="meat-items meat-ingredients">
           <h4>Para la receta</h4>
           <ShoppingRows rows={list.ingredients} />
+          {onRemoveMix && <button type="button" className="action-red action-neutral" onClick={onRemoveMix}>
+            Volver al sazonador original
+          </button>}
         </div>}
         <div className="meat-items meat-sides">
           <h4>Acompañamientos sugeridos</h4>
@@ -284,7 +288,7 @@ export default function MeatCalculator({
     <nav className="meat-next" aria-label="Continuar con esta preparación">
       <button type="button" className="action-red action-ink" disabled={!result} onClick={onOpenFuel}>Calcular combustible</button>
       {typeof recipeId === "number" && <button type="button" className="action-red action-neutral" onClick={() => onOpenRecipe(recipeId)}>Ver receta</button>}
-      {product && productCode && onOpenProduct && <button type="button" className="action-red action-outline" onClick={() => onOpenProduct(productCode)}>Ver {product.name.toLocaleLowerCase("es-MX")}</button>}
+      {!onRemoveMix && product && productCode && onOpenProduct && <button type="button" className="action-red action-outline" onClick={() => onOpenProduct(productCode)}>Ver {product.name.toLocaleLowerCase("es-MX")}</button>}
     </nav>
     {!cut.fire && <p className="meat-note">Esta preparación no precarga una estimación de combustible; elige equipo y horas en el calculador.</p>}
   </div>;

@@ -1,0 +1,15 @@
+.sheet-recovery { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.sheet-recovery-card {
+  width: min(100%, 460px);
+  max-height: 100%;
+  overflow: auto;
+  padding: clamp(16px, 4vw, 26px);
+  border-top: 3px solid var(--ember);
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sheet-recovery-card h2 { margin: 0; font-size: 1.25rem; line-height: 1.25; }
+.sheet-recovery-card p { margin: 12px 0 18px; font-size: .9375rem; line-height: 1.5; }
+.sheet-recovery-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.sheet-recovery-actions button { flex: 1 1 150px; }

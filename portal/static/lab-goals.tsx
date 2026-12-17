@@ -12,6 +12,7 @@ type Goals = Record<string, number>;
 type Props = {
   goals: Goals; actual: Profile; baseline?: Profile; priorities: string[]; lastAxis?: string;
   selection: LabSelection; options: BalanceOptions;
+  suggestion?: { id: string; next: LabSelection };
   onChange: (axis: string, value: number | null) => void;
 };
 
@@ -22,7 +23,7 @@ const groups = [
 ];
 const number = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
 
-export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, baseline }: Props) {
+export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, baseline, suggestion }: Props) {
   const id = useId();
   const [bank, setBank] = useState(0);
   const [active, setActive] = useState<string>();
@@ -34,10 +35,23 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
   const focus = active ?? lastAxis;
   const range = hasMix && focus && chosen(focus)
     ? goalRange(ingredients, selection, focus, goals, { ...options, priorities }) : undefined;
+  function preview(axis: string) {
+    if (!range || !chosen(axis) || blocked(axis)) return;
+    const measured = byAxis.get(axis)?.score;
+    if (measured == null || Math.abs(measured - goals[axis]) < .05) return;
+    const next = suggestion && sensoryProfile(ingredients.filter(item => suggestion.next.ids.includes(item.id)),
+      suggestion.next.amounts).find(row => row.axis === axis)?.score;
+    const closer = next != null && Math.abs(next - goals[axis]) < Math.abs(measured - goals[axis]);
+    return <strong className="goal-preview">Meta {number.format(goals[axis])} · Mezcla {number.format(measured)}
+      {suggestion && next != null && next !== measured &&
+        <span> · {closer ? "Con" : "Alternativa con"} {ingredients.find(i => i.id === suggestion.id)?.nombre}: {number.format(next)}
+          {!closer && " (no mejora esta meta)"}</span>}
+    </strong>;
+  }
   function hint(key: string) {
     const label = byAxis.get(key)?.label;
     if (blocked(key)) return "Excluido en Restricciones.";
-    if (!chosen(key)) return "Sin preferencia. Mueve la barra o toca — para evitar este rasgo.";
+    if (!chosen(key)) return "Rasgo libre. Mueve la barra para fijar una meta o elige «Evitar» para buscar el mínimo.";
     if (key === "ahumado" && options.noHeat && goals[key] > 0) return "Sin picante se excluyen los chiles y la paprika ahumada. Puedes ahumar durante la cocción.";
     if (!hasMix) return goals[key] === 0 ? "Intentaremos reducirlo. Un cero no excluye ingredientes." : "Elige dos ingredientes para ver el resultado.";
     if (!range) return "Este lote es muy concentrado. Prueba una base suave.";
@@ -51,6 +65,9 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
         (options.onlySelected ? "Revisa «Solo mis ingredientes»." : "Revisa las sugerencias o añade otro ingrediente.");
     }
     if (goals[key] > range.max) return label + ": máximo " + number.format(range.max) + "/5 con esta selección. Para subir más, cambia los ingredientes.";
+    if (goals[key] === 0 && key === "picante" && range.min > 0) {
+      return "Picante: mínimo " + number.format(range.min) + "/5 con esta selección. Para excluir todo el picante, activa «Sin picante» en Restricciones.";
+    }
     if (goals[key] < range.min) return label + ": mínimo " + number.format(range.min) + "/5. Para bajarlo, retira un ingrediente que lo aporta.";
     return label + ": rango " + limits + " con estos ingredientes. Los demás objetivos también influyen.";
   }
@@ -60,9 +77,9 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
       {baseline ? <><span>Tu mezcla</span><span className="goal-original">Original</span><span className="goal-target">Objetivo</span></>
         : <><span>Objetivo</span>{hasMix ? <span>Mezcla por peso</span> : <small>Sin mezcla todavía</small>}</>}
     </div>
-    <p id={id + "-help"}>{baseline
-      ? "Arrastra una barra o un eje. Las barras sin objetivo siguen tu mezcla. El reparto procura conservar la base; tú decides si añades ingredientes."
-      : "Arrastra las barras o los ejes de la gráfica. 5 pide máxima intensidad."} Toca — para evitar un rasgo (0) o el número para dejarlo libre. Para excluir, usa Restricciones.</p>
+    <p id={id + "-help"}>Mueve una barra o un eje para fijar una meta de 0 a 5.
+      {hasMix && " «Fijar» toma el nivel de tu mezcla."} «Quitar» deja el rasgo libre.
+      «Evitar» busca el 0 sin excluir ingredientes. Para excluirlos, usa Restricciones.</p>
     <div className="goal-switch" role="group" aria-label="Elige una gráfica">
       {groups.map(({ name }, i) => <button key={name} type="button" aria-pressed={bank === i}
         aria-controls={id + "-" + i} onClick={() => setBank(i)}>{name}</button>)}
@@ -72,7 +89,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
         // Keep the same axis order on both traces even with an empty or partial catalog.
         const mix = axes.map(row => byAxis.get(row.axis) ?? row);
         const base = baseline?.slice(i * tasteAxes.length, (i + 1) * tasteAxes.length);
-        const targets = axes.map(row => ({ ...row, score: chosen(row.axis) ? goals[row.axis] : null }));
+        const targets = axes.map(row => ({ ...row, score: blocked(row.axis) ? 0 : chosen(row.axis) ? goals[row.axis] : null }));
         return <div key={name} id={id + "-" + i} className="goal-bank" data-current={i === bank}
           role="group" aria-label={name}>
           <h4>{name}</h4>
@@ -89,35 +106,52 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
             const initial = base?.[index].score;
             // In recipe mode a free slider follows the measured mix. The
             // dashed outline is the original and only a chosen goal is fixed.
-            const position = score ?? (base && value != null ? Math.round(value * 10) / 10 : 0);
-            return <div className="goal-control" key={axis}>
-              <label className="mix-row" data-axis={axis} data-active={focus === axis}>
-              <span>{label}</span>
+            const measured = value == null ? 0 : Math.round(value * 10) / 10;
+            const position = score ?? (base ? measured : 0);
+            return <div className="goal-control" key={axis} role="group" aria-label={label} data-active={focus === axis}>
+              <span className="goal-label">{label}</span>
+              <span className="goal-value" data-free={neutral}>{disabled ? "Excluido" : neutral ? "Libre" : number.format(score)}</span>
+              <span className="goal-measured" aria-hidden="true">{reading}</span>
+              <div className="mix-row" data-axis={axis}>
               <input type="range" min={0} max={5} step={0.1} disabled={disabled} value={position} data-score={value ?? undefined}
                 aria-label={label} aria-describedby={id + "-help"}
-                aria-valuetext={(neutral ? "Sin preferencia. " : `Objetivo ${number.format(score)} de 5. `) +
+                aria-valuetext={(disabled ? "Excluido en Restricciones. " : neutral ? "Sin preferencia. " : `Objetivo ${number.format(score)} de 5. `) +
                   (initial == null ? "" : `Original ${number.format(initial)} de 5. `) +
                   (value !== null ? `Mezcla por peso ${reading} de 5.` : hasMix ? "Sin dato." : "Sin mezcla todavía.")}
                 style={{ "--goal-fill": position * 20 + "%" } as CSSProperties}
                 onFocus={() => setActive(axis)} onPointerDown={() => setActive(axis)}
                 onClick={event => {
-                  if (neutral && event.currentTarget.valueAsNumber === 0) onChange(axis, 0);
+                  // Native ranges do not dispatch a change when the free thumb
+                  // is pressed at its current position, including zero.
+                  if (neutral && event.currentTarget.valueAsNumber === position) onChange(axis, position);
                 }}
                 onChange={event => {
                   setActive(axis);
                   onChange(axis, event.currentTarget.valueAsNumber);
                 }} />
-              </label>
-              <button type="button" className="goal-value" disabled={disabled}
-                aria-label={disabled ? label + ": excluido" : neutral ? "Evitar " + label : "Quitar objetivo " + label}
-                data-avoid={neutral ? axis : undefined}
-                onClick={() => { setActive(axis); onChange(axis, neutral ? 0 : null); }}>
-                {disabled ? "0" : neutral ? "—" : number.format(score)}
-              </button>
-              <span className="goal-measured" aria-hidden="true">{reading}</span>
+              </div>
+              {disabled ? <span className="goal-restricted">Restricciones</span> : <>
+                {(!neutral || measured > 0) && <button type="button" className="goal-action"
+                  aria-label={(neutral ? "Fijar objetivo " : "Quitar objetivo ") + label}
+                  onClick={event => {
+                    // With no reading, releasing a goal removes this button.
+                    // Return keyboard focus to the same axis, not the page.
+                    if (!neutral && measured === 0) event.currentTarget.parentElement?.querySelector("input")?.focus();
+                    setActive(axis);
+                    onChange(axis, neutral ? measured : null);
+                  }}>
+                  {neutral ? "Fijar" : "Quitar"}
+                </button>}
+                <button type="button" className="goal-action goal-avoid"
+                  aria-label={"Evitar " + label} aria-pressed={score === 0}
+                  data-avoid={neutral ? axis : undefined}
+                  onClick={() => { setActive(axis); onChange(axis, score === 0 ? null : 0); }}>
+                  Evitar
+                </button>
+              </>}
             </div>;
           })}
-          {focus && axes.some(row => row.axis === focus) && <div className="goal-advice" role="status">{hint(focus)}</div>}
+          {focus && axes.some(row => row.axis === focus) && <div className="goal-advice" role="status">{preview(focus)}{hint(focus)}</div>}
         </div>;
       })}
     </div>

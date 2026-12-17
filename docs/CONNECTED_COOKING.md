@@ -64,8 +64,23 @@ se pide confirmar antes de cargar esos ajustes. Elegir un platillo en los calcul
 (`#laboratorio`) abren la misma base de práctica, vinculada por `recipeId`
 en `static/lab-presets.ts`. La acción protege el borrador y respeta los vetos.
 La ficha personal conserva sus gramos y el identificador de la referencia.
-«Volver a la receta» muestra la variante válida en la ficha e impresión en vez
-del sazonador comercial, sin cambiar el producto ni las otras recetas. El acceso a las hipótesis conserva el ancla `#hipotesis`.
+«Ver receta original» abre la ficha desde el inicio, con el sazonador comercial,
+sin descartar el borrador ni el cálculo de carne. «Usar en mi receta» lleva el
+foco a la mezcla en Ingredientes y confirma la aplicación. La mezcla y su dosis,
+si se calculó, se incluyen en la impresión; la confirmación solo aparece en
+pantalla. No se modifica la receta original ni se guarda una copia de la mezcla
+en la biblioteca. El acceso a las hipótesis conserva el ancla `#hipotesis`.
+
+La consulta no cambia los calculadores. Al abrir uno desde la ficha con mezcla
+se conserva el plan si coincide y, en otro caso, se pasa el peso de la ficha a
+«Ya tengo la carne». La mezcla acompaña a esa preparación en ambos calculadores,
+la lista de compras y la impresión. Cambiar de corte o volver al sazonador
+original la desvincula. No se guarda en la URL. Si cambia el peso, la dosis
+se vuelve a calcular desde la proporción medida o los límites de la primera
+prueba, nunca desde una dosis redondeada. El brisket requiere peso recortado.
+Los avisos de báscula y lote insuficiente acompañan a la dosis. Si ya hay sal
+o marinada, se omite la dosis inicial y el marinado opcional, y se adaptan los
+pasos. Las guarniciones se calculan por comensales y el marinado por peso crudo.
 
 El editor usa un único tipo de fuego. Los objetivos de los dos radares son
 independientes: barras y ejes redistribuyen automáticamente los 100 g entre los

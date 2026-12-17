@@ -24,6 +24,9 @@ import { recipeDraft, matchesBase } from "./lab-preset-editor";
 import LabRadar from "./lab-radar";
 import { fitsScale, labSteps } from "./lab-scale";
 import LabKitchenPanel, { type KitchenTrial } from "./lab-kitchen-panel";
+import { emptyTrial, recipeSeasoning } from "./lab-kitchen";
+import { QUICK_COOKS } from "../data/quick-cooks";
+import type { AppliedMix } from "./recipe-sheet";
 import { LabCompareDialog, LabJournal, LabReplaceDialog, type LabVersion } from "./lab-tools";
 import { openLabStorage, libraryKey, editorKey, readTastings, type LabStorage, type LabTasting } from "./lab-storage";
 import LabHeading from "./lab-heading";
@@ -269,11 +272,12 @@ export type IngredientLabProps = {
   onOpenCookRecipe: (id: number) => void;
   presetRequest?: { recipeId: number; requestId: number; heat?: "directo" | "indirecto" };
   onPresetHandled: () => void;
-  onOpenPresetRecipe: (id: number, mix?: { title: string; ingredients: string[] }, trigger?: HTMLElement) => void;
+  onOpenPresetRecipe: (id: number, mix?: AppliedMix, trigger?: HTMLElement) => void;
+  plannedWeight?: { recipeId: number; grams: number; trimmed: boolean };
 };
 
 export default function IngredientLab({ cookContextLabel, cookContextActions, onOpenCookRecipe, presetRequest,
-  onPresetHandled, onOpenPresetRecipe }: IngredientLabProps) {
+  onPresetHandled, onOpenPresetRecipe, plannedWeight }: IngredientLabProps) {
   const loadingHypotheses = false;
   const hypothesisError = "";
   const [selection, setSelection] = useState<LabSelection>({ ids: [], amounts: {} });
@@ -311,8 +315,6 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   const step = intent?.step && fitsScale(selection, intent.step)
     ? intent.step : labSteps.find(unit => fitsScale(selection, unit)) ?? 0.01;
   const [trial, setTrial] = useState<KitchenTrial>();
-  // Never carry an application rate over to a different recipe or fire.
-  useEffect(() => { setTrial(undefined); }, [selection, heat]);
   const [originId, setOriginId] = useState<string>();
   const [journalId, setJournalId] = useState<string>();
   const journal = sessionBlends.find(item => item.id === journalId);
@@ -376,6 +378,20 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   const editor = { selection, heat, title: blendTitle, intent };
   const profileChanged = existingBlend && profileKey(intent) !== profileKey(existingBlend.draft?.intent);
   const preset = labPreset(intent?.recipeId);
+  const cook = preset && QUICK_COOKS.find(row => row.recipeId === preset.recipeId);
+  const plan = preset && plannedWeight?.recipeId === preset.recipeId ? plannedWeight : undefined;
+  const recipeWeight = plan?.grams ?? cook?.recipeBatch.rawGrams;
+  // Whole brisket is weighed before trimming; a dose needs the trimmed weight.
+  const initialWeight = cook?.trimmedYield && !plan?.trimmed ? undefined : recipeWeight;
+  useEffect(() => { setTrial(undefined); }, [editorRevision, intent?.food, heat]);
+  useEffect(() => {
+    setTrial(last => last && { ...last, target: initialWeight ? String(initialWeight) : "" });
+  }, [initialWeight]);
+  // A measured test only applies to that formula. A first-use estimate can
+  // be recalculated from the same food weight as the sliders move.
+  useEffect(() => { setTrial(last => last?.repeat ? undefined : last); }, [selection]);
+  const application = preset && recipeSeasoning(selection, ingredients, trial, preset.food, step, preset.recipeId);
+  const doseSummary = application?.dose;
   const untouched = preset && !intent?.priorities?.length && heat === preset.heat &&
     title === "Mi mezcla · " + preset.title &&
     matchesBase(selection, { ids: Object.keys(preset.amounts), amounts: preset.amounts });
@@ -598,8 +614,8 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
 
       {pending && <LabReplaceDialog current={blendTitle} backup={previous?.title} onClose={() => setPending(undefined)}
         onConfirm={() => { setPrevious(editor); loadEditor(pending.next, pending.origin, pending.warning); }} />}
-      {dose && <LabKitchenPanel selection={selection} heat={heat} trial={trial} onTrialChange={setTrial}
-        food={intent?.food ?? "res"} step={step} onClose={() => setDose(false)} />}
+      {dose && <LabKitchenPanel selection={selection} heat={heat} trial={trial} onTrialChange={setTrial} recipeId={preset?.recipeId}
+        food={preset?.food ?? intent?.food ?? "res"} step={step} onClose={() => setDose(false)} />}
       {compare && <LabCompareDialog versions={versions} initial={compare} onClose={() => setCompare(undefined)} />}
       {journal && <LabJournal title={journal.title} entries={journal.tastings ?? []} intent={journal.draft?.intent}
         onSave={entries => saveTastings(journal, entries)} onClose={() => setJournalId(undefined)} />}
@@ -612,12 +628,16 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
       {!draftStorageAvailable && <p className="lab-error" role="alert">No se pudo guardar el borrador en este navegador.</p>}
       <div ref={editorStart} id="design-start" tabIndex={-1}>
         <LabDesigner key={editorRevision} heat={heat} selection={selection} intent={intent} step={step}
-          heatControl={heatControl} onDose={() => setDose(true)}
+          heatControl={heatControl} doseSummary={doseSummary} onDose={() => {
+            if (!trial && initialWeight) setTrial({ ...emptyTrial, target: String(initialWeight) });
+            setDose(true);
+          }}
           hydrated={hydrated} onPreset={choosePreset} presetError={presetError}
-          onRecipe={trigger => {
-            if (!preset) return;
-            const mix = quantitiesValid ? {
+          onRecipe={(mode, trigger) => {
+            if (!preset || (mode === "apply" && !quantitiesValid)) return;
+            const mix = mode === "apply" ? {
               title: title || preset.title,
+              ...application,
               ingredients: selectedIngredients.map(item => formatGrams(amounts[item.id]) + " g de " + item.nombre),
             } : undefined;
             onOpenPresetRecipe(preset.recipeId, mix, trigger);
@@ -649,7 +669,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
               />
             </label>
             <small className="lab-alias-help" id="lab-alias-help">{!aliasValid ? "Escribe al menos 3 caracteres." : preset && !existingBlend
-              ? "Al guardar se abre la ficha para imprimir. Para imprimir el platillo, vuelve a la receta." : "Escribe al menos 3 caracteres."}</small>
+              ? "Al guardar se abre la ficha de la mezcla. Para imprimir el platillo con tu sazonador, elige «Usar en mi receta»." : "Escribe al menos 3 caracteres."}</small>
             {existingBlend ? <div className="lab-duplicate-actions">
               <p role="status">{profileChanged ? "Los mismos gramos están guardados" : "Esta mezcla ya está guardada"} como «{existingBlend.title}».</p>
               {profileChanged && <button type="button" className="action-red action-ink" onClick={() => updateSavedBlend(existingBlend, "profile")}>Actualizar perfil guardado</button>}
@@ -789,7 +809,9 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
         </div>
       </section>
 
-      <AsyncBoundary><Suspense fallback={<p role="status">Cargando ficha…</p>}>
+      <AsyncBoundary key={recommendedProduct?.details.productCode ?? inspectedHypothesis?.id ?? "closed"}
+        onDismiss={() => recommendedProduct ? setRecommendedProduct(null) : setInspectedHypothesis(null)}
+        returnFocus={hypothesisReturnFocus}><Suspense fallback={<p role="status">Cargando ficha…</p>}>
       {inspectedHypothesis && productionProducts.some(product => product.details.productCode === inspectedHypothesis.id) && (
         <ProductSheet product={productionProducts.find(product => product.details.productCode === inspectedHypothesis.id)!} onClose={() => setInspectedHypothesis(null)} onOpenRecipe={openRecipeFromProduct} />
       )}
@@ -807,7 +829,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
             data-testid="hypothesis-print-preview"
           >
             <div className="hypothesis-sheet-toolbar" role="group" aria-label="Acciones de la ficha técnica">
-              <span>Vista previa · formato A4</span>
+              <span>Ficha de mezcla · Vista previa · formato A4</span>
               <button type="button" className="action-red action-neutral" onClick={() => window.print()}>
                 <PrintIcon /> Imprimir ficha
               </button>

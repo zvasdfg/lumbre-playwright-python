@@ -6,11 +6,22 @@ import "./product-sheet.css";
 
 export type SheetPosition = { scrollTop: number; focusSelector: string };
 
-export default function PrintableSheet({ titleId, closeLabel, children, onClose, back, restore, returnFocus, printLabel = "Imprimir ficha" }: {
+export function focusSheetSection(dialog: HTMLDialogElement | null, selector: string) {
+  const target = dialog?.querySelector<HTMLElement>(selector);
+  if (!dialog || !target) return;
+  target.focus({ preventScroll: true });
+  // The sticky actions can wrap. Only scroll the sheet, never the editor behind it.
+  const toolbar = dialog.querySelector(".product-sheet-toolbar");
+  const top = toolbar?.getBoundingClientRect().bottom ?? dialog.getBoundingClientRect().top;
+  dialog.scrollTop += target.getBoundingClientRect().top - top - 14;
+}
+
+export default function PrintableSheet({ titleId, closeLabel, children, onClose, back, restore, initialFocusSelector, returnFocus, printLabel = "Imprimir ficha" }: {
   titleId: string; closeLabel: string; children: ReactNode; onClose: () => void;
   printLabel?: string;
   back?: { label: string; onClick: () => void };
   restore?: SheetPosition;
+  initialFocusSelector?: string;
   returnFocus?: HTMLElement | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -22,6 +33,8 @@ export default function PrintableSheet({ titleId, closeLabel, children, onClose,
     if (restore) {
       element.querySelector<HTMLElement>(restore.focusSelector)?.focus({ preventScroll: true });
       element.scrollTop = restore.scrollTop;
+    } else if (initialFocusSelector) {
+      focusSheetSection(element, initialFocusSelector);
     }
     document.body.style.overflow = "hidden";
     return () => {

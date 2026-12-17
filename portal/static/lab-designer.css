@@ -74,6 +74,10 @@
 .design-starter button { width: 100%; }
 .design-suggestion p { margin: 4px 0 0; font-size: 13px; }
 .design-suggestion .action-red, .design-option .action-red { padding: 6px 9px; min-width: 0; }
+.design-suggestion { grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding-block: 14px; }
+.design-suggestion > .action-red { grid-column: 1 / -1; width: 100%; }
+.design-suggestion .lab-impact > strong { display: block; margin-bottom: 6px; color: var(--ink); }
+.design-suggestion .lab-impact .impact-caution { color: var(--ember); }
 .design-search { margin: 12px 0; border-block: 1px solid var(--line); }
 .design-search summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; font-weight: 700; }
 .design-search summary::after { content: "+"; font-size: 20px; }
@@ -87,6 +91,8 @@
 .design-save, .design-save .lab-duplicate-actions { display: grid; gap: 10px; margin-top: 12px; }
 .design-dose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 14px; }
 .design-dose small { flex: 1 1 150px; color: var(--text-muted); font-size: 13px; }
+.design-dose-summary { flex: 1 1 180px; font-size: 14px; }
+.design-use-recipe { width: 100%; }
 .design-save small, .design-note { font-size: 13px; color: var(--text-muted); }
 .design-save .experiment-objective { display: grid; margin: 0; gap: 4px; color: var(--ink); }
 .design-save .experiment-objective span { color: var(--ink); font-size: 14px; font-weight: 700; }
@@ -108,6 +114,4 @@
 @media (max-width: 400px) {
   .design-controls { grid-template-columns: minmax(0, 1fr); }
   .design-recipe th, .design-recipe td { font-size: 13px; }
-  .design-suggestion { grid-template-columns: auto minmax(0, 1fr); }
-  .design-suggestion .action-red { grid-column: 2; }
 }

@@ -122,6 +122,7 @@ export function availableSummary(plan: MeatPlan, cut: QuickCook) {
 
 type ShoppingOptions = {
   withSides: boolean;
+  mix?: { title: string; dose?: string; salted?: boolean; warnings?: string[] };
   extras?: Readonly<Record<string, boolean>>;
   variant?: "horno";
 };
@@ -159,7 +160,14 @@ export function buildShoppingList(cut: QuickCook, plan: MeatPlan | null, options
     ingredients.push({ id: "aceite", label: "Aceite neutro", quantity: oil < 1 ? "menos de 1 g" : formatWeight(Math.round(oil)) });
   }
   const seasoning = productionProducts.find(item => item.details.productCode === cut.productCode);
-  ingredients.push({ id: "sazonador", label: `${seasoning?.name ?? "Sazonador"} Lumbre`, code: cut.productCode, quantity: "al gusto" });
+  if (options.mix) {
+    const { title, dose, salted, warnings } = options.mix;
+    const usage = salted ? "Ya tiene sal o marinada. Prueba una porción cocida antes de añadir más."
+      : dose ?? "Prueba en una porción pequeña.";
+    ingredients.push({ id: "sazonador", label: title, quantity: [usage, ...(warnings ?? [])].join(" ") });
+  } else {
+    ingredients.push({ id: "sazonador", label: `${seasoning?.name ?? "Sazonador"} Lumbre`, code: cut.productCode, quantity: "al gusto" });
+  }
   const sides = cut.sides.filter(side => isSideIncluded(cut, side, options)).map(side => ({
     id: side.id, label: side.label, quantity: calculateSide(side, guests),
   }));

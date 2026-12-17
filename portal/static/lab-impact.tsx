@@ -11,9 +11,10 @@ type Props = {
   next: LabSelection;
   goals: Record<string, number>;
   active: readonly string[];
+  losesDose: boolean;
 };
 
-export default function LabImpact({ current, next, goals, active }: Props) {
+export default function LabImpact({ current, next, goals, active, losesDose }: Props) {
   const added = next.ids.find(id => !current.ids.includes(id));
   if (!added || next.ids.length < 2) return null;
 
@@ -36,30 +37,41 @@ export default function LabImpact({ current, next, goals, active }: Props) {
     if ((a === b && !residual) || (a === null && b === 0 && goal === undefined)) return [];
     const gain = goal === undefined || a === null ? 0 :
       Math.round(100 * (Math.abs(a - goal) - Math.abs(b - goal)));
-    const caption = gain < 0 ? "Se aleja" : gain > 0 ? "Se acerca" : "";
+    const caption = gain < 0 ? "Se aleja" : gain > 0 ? (b === goal ? "Meta lograda" : "Se acerca") :
+      residual ? "Aún presente" : a === null ? "" : b > a ? "Sube" : "Baja";
     const reading = a === null || a === b ? fmt(b) : fmt(a) + " → " + fmt(b);
     return [{ axis, label, caption, reading, gain, residual, goal, magnitude: Math.abs(b - (a ?? 0)) }];
   }).sort((x, y) => Number(y.residual) - Number(x.residual) ||
     Number(y.goal !== undefined) - Number(x.goal !== undefined) || y.magnitude - x.magnitude);
 
-  // Give a trade-off a visible place even when a larger gain would hide it.
-  const first = changes.find(row => row.gain < 0) ?? changes[0];
-  const second = changes.find(row => row !== first && row.gain > 0) ??
-    changes.find(row => row !== first);
+  // Never hide a cost to another goal behind the details disclosure. Free
+  // axes have no preferred direction, so describe their largest change
+  // without implying it is good or bad.
+  const improvement = changes.filter(row => row.gain > 0).sort((a, b) => b.gain - a.gain)[0];
+  const visible = new Set([
+    improvement,
+    ...changes.filter(row => row.gain < 0 || row.residual),
+    changes.find(row => row.goal === undefined),
+  ].filter(row => row !== undefined));
+  for (const row of changes) {
+    if (visible.size >= 2) break;
+    visible.add(row);
+  }
   const lines = weights.map(({ name, amount }) =>
     <div key={name}><span>{name}</span><span>{amount}</span></div>);
-  const scores = changes.map(row =>
+  const score = (row: typeof changes[number]) =>
     <div key={row.axis} className={row.gain < 0 || row.residual ? "impact-caution" : undefined}>
       <span>{row.caption && row.caption + " · "}{row.label}{row.goal !== undefined && " (meta " + fmt(row.goal) + ")"}</span>
       <span>{row.reading}</span>
-    </div>);
-  const visible = (index: number) => changes[index] === first || changes[index] === second;
-  const count = 3;
-  const rest = [...lines.slice(count), ...scores.filter((_, index) => !visible(index))];
+    </div>;
+  const count = 2;
+  const rest = [...changes.filter(row => !visible.has(row)).map(score), ...lines.slice(count)];
   return <div className="lab-impact" id={"impact-" + added}>
+    {losesDose && <p className="impact-caution">Con este ingrediente no hay dosis automática. Prueba primero en una porción pequeña.</p>}
+    <strong>{diff ? "Si lo añades · antes → después" : "Así quedaría el primer lote"}</strong>
     <div className="impact-lines">
+      {Array.from(visible, score)}
       {lines.slice(0, count)}
-      {scores.filter((_, index) => visible(index))}
     </div>
     {rest.length > 0 && <details>
       <summary>{diff ? "Ver los demás cambios" : "Ver el resto del perfil"}</summary>

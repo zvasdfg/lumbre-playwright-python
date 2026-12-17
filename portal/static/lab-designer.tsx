@@ -25,9 +25,10 @@ type Props = Snapshot & {
   step: number; heat: "directo" | "indirecto"; heatControl: ReactNode; save: ReactNode;
   illustration: (item: Ingredient) => ReactNode; plate: (item: Ingredient) => ReactNode;
   onChange: (next: LabSelection, intent?: LabIntent) => void;
-  onClear: () => void; onDose: () => void;
+  onClear: () => void; onDose: () => void; doseSummary?: string;
   hydrated: boolean; presetError: string;
-  onPreset: (id: number) => void; onRecipe: (trigger: HTMLElement) => void;
+  onPreset: (id: number) => void;
+  onRecipe: (mode: "original" | "apply", trigger: HTMLElement) => void;
 };
 
 function filtered(source: LabSelection, options: BalanceOptions) {
@@ -38,7 +39,7 @@ function filtered(source: LabSelection, options: BalanceOptions) {
 }
 
 export default function LabDesigner({ selection, intent, step, heat, heatControl, save, illustration, plate, onChange, onClear, onDose,
-  hydrated, presetError, onPreset, onRecipe }: Props) {
+  hydrated, presetError, onPreset, onRecipe, doseSummary }: Props) {
   const food = foods.find(f => f.value === intent?.food) ?? foods[0];
   const preset = labPreset(intent?.recipeId);
   const baseline = useMemo(() => preset && sensoryProfile(
@@ -184,7 +185,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
       </label>}
       {heatControl}
       {preset ? <button type="button" className="action-red action-inverse"
-        onClick={event => onRecipe(event.currentTarget)}>Volver a la receta</button>
+        onClick={event => onRecipe("original", event.currentTarget)}>Ver receta original</button>
       : !ids.length && !hasTarget ? <button type="button" className="action-red action-inverse"
         disabled={onlySelected || !sample || sample.ids.length < 2} onClick={() => {
           if (!sample) return;
@@ -202,7 +203,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
     {presetError && <p className="design-preset-error" role="alert">{presetError}</p>}
     <div className="design-canvas">
       {preset && <div className="design-base">
-        <div><strong>{preset.profile}</strong>
+        <div><strong>Base original: {preset.profile}</strong>
           <small>Base experimental de 100 g · No es la fórmula comercial.</small>
           {restoreError && <small role="alert">{restoreError}</small>}
           {excluded.length > 0 && <small>Se excluyó: {excluded.map(id => catalog.get(id)!.nombre).join(", ")}.</small>}
@@ -219,6 +220,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
           onKeyUp={() => { gesture.current = null; }}
           onBlur={() => { gesture.current = null; }}>
           <LabGoals goals={goals} actual={actual} baseline={baseline} priorities={priorities} onChange={move}
+            suggestion={ready && !onlySelected && ids.length < 12 ? proposals[0] : undefined}
             selection={selection} options={options} lastAxis={intent?.axis} />
           <button type="button" className="design-hop design-link" onClick={() => jump(output.current)}>
             {ready ? preset && hasTarget && proposals.length ? "Ver cantidades y sugerencias" : "Ver cantidades" : hasTarget && proposals.length ? "Ver sugerencias" : "Elegir ingredientes"} ↓
@@ -262,9 +264,11 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
           {ids.length === 1 && <p>Elige otro ingrediente para repartir los 100 g.</p>}
           {ready && <div className="design-dose">
             <button className="action-red action-neutral" type="button" onClick={onDose}>Calcular dosis</button>
-            <small>{canEstimate
+            {doseSummary ? <strong className="design-dose-summary" role="status">{doseSummary}</strong> : <small>{canEstimate
               ? "100 g es el lote. Calcula cuánto usar según el peso del alimento."
-              : "Sin dosis automática. Te guiamos para probar una porción con tu báscula."}</small>
+              : "Sin dosis automática. Te guiamos para probar una porción con tu báscula."}</small>}
+            {preset && <button className="action-red action-ink design-use-recipe" type="button"
+              onClick={event => onRecipe("apply", event.currentTarget)}>Usar en mi receta</button>}
           </div>}
           <div role="status" className="design-note">{notice}</div>
           {!legacy && (hasTarget || ids.length > 0) && <>
@@ -280,10 +284,11 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
                   <div><strong>{item.nombre}{next.ids.length > 1 ? " · " + grams.format(next.amounts[id]) + " g" : ""}</strong>
                     <p>{kind === "balance" ? "Para equilibrar: " : ""}{reason}</p>
                   </div>
+                  <LabImpact current={selection} next={next} goals={goals} active={priorities}
+                    losesDose={canEstimate && !hasFirstUseDose(next, ingredients, food.value)} />
                   <button className="action-red action-neutral" type="button" aria-label={"Añadir " + item.nombre}
                     aria-describedby={next.ids.length > 1 ? "impact-" + id : undefined}
                     onClick={() => add(id, next)}>Añadir</button>
-                  <LabImpact current={selection} next={next} goals={goals} active={priorities} />
                 </div>;
               })}
               {!proposals.length && <p>No hay otra sugerencia compatible. Puedes cambiar las restricciones o buscar un ingrediente.</p>}
