@@ -2,6 +2,7 @@ import type { LabIngredient } from "./lab-formula.ts";
 
 export type BalanceOptions = {
   recipeId?: number;
+  food?: string;
   onlySelected?: boolean;
   noSalt?: boolean;
   noHeat?: boolean;
