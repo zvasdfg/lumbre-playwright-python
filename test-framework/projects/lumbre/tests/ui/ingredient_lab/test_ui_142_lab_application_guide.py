@@ -9,10 +9,18 @@ pytestmark = [pytest.mark.ui, pytest.mark.regression, pytest.mark.laboratory, py
 @pytest.mark.case("UI-142", "Application estimates never resize the blend or double-count salt")
 def test_application_and_repeat_are_separate_from_the_batch(lab):
     page = lab.page
-    for ingredient in ("sal_kosher", "ajo_granulado"):
-        lab.add(ingredient)
-        lab.set_grams(ingredient, 50)
-    open_guide = page.get_by_role("button", name="Cómo usarla", exact=True)
+    # A known 50%-salt batch fixes the dose independently of future recipe suggestions.
+    page.evaluate("""() => localStorage.setItem(
+        'lumbre.ingredient-lab.editor-draft.v1', JSON.stringify({
+        title: "Prueba de aplicación", heat: "directo",
+        selection: {ids: ["sal_kosher", "ajo_granulado"],
+                    amounts: {sal_kosher: 50, ajo_granulado: 50}}
+    }))""")
+    page.reload()
+    lab.open()
+    before = lab.weights()
+    assert before == {"sal_kosher": 50, "ajo_granulado": 50}
+    open_guide = page.get_by_role("button", name="Calcular dosis", exact=True)
     open_guide.click()
     guide = page.get_by_role("dialog", name="¿Cuánta mezcla usar?", exact=True)
     first = guide.get_by_role("button", name="Primera vez", exact=True)
@@ -72,9 +80,8 @@ def test_application_and_repeat_are_separate_from_the_batch(lab):
     expect(repeat).to_have_attribute("aria-pressed", "true")
     expect(result).to_contain_text("450 g")
     guide.get_by_role("button", name="Cerrar", exact=True).click()
-    expect(page.locator(".lab-bench-save")).to_contain_text("Lote: 100 / 100 g.")
-    for name in ("sal kosher", "ajo granulado"):
-        expect(page.get_by_label(f"Gramos de {name}", exact=True)).to_have_value("50")
+    assert lab.weights() == before
+    expect(lab.editor.locator(".design-recipe tfoot")).to_contain_text("100 g")
     page.get_by_label("Tipo de fuego", exact=True).select_option("indirecto")
     open_guide.click()
     expect(first).to_have_attribute("aria-pressed", "true")

@@ -21,7 +21,10 @@ def test_connected_cook_flow(portal):
         "disponibilidad y envío en Tiendanube"
     )
     expect(product.get_by_text("Ingredientes:", exact=True)).to_have_count(1)
-    expect(product.locator('ul[aria-label="Aportes de sabor estimados"] li')).to_have_count(5)
+    for group, label in (("Sabores", "sabor"), ("Picor y aromas", "picor y aromas")):
+        expect(product.locator(f'svg.taste-radar[data-group="{group}"]')).to_be_visible()
+        estimates = product.get_by_role("list", name=f"Aportes de {label} estimados", exact=True)
+        expect(estimates.locator("li")).to_have_count(5)
     product.get_by_role("button", name="Costillar de cerdo", exact=True).click()
     recipe = page.get_by_role("dialog", name="Costillar de cerdo", exact=True)
     expect(recipe).to_contain_text("LMB-F-003")

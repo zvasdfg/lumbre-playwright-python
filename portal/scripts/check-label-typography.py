@@ -1,4 +1,7 @@
 """Screen typography regression: run against the local static preview."""
+import os
+
+from browser_test_options import browser_launch_options
 from playwright.sync_api import expect, sync_playwright
 
 AUDIT = """() => [...document.querySelectorAll('body *')].flatMap(e => {
@@ -14,10 +17,10 @@ AUDIT = """() => [...document.querySelectorAll('body *')].flatMap(e => {
 })"""
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = p.chromium.launch(**browser_launch_options())
     for width in (390, 1440):
         page = browser.new_page(viewport={"width": width, "height": 900})
-        page.goto("http://127.0.0.1:3001", wait_until="networkidle")
+        page.goto(os.environ.get("BASE_URL", "http://127.0.0.1:3001"), wait_until="networkidle")
         tools = page.get_by_role(
             "navigation", name="Herramientas de Lumbre" if width <= 850 else "Navegación principal", exact=True
         )
@@ -58,26 +61,33 @@ with sync_playwright() as p:
                 break
             next_page.click()
         tools.get_by_role("link", name="Laboratorio", exact=True).click()
-        expect(page.locator(".family-group-heading").first).to_be_visible()
-        ingredient_count = 0
-        for group in page.locator("details.ingredient-family-group").all():
-            heading = group.locator(".family-group-heading")
-            if group.get_attribute("open") is None:
-                heading.click()
-            for button in group.get_by_role("button", name="Ficha", exact=True).all():
-                button.click()
-                expect(page.get_by_role("dialog")).to_be_visible()
-                ingredient_count += 1
-                audit(f"ingredient sheet {ingredient_count}")
-                page.get_by_role("button", name="Cerrar ficha", exact=True).click()
-        assert ingredient_count == 60, ingredient_count
+        designer = page.get_by_role("region", name="Diseñador de sazonadores", exact=True)
+        designer.locator(".design-search summary").click()
+        cards = designer.locator(".design-option")
+        expect(cards).to_have_count(60)
+        ids = cards.evaluate_all("cards => cards.map(card => card.dataset.ingredientId)")
+        assert len(set(ids)) == 60, ids
+        audit("laboratory controls, search results and target charts")
+        wrapped_labels = designer.locator(".goal-labels span:visible").evaluate_all("""labels =>
+            labels.filter(label => label.clientHeight > parseFloat(getComputedStyle(label).lineHeight) + 1)
+                .map(label => label.innerText)""")
+        assert not wrapped_labels, (width, "split chart headings", wrapped_labels)
+        selector = designer.get_by_role("group", name="Elige una gráfica", exact=True)
+        if selector.is_visible():
+            selector.get_by_role("button", name="Picor y aromas", exact=True).click()
+            audit("Picor y aromas controls and chart")
+            selector.get_by_role("button", name="Sabores", exact=True).click()
+        for ingredient in ids:
+            card = designer.locator(f'.design-option[data-ingredient-id="{ingredient}"]')
+            card.locator(".design-art").click()
+            expect(page.locator(".ingredient-sheet")).to_be_visible()
+            audit(f"ingredient sheet {ingredient}")
+            page.get_by_role("button", name="Cerrar ficha", exact=True).click()
         for ingredient in ("ajo_granulado", "pimienta_negra", "sal_mar_gruesa"):
-            card = page.get_by_test_id("ingredient-card").filter(has=page.locator(f'[data-ingredient-id="{ingredient}"]'))
-            family = page.locator("details.ingredient-family-group").filter(has=card)
-            if family.get_attribute("open") is None:
-                family.locator("summary").click()
-            card.get_by_role("button", name="Agregar", exact=True).click()
-            page.locator(f"#lab-grams-{ingredient}").fill("20")
+            card = designer.locator(f'.design-option[data-ingredient-id="{ingredient}"]')
+            card.locator('button[aria-label^="Agregar "]').click()
+        expect(designer.locator(".design-recipe tbody tr")).to_have_count(3)
+        audit("computed weights, suggestions and save controls")
         page.get_by_label("Nombre de tu mezcla", exact=True).fill("Auditoría tipográfica")
         page.get_by_role("button", name="Guardar mezcla", exact=True).click()
         audit("custom experiment sheet", printable=True)

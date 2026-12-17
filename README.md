@@ -36,7 +36,7 @@ las auditorías oficiales y el resultado del despliegue de cada revisión están
 | Inicio y Método | Provisiones primero, navegación con teclado y menú móvil. Los cuatro principios de Método llevan al cálculo de combustible, a la distribución de brasas, al color del humo y al Laboratorio. |
 | Calculador de fuego | Método, temperatura, tiempo y combustible para una tanda. Si la preparación no es viable en el equipo elegido, ofrece alternativas sin cambiarlo automáticamente. |
 | Planificador avanzado | Opción separada para editar etapas, soportes, horas y unidades °C/°F; conserva tus planes locales y fichas imprimibles. |
-| Laboratorio | Dos balances vinculados por alimento, o mesa libre con 60 ingredientes. Selección de 2–12 componentes, lote fijo de 100 g, estimación de uso y comparación A/B. |
+| Laboratorio | Dos mapas de sabor con objetivos independientes y sugerencias opcionales para 60 ingredientes. Selección de 2–12 componentes, lote fijo de 100 g, estimación de uso y comparación A/B. |
 | Mis mezclas | Hasta 20 fichas SES en este navegador, con variantes, bitácora de pruebas e impresión de gramos. Recomendaciones LMB-F solo desde 80 % de coincidencia de ingredientes, no de proporciones. |
 | Recetario | 14 fichas nuevas para las mismas preparaciones de Carne y Fuego. Filtro por proteína, búsqueda, guarniciones, fuentes, sazonadores Lumbre y PDF. El catálogo anterior queda en el repositorio, fuera del portal estático. |
 | Calculador de carne | «Voy a comprar» calcula el peso crudo para un grupo. «Ya tengo la carne» convierte el peso disponible en porciones cocidas completas. Ambos distinguen el hueso, permiten ajustar porciones y comparten guarniciones, preparación y método con Recetario y Fuego. |
@@ -44,57 +44,58 @@ las auditorías oficiales y el resultado del despliegue de cada revisión están
 | Provisiones | Cuatro rubs LMB-F con ficha, ingredientes declarados, radar orientativo, sugerencias de uso y enlace al producto correspondiente en Tiendanube. La disponibilidad final se consulta en la tienda. |
 | Resiliencia | Módulos diferidos con recuperación explícita, diálogos con foco contenido y restaurado, manejo de almacenamiento corrupto/denegado y PDF autocontenido. |
 
-**Laboratorio:** la guía parte de siete ejemplos por alimento, sin presets de sabor.
-Las barras modifican una sola propuesta ilustrada. «Calcular dosis» permite probar
-la cantidad de aplicación sin cargarla en la mesa. «Usar esta mezcla» pasa a la
-mesa los pesos, la precisión, los candados y las restricciones de esa propuesta.
-«Tipo de fuego» conserva la elección
-de la mesa y no altera los indicadores de la mezcla seca. Son ejemplos editables, no dosis ni
-formulaciones de producto. «Crear desde cero» lleva al buscador. Los campos
-de la mesa y el catálogo se sincronizan; se aceptan coma o punto y hasta dos decimales por ingrediente.
-El total se suma en centésimas de gramo. Las milésimas se señalan para corregir
-antes de guardar, sin redondearlas ni sustituirlas por la cantidad base.
-Agregar o retirar un ingrediente conserva los gramos de los demás.
-El perfil recuerda el rasgo elegido aunque se renombre la ficha. Muestra el
-efecto de cambiar proporciones, no una predicción del plato ya cocinado.
-La guía y «Ajustar sabor» comparten diez barras en dos pentágonos fijos de 0 a 5.
-La mesa no duplica los controles. En móvil se alternan Sabores y Picor y aromas.
-5 es el extremo alcanzable del ajuste desde su base, no una predicción de sabor.
-El nivel y el indicador por peso se leen juntos; la ficha y el comparador usan
-los promedios por peso. Los candados preservan el indicador, no los gramos. Fijar
-un rasgo sin cambiar la proporción no mueve las demás barras. Se ajusta con mouse,
-dedo o flechas (Mayús para un paso fino, hasta el siguiente valor pesable).
-Si el objetivo no se puede alcanzar
-con las restricciones activas, se indica el valor obtenido y el motivo.
-«Mi báscula» usa pasos de 1, 0.1 o 0.01 g. La guía empieza en gramos enteros.
-«Solo mis ingredientes» impide añadidos, «Sin sal» excluye sales y aportes
-salados y «Sin picante» excluye todo picor del catálogo. «Restricciones» también
-permite excluir por nombre, incluso antes de que se sugiera un ingrediente. Los
-vetos individuales se conservan en el borrador y sus variantes guardadas. Si faltan componentes
-se propone una base suave o se pide liberar la restricción. La tabla compara
-ingredientes nuevos, retirados y pesos. La propuesta no modifica la mesa
-hasta «Aplicar ajuste». Se puede restablecer o deshacer antes de otra edición.
-Solo se guardan lotes de **100 g**: 1 g representa el 1 % en peso. Los borradores
-pueden estar incompletos. «Ajustar a 100 g» distribuye proporcionalmente
-los pesos positivos a centésimas, sin modificar la ficha de origen.
-«Cómo usarla» separa lote y aplicación: por alimento y peso crudo sin hueso
+**Laboratorio:** el diseñador permite crear desde cero, elegir un ejemplo para
+uno de siete alimentos o tomar como base una de las 14 recetas. Desde el
+Recetario, «Personalizar sazonador» abre la misma base. Cada receta tiene
+un lote experimental propio de 100 g, no la fórmula del producto. Al editarlo,
+el trazo negro discontinuo es el original, el rojo es la mezcla actual y
+el aro marca el objetivo activo. Las barras libres siguen la lectura actual.
+Para afinar un perfil sin desarmar el rub, el cálculo de preferencias positivas
+también pondera la distancia a las proporciones de partida. El control explícito
+de sal y los objetivos en cero tienen prioridad sobre esa conservación.
+«Restaurar original» respeta los vetos.
+«Volver a la receta» incorpora el lote completo a la ficha y su impresión;
+el lote no es la dosis del platillo.
+
+En «Sabores» y «Picor y aromas», arrastrar una
+barra o un eje fija un objetivo independiente entre 0 y 5. «—» deja ese eje
+libre, 0 intenta minimizarlo sin vetar ingredientes. Al crear desde cero, la línea continua representa la intención;
+la discontinua, el perfil calculado por peso. Un 5 no implica que el catálogo
+permita alcanzar ese valor. Ahumado 5 con Terroso 0 conserva ambos objetivos:
+se muestran los aportes residuales y la alternativa de ahumar durante la cocción.
+
+Antes de elegir ingredientes se puede aceptar una propuesta completa de 100 g.
+Después, el diseñador redistribuye automáticamente el peso entre los componentes
+aceptados. Muestra el intervalo para un eje a la vez: sus extremos no son
+simultáneos. Si se pide más picor, la pimienta negra puede ocupar hasta 50 g
+del lote, sin ampliar el límite de los chiles. Para reforzar o equilibrar el
+perfil se anticipan cambios en gramos y en sabor; «Añadir» los aplica. También se puede buscar un ingrediente por nombre o familia.
+La selección de un solo componente es provisional. Con 2–12, los gramos se
+reparten en un lote de **100 g** (1 g = 1 %). El selector de báscula usa pasos
+de 1, 0.1 y 0.01 g. Las fórmulas comerciales no se usan como ejemplos.
+
+«Solo mis ingredientes» desactiva las sugerencias. «Sin sal» y «Sin picante»
+filtran por el perfil del catálogo. También se puede vetar un ingrediente concreto
+antes de diseñar: al aplicar un veto a un componente presente, se retira y se
+reparten los pesos restantes. Se puede deshacer el cambio. Los objetivos,
+restricciones, alimento y precisión se conservan en borradores y fichas personales.
+Si cambian las preferencias sin cambiar los gramos, «Actualizar perfil guardado»
+las registra sin duplicar la fórmula, renombrarla ni eliminar notas. Los lotes
+anteriores se conservan sin convertir; una variante permite adaptarlos a 100 g.
+
+«Calcular dosis» separa lote y aplicación: por alimento y peso crudo sin hueso
 ofrece una orientación inicial o una prueba en una porción cuando falta base
 para estimar. Para filete fresco sin espinas se parte de un máximo de 10 g de
 mezcla y 5 g de sal incluida por kilo; para camarón crudo pelado, 5 y 2.5 g
 respectivamente. Son límites de prueba de Lumbre, no dosis validadas: se toma
-el menor límite y se redondea hacia abajo a la división de la báscula. Fuentes
+el menor límite entre mezcla total, sal y cada ingrediente con referencia aplicable
+y se redondea hacia abajo a la división de la báscula. Fuentes
 y criterios en `portal/static/lab-kitchen.ts` y en «¿Cómo se calculó?».
 Para otros mariscos, cocidos o salmueras no se extrapola esa proporción.
 «Repetir mi prueba» extrapola una proporción ya probada sin
 redimensionar la mezcla. Los datos de aplicación se reinician al cambiar la
 mezcla o el fuego o recargar la página.
-Con la mesa vacía se puede probar una adaptación de 100 g de la lámina
-didáctica 017, con ajo y cebolla granulados en vez de polvos. En una mezcla
-propia, un control opcional previsualiza el total antes de completar solo los
-campos vacíos a igual peso. Ninguna opción usa fórmulas comerciales. Los
-registros anteriores válidos siguen legibles, sin recomendar sus cantidades.
-«Cambiar un ingrediente» permite probar una sustitución al mismo peso antes de
-aceptarla. El comparador muestra deltas B − A por ingrediente y rasgo (0–5);
+El comparador muestra deltas B − A por ingrediente y rasgo (0–5);
 no compara áreas del radar. Picante, ahumado, herbal, cítrico y terroso se
 agrupan aparte de los cinco sabores. El perfil personal pondera por gramos. Las
 fichas públicas y los registros sin pesos presentan dos gráficas cualitativas
@@ -374,7 +375,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 | Job | Qué ejecuta | Dónde / destino |
 | --- | --- | --- |
 | static-build | Auditoría del árbol público, workspace aislado, npm ci, tipos, recetas, modelos, auditorías npm y build | Ubuntu 24.04; sin publicar |
-| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 332 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
+| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 342 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
 | Serial browser and PDF validation | portal and specialized, ocho grupos, sin xdist | Otro contenedor/servidor local, archivos PDF seriales |
 | Component configuration matrix | portal and matrix más planner_matrix, ingredients_matrix, recipes_matrix o almanac_matrix; 373 ejecuciones | Cuatro jobs separados, mismo artefacto; Chromium local |
 | Keyboard and recovery | portal and cross_browser | Dos jobs: Firefox y WebKit, mismo artefacto local |
@@ -383,7 +384,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 
 El build se produce **una sola vez**. Todos los jobs descargan ese mismo artifact;
 no validan versiones reconstruidas distintas. El grupo general, el serial y las
-matrices suman 713 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
+matrices suman 723 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
 en otros motores; no son más funcionalidades independientes.
 
 Workflow separado: [.github/workflows/store-ui.yml](.github/workflows/store-ui.yml),
@@ -393,7 +394,7 @@ automáticamente en cada deploy ni habilita transacciones.
 ## Cobertura y límites
 
 La [colección de pruebas](test-framework/projects/lumbre/README.md) contiene
-713 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
+723 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
 planificador, 60 ingredientes, 14 recetas, 132 láminas del almanaque a dos tamaños y ocho
 escenarios de fichas PDF, además de las listas y recetas personalizadas.
 Modelos puros incluyen 8,640 configuraciones y 1,770 pares.

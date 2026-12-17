@@ -59,17 +59,28 @@ mientras dura la visita. No se transfieren datos de cálculo a Tiendanube.
 El planificador avanzado (`#planificador-avanzado`) conserva el editor y sus
 planes guardados. Cuando se abre desde la estimación rápida, lleva el equipo,
 el combustible y el método compatibles para una tanda. Si ya hay un borrador,
-se pide confirmar antes de cargar esos ajustes. El Laboratorio (`#laboratorio`,
-«Diseña tu sazonador.») sigue siendo independiente: elegir un platillo no
-modifica la mezcla. El acceso a las hipótesis conserva el ancla `#hipotesis`.
+se pide confirmar antes de cargar esos ajustes. Elegir un platillo en los calculadores no sustituye la mezcla.
+«Personalizar sazonador» en la receta y «Receta de partida» en el Laboratorio
+(`#laboratorio`) abren la misma base de práctica, vinculada por `recipeId`
+en `static/lab-presets.ts`. La acción protege el borrador y respeta los vetos.
+La ficha personal conserva sus gramos y el identificador de la referencia.
+«Volver a la receta» muestra la variante válida en la ficha e impresión en vez
+del sazonador comercial, sin cambiar el producto ni las otras recetas. El acceso a las hipótesis conserva el ancla `#hipotesis`.
 
-La guía y la mesa usan un único tipo de fuego. Los diez indicadores corresponden
-a la mezcla seca; el fuego cambia las indicaciones para probarla, no su perfil.
-El rendimiento de «Cómo usarla» se calcula exclusivamente con pesos de una
+El editor usa un único tipo de fuego. Los objetivos de los dos radares son
+independientes: barras y ejes redistribuyen automáticamente los 100 g entre los
+ingredientes aceptados, sin mover otros objetivos. Dejar un eje libre no es
+pedir intensidad cero. La propuesta inicial y los consejos para completar o equilibrar la mezcla requieren una
+acción explícita. Los diez indicadores ponderados corresponden
+a la mezcla seca. El fuego cambia los consejos y las propuestas nuevas (sin
+azúcar morena sugerida en directo), no el perfil de una fórmula ya aceptada.
+El rendimiento de «Calcular dosis» se calcula exclusivamente con pesos de una
 prueba propia: alimento cubierto = peso del lote × alimento de prueba / mezcla
 empleada. Para repetirla se escala la mezcla empleada en razón del nuevo peso
 del alimento. Se usa el peso previo a la cocción, sin contar la porción de
-control. No se infieren dosis de las fichas de ingredientes ni de productos.
+control. La orientación inicial es independiente: los máximos por ingrediente
+solo pueden reducir una dosis estimable. Si falta base, se guía una prueba en
+una porción. No se extrapolan dosis de productos comerciales.
 
 Los números de ficha identifican entradas del portal, no expedientes de
 producción. Las estimaciones de uso no sustituyen pruebas de cocina ni validación

@@ -11,8 +11,7 @@ def test_duplicate_and_variant(lab):
     page = lab.page
     lab.add("sal_mar_gruesa")
     lab.add("pimienta_negra")
-    lab.set_grams("sal_mar_gruesa", 50)
-    lab.set_grams("pimienta_negra", 50)
+    saved = lab.weights()
     lab.save("Original")
     sheet = page.get_by_test_id("hypothesis-print-preview")
     document_id = sheet.locator(".hypothesis-print-header dd").first.inner_text()
@@ -32,10 +31,12 @@ def test_duplicate_and_variant(lab):
     cards = page.get_by_test_id("session-blends").locator("article")
     expect(cards).to_have_count(1)
     cards.get_by_role("button", name="Crear variante", exact=True).click()
-    expect(page.get_by_role("heading", name="Tu mezcla", exact=True)).to_be_focused()
+    expect(page.locator("#design-start")).to_be_focused()
     expect(alias).to_have_value("Otro nombre · variante")
-    page.get_by_label("Gramos de sal mar gruesa", exact=True).fill("60")
-    page.get_by_label("Gramos de pimienta negra", exact=True).fill("40")
+    assert lab.weights() == saved
+    lab.add("ajo_granulado")
+    adjusted = lab.weights()
+    assert len(adjusted) == 3 and sum(adjusted.values()) == 100
     lab.save("Variante")
     lab.close_sheet()
     expect(cards).to_have_count(2)
@@ -43,6 +44,8 @@ def test_duplicate_and_variant(lab):
     lab.open()
     original = cards.filter(has=page.get_by_role("heading", name="Otro nombre", exact=True))
     variant = cards.filter(has=page.get_by_role("heading", name="Variante", exact=True))
-    expect(original).to_contain_text("50 g")
-    expect(variant).to_contain_text("60 g")
-    expect(variant).to_contain_text("40 g")
+    expect(original).not_to_contain_text("ajo granulado")
+    expect(variant).to_contain_text("ajo granulado")
+    for card, amounts in ((original, saved), (variant, adjusted)):
+        for grams in amounts.values():
+            expect(card).to_contain_text(f"{grams} g")

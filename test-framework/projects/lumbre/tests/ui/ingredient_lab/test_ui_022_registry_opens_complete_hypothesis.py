@@ -12,7 +12,8 @@ def test_registry_opens_complete_hypothesis(lab, test_log):
     with test_log.step("Create a named blend without using the retired server registry"):
         for ingredient in ("sal_kosher", "pimienta_negra", "ajo_granulado"):
             lab.add(ingredient)
-            lab.set_grams(ingredient, 40 if ingredient == "sal_kosher" else 30)
+        amounts = lab.weights()
+        assert sum(amounts.values()) == 100
         lab.save("BIRRIA de prueba")
         lab.close_sheet()
     with test_log.step("Reopen the locally saved sheet"):
@@ -35,5 +36,6 @@ def test_registry_opens_complete_hypothesis(lab, test_log):
             expect(group.locator("text[data-axis]")).to_have_count(5)
             expect(group.locator("polygon[data-proposal]")).to_have_count(1)
         tastes = sheet.locator('svg.lab-live-radar[data-group="Sabores"]')
-        expect(tastes.locator("desc")).to_contain_text("Salado: 2.")
+        salt = amounts["sal_kosher"] * 5 / 100
+        expect(tastes.locator("desc")).to_contain_text(f"Salado: {salt}.")
         expect(tastes.locator("desc")).not_to_contain_text("propuesta")

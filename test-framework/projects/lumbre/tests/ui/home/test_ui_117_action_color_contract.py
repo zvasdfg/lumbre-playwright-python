@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 from projects.lumbre.components.fire_planner import FirePlanner
 from projects.lumbre.components.ingredient_lab import IngredientLab
-from projects.lumbre.data.cases import BLEND_COMPONENT_IDS, lab_sample_amounts
+from projects.lumbre.data.cases import BLEND_COMPONENT_IDS
 
 pytestmark = [pytest.mark.ui, pytest.mark.portal, pytest.mark.regression, pytest.mark.accessibility]
 
@@ -150,20 +150,25 @@ def test_portal_action_color_contract(portal, app_url, test_log, browser_name):
         print_plan = planner.editor.get_by_role("button", name="Imprimir / PDF", exact=True)
         assert_action(print_plan, INK_OUTLINE)
 
-    with test_log.step("Use inverted actions on dark cards and ink on the white blend bench"):
+    with test_log.step("Use inverse controls on the dark header and ink to design and save a blend"):
         page.goto(base + "/#laboratorio")
         lab = IngredientLab(page)
         ids = BLEND_COMPONENT_IDS[:2]
-        first = lab.card(ids[0])
-        lab.expand(lab.family(first))
-        assert_action(first.get_by_role("button", name="Agregar", exact=True), PAPER_FILL)
-        specimen = first.locator(".specimen-observation")
-        specimen_label = specimen.locator(".ingredient-specimen-link")
-        assert_action(specimen_label, INK_OUTLINE, hit_target=specimen)
+        example = page.get_by_role("button", name="Usar ejemplo", exact=True)
+        assert_action(example, PAPER_OUTLINE)
+        first = lab.lookup(ids[0])
+        assert_action(first.get_by_role("button", name="Agregar sal kosher", exact=True), INK_OUTLINE)
+        specimen = first.get_by_role("button", name="Ver ficha de sal kosher", exact=True)
+        assert_action(specimen, ("rgba(0, 0, 0, 0)", INK, None))
+        expect(specimen).to_have_css("cursor", "pointer")
+        specimen.click()
+        panel = page.get_by_role("dialog", name="sal kosher", exact=True)
+        assert_action(panel.get_by_role("button", name="Agregar a la fórmula", exact=True), INK_FILL)
+        panel.get_by_role("button", name="Cerrar ficha", exact=True).click()
         for ingredient in ids:
             lab.add(ingredient)
-        for ingredient, grams in lab_sample_amounts(ids).items():
-            lab.set_grams(ingredient, grams)
+        assert_action(page.get_by_role("button", name="Calcular dosis", exact=True), INK_OUTLINE)
+        page.get_by_label("Nombre de tu mezcla", exact=True).fill("QA acciones de mezcla")
         save = page.get_by_role("button", name="Guardar mezcla", exact=True)
         assert_action(save, INK_FILL)
         lab.save("QA acciones de mezcla")

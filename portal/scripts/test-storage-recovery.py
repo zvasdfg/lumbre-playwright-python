@@ -41,17 +41,30 @@ with sync_playwright() as playwright:
         page.get_by_role("navigation", name="Navegación principal", exact=True).get_by_role(
             "link", name="Laboratorio", exact=True
         ).click()
-        expect(page.get_by_role("searchbox", name="Buscar componente", exact=True)).to_be_visible()
+        designer = page.get_by_role("region", name="Diseñador de sazonadores", exact=True)
+        designer.locator(".design-search summary").click()
+        expect(designer.get_by_role("searchbox", name="Buscar ingrediente", exact=True)).to_be_visible()
+        designer.get_by_role("button", name="Usar ejemplo", exact=True).click()
+        expect(designer.locator(".design-recipe tfoot")).to_contain_text("100 g")
+        expect(designer.locator(".mix-row input[data-score]")).to_have_count(10)
         if scenario == LOCAL_DENIED:
             title = page.get_by_label("Nombre de tu mezcla", exact=True)
+            expected_grams = designer.locator(".design-recipe tbody").inner_text()
+            sliders = designer.locator(".mix-row input[type=range]")
+            desired = sliders.evaluate_all("bars => bars.map(bar => bar.value)")
+            assert len(desired) == 10 and any(float(value) for value in desired)
             title.fill("Borrador de sesión")
             page.wait_for_function("""() =>
                 JSON.parse(sessionStorage.getItem('lumbre.ingredient-lab.editor-draft.v1'))?.title
                     === 'Borrador de sesión'""")
             page.reload()
             expect(title).to_have_value("Borrador de sesión")
+            expect(designer.locator(".design-recipe tfoot")).to_contain_text("100 g")
+            expect(designer.locator(".mix-row input[data-score]")).to_have_count(10)
+            assert designer.locator(".design-recipe tbody").inner_text() == expected_grams
+            assert sliders.evaluate_all("bars => bars.map(bar => bar.value)") == desired
         if "setItem =" in scenario or "getItem =" in scenario:
-            expect(page.get_by_text("El navegador no permite conservar el borrador en esta pestaña.", exact=False)).to_be_visible()
+            expect(page.get_by_role("alert").filter(has_text="No se pudo guardar el borrador")).to_be_visible()
             page.get_by_label("Nombre de tu mezcla", exact=True).fill("Borrador sin permisos")
             expect(page.get_by_label("Nombre de tu mezcla", exact=True)).to_have_value("Borrador sin permisos")
         assert not errors, errors

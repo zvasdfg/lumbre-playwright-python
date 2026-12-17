@@ -15,8 +15,13 @@ pytestmark = [
 @pytest.mark.case("UI-102", "Loaded form controls have names; image alternatives and IDs are valid")
 def test_accessible_dom_contract(portal):
     page = portal
-    IngredientLab(page).open()
-    expect(page.get_by_test_id("ingredient-card").first).to_be_attached()
+    lab = IngredientLab(page)
+    lab.open()
+    lab.add("sal_kosher")
+    lab.add("pimienta_negra")
+    expect(page.locator(".design-list .design-option")).to_have_count(60)
+    expect(page.locator(".lab-goals input[type=range]")).to_have_count(10)
+    expect(page.get_by_label("Nombre de tu mezcla", exact=True)).to_be_visible()
     issues = page.evaluate(r"""() => {
       const issues = [], ids = new Set();
       for (const node of document.querySelectorAll('[id]')) {

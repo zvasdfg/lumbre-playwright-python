@@ -72,9 +72,11 @@ def test_lab_failed_chunk_retry(page, app_url, failure, width):
         previous_document = page.evaluate("window.__qaRecoveryDocument")
         page.get_by_role("button", name="Recargar página", exact=True).click()
         page.wait_for_url(
-            lambda url: url != before
-            and urlparse(url).fragment == "laboratorio"
-            and parse_qs(urlparse(url).query).get("lab_retry", [""])[0].isdigit(),
+            lambda url: (
+                url != before
+                and urlparse(url).fragment == "laboratorio"
+                and parse_qs(urlparse(url).query).get("lab_retry", [""])[0].isdigit()
+            ),
             wait_until="domcontentloaded",
         )
         assert page.evaluate("window.__qaRecoveryDocument") != previous_document, (
@@ -89,7 +91,10 @@ def test_lab_failed_chunk_retry(page, app_url, failure, width):
     expect(page.get_by_role("button", name="Recargar página", exact=True)).to_be_enabled()
     failing = False
     reload_from_control()
-    expect(page.get_by_test_id("ingredient-card").first).to_be_attached()
+    editor = lab.get_by_role("region", name="Diseñador de sazonadores", exact=True)
+    expect(editor).to_be_visible()
+    expect(editor.locator('.mix-row input[type="range"]')).to_have_count(10)
+    expect(editor.get_by_role("button", name="Usar ejemplo", exact=True)).to_be_enabled()
     expect(heading).to_be_visible()
     expect(page.get_by_role("alert")).to_have_count(0)
     assert recovered, "Recovery must fetch the module after the simulated outage"

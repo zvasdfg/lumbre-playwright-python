@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -6,7 +7,7 @@ from playwright.sync_api import expect
 
 from projects.lumbre.components.fire_planner import FirePlanner
 from projects.lumbre.components.ingredient_lab import IngredientLab
-from projects.lumbre.data.cases import BLEND_COMPONENT_IDS, lab_sample_amounts
+from projects.lumbre.data.cases import BLEND_COMPONENT_IDS, INGREDIENTS
 
 pytestmark = [
     pytest.mark.ui,
@@ -52,10 +53,13 @@ def test_print_content(page, app_url, feature, request):
         lab.open()
         count = int(feature.split("-")[1])
         ids = BLEND_COMPONENT_IDS[:count]
+        page.get_by_label("Mi báscula", exact=True).select_option("0.01")
         for ingredient in ids:
             lab.add(ingredient)
-        for ingredient, grams in lab_sample_amounts(ids).items():
-            lab.set_grams(ingredient, grams)
+        names = {item["id"]: item["nombre"] for item in INGREDIENTS}
+        weights = lab.weights()
+        assert set(weights) == set(ids) and sum(weights.values()) == 100
+        assert all(grams > 0 for grams in weights.values())
         alias = "QA impresión " + "mezcla larga " * 4
         lab.save(alias)
         tokens = [
@@ -65,8 +69,14 @@ def test_print_content(page, app_url, feature, request):
             "Total del lote",
             "100 g",
         ]
-        tokens += page.locator(".lab-sheet-quantities tbody th").all_text_contents()
-        tokens += page.locator(".lab-sheet-quantities tbody td").all_text_contents()
+        rows = page.locator(".lab-sheet-quantities tbody tr")
+        expect(rows).to_have_count(count)
+        for ingredient, grams in weights.items():
+            row = rows.filter(has=page.get_by_text(names[ingredient], exact=True))
+            expect(row).to_have_count(1)
+            quantity = row.locator("td").inner_text().strip()
+            assert quantity.endswith(" g") and Decimal(quantity[:-2]) == grams
+            tokens += [names[ingredient], quantity]
     else:
         planner = FirePlanner(page)
         planner.configure("asar", "kettle", "briquetas")

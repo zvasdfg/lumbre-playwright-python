@@ -22,17 +22,18 @@ def test_selection_capacity(lab):
     ]
     for ingredient in ids:
         lab.add(ingredient)
-    page = lab.page
-    selected = page.get_by_role("list", name="Componentes seleccionados").locator(
-        "li:not(.empty-slot)"
-    )
-    expect(selected).to_have_count(12)
-    thirteenth = lab.card("pimienta_verde")
-    lab.expand(lab.family(thirteenth))
-    expect(thirteenth.get_by_role("button", name="Agregar", exact=True)).to_be_disabled()
-    page.get_by_role("button", name="Retirar pimienta blanca", exact=True).click()
-    expect(selected).to_have_count(11)
-    expect(thirteenth.get_by_role("button", name="Agregar", exact=True)).to_be_enabled()
-    thirteenth.get_by_role("button", name="Agregar", exact=True).click()
-    expect(selected).to_have_count(12)
-    expect(lab.family(thirteenth).locator("summary")).to_contain_text("2 seleccionados")
+    expect(lab.rows).to_have_count(12)
+    assert set(lab.weights()) == set(ids)
+    assert sum(lab.weights().values()) == 100
+    thirteenth = lab.lookup("pimienta_verde")
+    add = thirteenth.get_by_role("button", name="Agregar pimienta verde", exact=True)
+    expect(add).to_be_disabled()
+    expect(lab.suggestions).to_have_count(0)
+    lab.remove("pimienta_blanca")
+    expect(lab.rows).to_have_count(11)
+    lab.lookup("pimienta_verde")
+    expect(add).to_be_enabled()
+    add.click()
+    expect(lab.rows).to_have_count(12)
+    assert set(lab.weights()) == set(ids[:-1]) | {"pimienta_verde"}
+    assert min(lab.weights().values()) > 0 and sum(lab.weights().values()) == 100

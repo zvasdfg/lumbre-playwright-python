@@ -7,16 +7,14 @@ pytestmark = [pytest.mark.ui, pytest.mark.regression, pytest.mark.laboratory, py
 @pytest.mark.case("UI-067", "Changing cooking heat creates an independent saved formula")
 def test_heat_transition(lab):
     page = lab.page
+    page.get_by_label("Tipo de fuego", exact=True).select_option("directo")
     lab.add("sal_mar_gruesa")
     lab.add("pimienta_negra")
-    lab.set_grams("sal_mar_gruesa", 50)
-    lab.set_grams("pimienta_negra", 50)
     lab.save("Directo")
     lab.close_sheet()
-    salt = page.get_by_label("Gramos de sal mar gruesa", exact=True)
-    before = salt.input_value()
+    before, goals = lab.weights(), lab.goals()
     page.get_by_label("Tipo de fuego", exact=True).select_option("indirecto")
-    expect(salt).to_have_value(before)
+    assert lab.weights() == before and lab.goals() == goals
     lab.save("Indirecto")
     lab.close_sheet()
     cards = page.get_by_test_id("session-blends").locator("article")

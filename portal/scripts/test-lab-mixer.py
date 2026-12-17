@@ -1,5 +1,6 @@
 """Exercise the live sensory mixer with native mouse, touch and keyboard input."""
 import os
+import re
 from contextlib import contextmanager
 from decimal import Decimal
 
@@ -26,38 +27,6 @@ def check_controls(panel, names):
         control = slider(panel, name)
         expect(control).to_be_visible()
         expect(control).to_have_attribute("type", "range")
-
-
-def check_width(page, panel):
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-    for area in (panel, panel.locator(".lab-dialog-content")):
-        assert area.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), area
-
-
-def grams(text):
-    return Decimal(text.removesuffix("g").strip().replace(",", "."))
-
-
-def bench(page):
-    # Native modality hides the bench from accessibility queries during preview.
-    fields = page.locator('.selected-ingredients input[id^="lab-bench-grams-"]')
-    values = fields.evaluate_all("nodes => nodes.map(n => [n.id, n.value])")
-    return {key.removeprefix("lab-bench-grams-"): grams(value) for key, value in values}
-
-
-def proposal(panel, original):
-    rows = panel.locator("tr[data-ingredient-id]")
-    expect(rows.first).to_be_visible()
-    data = rows.evaluate_all("""rows => rows.map(row =>
-        [row.dataset.ingredientId, ...Array.from(row.cells, cell => cell.innerText.trim())])""")
-    before, after = {}, {}
-    for key, label, old, new in data:
-        assert key and label and key not in before, data
-        before[key], after[key] = grams(old), grams(new)
-        assert before[key] >= 0 and after[key] >= 0, data
-    assert {k: v for k, v in before.items() if v} == original, data
-    assert before != after and sum(before.values()) == sum(after.values()), data
-    return {k: v for k, v in after.items() if v}
 
 
 @contextmanager
@@ -101,167 +70,172 @@ def drag(page, control, touch):
 def run(context, touch):
     errors = []
     page = context.new_page()
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(BASE_URL + "/#laboratorio")
-    expect(page.locator('[data-app-ready="true"]')).to_be_visible()
-    guide = page.get_by_role("region", name="Guía para crear un sazonador", exact=True)
-    guide.get_by_role("combobox", name="¿Qué vas a cocinar?", exact=True).select_option("pollo")
-    expect(guide.get_by_role("radio")).to_have_count(0)
-    expect(guide.locator("svg.lab-live-radar")).to_have_count(2)
-    expect(guide.locator('tr[data-ingredient-id="paprika_ahumada"] td:last-child')).to_have_text("28 g")
-    button(guide, "Usar esta mezcla").click()
-    expect(page.locator(".selected-ingredients li").first).to_be_visible()
-    original = bench(page)
-    assert sum(original.values()) == 100 and all(v > 0 for v in original.values())
-
-    trigger = button(page, "Ajustar sabor")
-    trigger.click()
-    panel = page.get_by_role("dialog", name="Ajustar sabor", exact=True)
+    panel = page.get_by_role("region", name="Diseñador de sazonadores")
     expect(panel).to_be_visible()
-    if page.viewport_size["width"] < 700:
-        check_controls(panel, AROMAS)
-        button(panel, "Sabores").click()
-        check_controls(panel, TASTES)
-        check_width(page, panel)
-        button(panel, "Picor y aromas").click()
-        check_controls(panel, AROMAS)
-    else:
-        check_controls(panel, TASTES + AROMAS)
-
-    citrus = slider(panel, "Cítrico")
-    apply = button(panel, "Aplicar ajuste")
-    plot = panel.locator('svg[data-group="Picor y aromas"]')
-    radar = plot.locator("[data-proposal]")
-    expect(radar).to_be_visible()
-    expect(panel.locator(".mix-result")).to_contain_text("Ingredientes del lote")
+    expect(page.locator(".lab-bench,.lab-guide,.lab-formula-start,.selected-ingredients")).to_have_count(0)
+    rows = panel.locator(".design-recipe tbody tr")
+    expect(rows).to_have_count(0)
+    goals = panel.locator(".lab-goals")
+    switch = panel.locator(".goal-switch")
+    check_controls(goals, TASTES if switch.is_visible() else TASTES + AROMAS)
+    if switch.is_visible():
+        button(switch, "Picor y aromas").click()
+        check_controls(goals, AROMAS)
+    smoke = slider(goals, "Ahumado")
+    earth = slider(goals, "Terroso")
+    with drag(page, smoke, touch):
+        assert 0 < float(smoke.input_value()) < 5
+        expect(earth).to_have_value("0")
+    smoke.press("End")
+    expect(smoke).to_have_value("5")
+    expect(earth).to_have_value("0")
+    expect(earth).to_have_attribute("aria-valuetext", "Sin preferencia. Sin mezcla todavía.")
+    radar = goals.locator('svg.lab-live-radar[data-group="Picor y aromas"] desc')
+    expect(radar).to_contain_text("Terroso: sin preferencia")
+    goals.locator('button[data-avoid="terroso"]').click()
+    expect(earth).to_have_attribute("aria-valuetext", "Objetivo 0 de 5. Sin mezcla todavía.")
+    expect(radar).to_contain_text("Terroso: objetivo 0")
+    expect(rows).to_have_count(0)
+    advice = panel.locator(".design-warning").filter(has_text="ahumar durante la cocción")
+    expect(advice).to_be_visible()
     if touch:
-        expect(panel.locator(".mix-glance")).to_contain_text("Lote de 100 g")
-        expect(slider(panel, "Terroso")).to_be_in_viewport()
-    initial_shape = radar.get_attribute("points")
-    assert initial_shape and len(initial_shape.split()) == 5
-    initial_value = citrus.input_value()
-    expect(apply).to_be_disabled()
-    with drag(page, citrus, touch):
-        expect(plot).to_be_in_viewport(ratio=0.95)
-        expect(citrus).not_to_have_value(initial_value)
-        expect(apply).to_be_enabled()
-        expect(radar).not_to_have_attribute("points", initial_shape)
-        preview = proposal(panel, original)
-        assert preview["cascara_limon"] > 0
-        expect(panel.locator(".mix-advice")).to_contain_text("cáscara de limón")
-        assert bench(page) == original
-    assert proposal(panel, original) == preview
-    check_width(page, panel)
-    button(panel, "Cerrar").click()
-    expect(panel).to_have_count(0)
-    assert bench(page) == original
+        button(panel, "Ver sugerencias ↓").tap()
+        expect(panel.locator(".design-output")).to_be_focused()
+        button(panel, "Volver a las barras ↑").tap()
+        expect(panel.locator(".design-plots")).to_be_focused()
+    suggestions = panel.locator('.design-suggestion button[aria-label^="Añadir "]')
+    suggestions.first.click()
+    expect(rows).to_have_count(1)
+    expect(panel.locator("[data-grams]")).to_have_count(0)
+    suggestions.first.click()
+    expect(rows).to_have_count(2)
+    expect(earth).to_have_value("0")
+    score = Decimal(earth.get_attribute("data-score"))
+    assert score > 0
+    expect(advice).to_contain_text(f"Terroso en la mezcla: {score}/5")
+    expect(earth).to_have_attribute(
+        "aria-valuetext", f"Objetivo 0 de 5. Mezcla por peso {score} de 5."
+    )
+    expect(radar).to_contain_text(f"Terroso: objetivo 0, mezcla por peso {score}")
+    expect(smoke).to_have_value("5")
+    ids = rows.evaluate_all("rs => rs.map(r => r.dataset.ingredientId)")
+    weights = panel.locator("td[data-grams]")
 
-    trigger.click()
-    expect(citrus).to_have_value(initial_value)
-    expect(radar).to_have_attribute("points", initial_shape)
-    expect(apply).to_be_disabled()
-    citrus.press("ArrowRight")
-    expect(citrus).to_be_focused()
-    expect(citrus).not_to_have_value(initial_value)
-    expect(apply).to_be_enabled()
-    expect(radar).not_to_have_attribute("points", initial_shape)
-    if touch:
-        # Reduced motion must paint the target directly, without interpolating.
-        assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
-        assert radar.evaluate("""async el => {
-            const points = el.getAttribute('points');
-            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-            return el.getAttribute('points') === points;
-        }""")
-    assert bench(page) == original
-    button(panel, "Restablecer").click()
-    expect(citrus).to_have_value(initial_value)
-    expect(radar).to_have_attribute("points", initial_shape)
-    expect(apply).to_be_disabled()
-    assert bench(page) == original
+    def grams():
+        return [Decimal(g) for g in weights.evaluate_all("cells => cells.map(c => c.dataset.grams)")]
 
-    citrus.press("ArrowRight")
-    expect(apply).to_be_enabled()
-    expected = proposal(panel, original)
-    apply.click()
-    expect(panel).to_have_count(0)
-    assert bench(page) == expected
-    button(page, "Deshacer cambio").click()
-    assert bench(page) == original
-
-    # A single dialog owns both charts; a cancelled multi-axis change never
-    # leaks into the bench or blocks saving.
-    expect(page.locator(".experiment-bench .lab-radar")).to_have_count(0)
-    trigger.click()
-    slider(panel, "Cítrico").press("End")
-    expect(slider(panel, "Cítrico")).to_have_value("5")
-    citrus_only = proposal(panel, original)
-    smoke = slider(panel, "Ahumado")
-    smoke.press("ArrowRight")
-    combined = proposal(panel, original)
-    assert combined != citrus_only and combined["cascara_limon"] > 0
-    assert bench(page) == original
-    page.keyboard.press("Escape")
-    expect(panel).to_have_count(0)
-    expect(button(page, "Revisar ajuste pendiente")).to_have_count(0)
-    assert bench(page) == original
-
-    # First visits: the zero end of a slider can be beyond the achievable
-    # balance. The exclusion shortcut must actually remove the contributors.
-    trigger.click()
-    slider(panel, "Picante").press("Home")
-    button(panel, "Probar sin picante").click()
-    expect(slider(panel, "Picante")).to_have_value("0")
-    expect(slider(panel, "Picante")).to_be_disabled()
-    check_width(page, panel)
-    button(panel, "Cerrar").click()
-    assert bench(page) == original
-    button(page, "Restricciones").click()
-    for name in ("Sin sal", "Sin picante"):
-        field = panel.get_by_role("checkbox", name=name, exact=True)
-        expect(field).to_be_visible()
-        field.check()
-    clean = proposal(panel, original)
-    assert sum(clean.values()) == 100 and not set(clean).intersection(original)
-    check_width(page, panel)
-    button(panel, "Aplicar ajuste").click()
-    assert bench(page) == clean
-    button(page, "Cómo usarla").click()
-    guide = page.get_by_role("dialog", name="¿Cuánta mezcla usar?", exact=True)
-    guide.locator("input[name=target]").fill("1800")
-    guide.get_by_role("checkbox", name="Ya tiene sal o marinada").check()
-    expect(guide).to_contain_text("Tu mezcla ya es sin sal añadida")
-    button(guide, "Cerrar").click()
-    button(page, "Deshacer cambio").click()
-    assert bench(page) == original
-
-    # Applying only a scale preference should be reversible too.
-    trigger.click()
-    scale = panel.get_by_role("combobox", name="Mi báscula")
-    scale.select_option("0.01")
-    apply.click()
-    trigger.click()
-    expect(scale).to_have_value("0.01")
-    button(panel, "Cerrar").click()
-    button(page, "Deshacer cambio").click()
-    trigger.click()
-    expect(scale).to_have_value("1")
-    button(panel, "Cerrar").click()
+    assert sum(grams()) == 100
+    for area in (panel, goals, panel.locator(".design-output")):
+        assert area.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), area
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    if os.environ.get("LAB_SCREENSHOTS"):
+        size = page.viewport_size
+        page.set_viewport_size({"width": size["width"], "height": int(panel.bounding_box()["height"]) + 240})
+        panel.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+        panel.screenshot(path=f"{os.environ['LAB_SCREENSHOTS']}/ahumado-{size['width']}.png")
+        page.set_viewport_size(size)
+    smoke.press("Home")
+    assert rows.evaluate_all("rs => rs.map(r => r.dataset.ingredientId)") == ids
+    expect(earth).to_have_value("0")
+    assert sum(grams()) == 100
+    button(panel, "Deshacer").click()
+    expect(smoke).to_have_value("5")
+    if switch.is_visible():
+        button(switch, "Sabores").click()
+    slider(goals, "Salado").press("End")
+    if switch.is_visible():
+        button(switch, "Picor y aromas").click()
+    slider(goals, "Picante").press("End")
+    expect(panel.locator(".design-suggestions")).to_contain_text("Para equilibrar")
+    expect(rows).to_have_count(2)
+    expect(smoke).to_have_value("5")
+    expect(earth).to_have_value("0")
+    panel.locator(".mix-preferences summary").click()
+    panel.get_by_label("Mi báscula").select_option("0.1")
+    panel.get_by_label("Buscar ingrediente para excluir").fill("levadura")
+    panel.get_by_role("button", name="Excluir Levadura").click()
+    panel.locator(".design-search summary").click()
+    panel.get_by_label("Buscar ingrediente", exact=True).fill("levadura")
+    expect(panel.get_by_role("button", name="Agregar Levadura")).to_be_disabled()
+    assert sum(grams()) == 100
+    page.reload()
+    expect(panel).to_be_visible()
+    expect(rows).to_have_count(2)
+    expect(panel.get_by_label("Mi báscula")).to_have_value("0.1")
+    saved_earth = panel.locator('[data-axis="terroso"] input[type=range]')
+    expect(saved_earth).to_have_value("0")
+    saved_score = saved_earth.get_attribute("data-score")
+    assert Decimal(saved_score) > 0
+    expect(saved_earth).to_have_attribute(
+        "aria-valuetext", f"Objetivo 0 de 5. Mezcla por peso {saved_score} de 5."
+    )
+    expect(panel.locator('[data-axis="ahumado"] input')).to_have_value("5")
+    expect(panel.locator('[data-axis="salado"] input')).to_have_value("5")
+    expect(panel.locator('[data-axis="picante"] input')).to_have_value("5")
+    expect(panel.locator(".mix-banned")).to_contain_text("levadura nutricional")
     assert not errors, errors
+
+
+def check_radar(context, touch):
+    page = context.new_page()
+    page.goto(BASE_URL + "/#laboratorio")
+    panel = page.get_by_role("region", name="Diseñador de sazonadores")
+    expect(panel).to_be_visible()
+    spoke = panel.locator('[data-spoke="salado"]')
+    spoke.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+    # SVG line bounding boxes include the enlarged transparent hit area.
+    # Transform the real hub and endpoint to viewport coordinates.
+    x, start, y = spoke.evaluate("""spoke => {
+        const hub = spoke.ownerSVGElement.querySelector("circle.live-handle");
+        const m = spoke.getScreenCTM();
+        const c = new DOMPoint(hub.cx.baseVal.value, hub.cy.baseVal.value).matrixTransform(m);
+        const top = new DOMPoint(spoke.x2.baseVal.value, spoke.y2.baseVal.value).matrixTransform(m);
+        return [c.x, c.y, top.y];
+    }""")
+    if touch:
+        session = page.context.new_cdp_session(page)
+        for action, point in (("touchStart", start), ("touchMove", (start + y) / 2), ("touchMove", y + 2), ("touchEnd", None)):
+            session.send("Input.dispatchTouchEvent", {
+                "type": action, "touchPoints": [] if point is None else [{"x": x, "y": point, "id": 1}],
+            })
+        session.detach()
+    else:
+        page.mouse.move(x, start)
+        page.mouse.down()
+        page.mouse.move(x, y + 2, steps=6)
+        page.mouse.up()
+    salt = slider(panel, "Salado")
+    assert float(salt.input_value()) >= 4.5
+    expect(panel.locator(".design-recipe")).to_have_count(0)
+    preview = panel.locator(".design-starter")
+    expect(preview).to_be_visible()
+    proposed = preview.locator("strong").all_text_contents()
+    button(preview, "Usar esta propuesta").click()
+    expect(panel.locator(".design-recipe td[data-grams]")).to_have_text(proposed)
+    assert sum(Decimal(x.removesuffix(" g")) for x in proposed) == 100
+    button(panel, "Quitar objetivo Salado").click()
+    expect(salt).to_have_attribute("aria-valuetext", re.compile(r"^Sin preferencia"))
+    button(panel, "Evitar Salado").click()
+    expect(salt).to_have_attribute("aria-valuetext", re.compile(r"^Objetivo 0 de 5"))
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.close()
 
 
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(**browser_launch_options())
         for width, height, touch in ((1280, 800, False), (320, 640, True)):
-            context = browser.new_context(
-                viewport={"width": width, "height": height}, is_mobile=touch, has_touch=touch,
-                reduced_motion="reduce" if touch else "no-preference",
-            )
-            try:
-                run(context, touch)
-                mode = "touch + reduced motion" if touch else "mouse"
-                print(f"PASS {width}: {mode}, live radar/grams, cancel, keyboard, reset, apply and undo", flush=True)
-            finally:
-                context.close()
+            for scenario in (check_radar, run):
+                context = browser.new_context(
+                    viewport={"width": width, "height": height}, is_mobile=touch, has_touch=touch,
+                    reduced_motion="reduce" if touch else "no-preference",
+                )
+                try:
+                    scenario(context, touch)
+                finally:
+                    context.close()
+            mode = "touch + reduced motion" if touch else "mouse"
+            print(f"PASS {width}: {mode}, radar gestures, whole proposal, independent goals, smoke, weight, opt-in, veto, undo and recovery", flush=True)
         browser.close()

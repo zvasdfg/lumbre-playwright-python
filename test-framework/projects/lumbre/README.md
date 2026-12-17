@@ -35,7 +35,7 @@ antiguo checkpoint por su hash ni se debe mezclar historia previa a la limpieza.
 En la tabla, **N** cuenta ejecuciones Chromium de la colección actual. Salvo
 STORE, todos son portal. **M** va a la matriz, **S** al grupo serial y **C** se
 repite además en Firefox/WebKit. Sin letra: lane general. C no es otro caso.
-La colección completa tiene 737 ejecuciones: 713 framework/portal y 24 STORE
+La colección completa tiene 747 ejecuciones: 723 framework/portal y 24 STORE
 opt-in. Descubrir/coleccionar no demuestra PASS.
 
 ## Casos UI, en orden de ID
@@ -43,40 +43,39 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | ID | Componente | N / lane | Resultado observable |
 | --- | --- | --- | --- |
 | UI-001 | home | 2 | Bienvenida compacta, catálogo primero, compra externa y accesos a herramientas |
-| UI-002 | recipes | 6 | Filtros, búsqueda, vacío y recuperación |
+| UI-002 | recipes | 8 | Filtros, búsqueda, vacío y recuperación |
 | UI-003 | recipes | 2 | Consulta sin coincidencias y limpieza |
 | UI-006 | recipes | 2 | Búsqueda por título real |
 | UI-012 | fire_planner | 6 | Defaults por método, persistencia e impresión vigente |
-| UI-015 | ingredient_lab | 2 | Búsqueda, gramos, radar, alias y eliminación |
-| UI-016 | ingredient_lab | 60 M | Ficha, selección y retiro de cada ingrediente |
-| UI-017 | ingredient_lab | 2 | Límite de 12 componentes y recuperación al retirar |
-| UI-018 | ingredient_lab | 2 | Duplicar/reabrir/crear variante sin alterar original |
+| UI-015 | ingredient_lab | 2 | Editor único, búsqueda, dos gráficas, reparto de gramos, alias y eliminación |
+| UI-016 | ingredient_lab | 60 M | Buscar, abrir y cerrar la ficha, seleccionar y retirar cada ingrediente |
+| UI-017 | ingredient_lab | 2 | Doce ingredientes como máximo; retirar uno libera lugar y conserva 100 g |
+| UI-018 | ingredient_lab | 2 | Duplicados: abrir o renombrar la ficha; crear una variante sin modificar el original |
 | UI-019 | ingredient_lab | 2 | Mezcla local sin mutación remota |
-| UI-020 | ingredient_lab | 2 | Mínimo de dos componentes para guardar |
-| UI-021 | ingredient_lab | 2 | Retirar conserva gramos de los demás |
-| UI-022 | ingredient_lab | 2 | Biblioteca conserva documento, alias y gramos |
+| UI-020 | ingredient_lab | 2 | De la selección provisional a dos ingredientes y 100 g; deshacer vuelve a impedir el guardado |
+| UI-021 | ingredient_lab | 2 | Al retirar un ingrediente se reparten los gramos entre los restantes sin cambiar objetivos; deshacer restaura la fórmula |
+| UI-022 | ingredient_lab | 2 | Ficha local con documento, alias, gramos y dos gráficas de intensidad |
 | UI-026 | recipes | 2 | Abrir la receta seleccionada |
 | UI-028 | home | 3 | Nombre y compra del primer producto sin scroll en 320×640, 390×667 y 390×844; sin overlays ni desbordamiento |
 | UI-029 | recipes | 2 | Escape cierra ficha y devuelve foco al disparador |
 | UI-030 | commerce | 2 | Cuatro productos de producción en catálogo local |
-| UI-031 | ingredient_lab | 2 | Láminas distintas para los 60 ingredientes: tarjeta A, ficha A/B, carga diferida y rótulos |
+| UI-031 | ingredient_lab | 2 | Sesenta ilustraciones bajo demanda, recorte del buscador, pigmento, lámina A/B y retorno del foco |
 | UI-032 | commerce | 2 | Cuatro fotos de producto distintas y cargadas |
 | UI-033 | fire_planner | 2 | Eliminar/deshacer, recargar, duplicar y cancelar |
 | UI-034 | recipes | 1 M | Las 14 fichas del recetario rápido a 390 px, contenido y foco |
 | UI-052 | home | 2 | Privacidad local y compra externa en footer |
 | UI-053 | recipes | 2 | Paginación, producto vinculado y retorno al contexto |
-| UI-054 | ingredient_lab | 2 | Expandir/contraer familia y encontrar comino |
+| UI-054 | ingredient_lab | 2 | Cerrar y reabrir la búsqueda de comino y agregarlo desde su ficha |
 | UI-055 | almanac | 2 | Límites del lector e imágenes |
 | UI-060 | ingredient_lab | 2 | Vista A4 guardada y llamada a imprimir |
 | UI-063 | home | 12 | Primera navegación a seis anclas en dos tamaños |
 | UI-064 | fire_planner | 48 M | Equipos, objetivos y combustible válido con presupuesto |
 | UI-065 | fire_planner | 10 | Soportes, unidades y etapas ordenadas |
 | UI-066 | fire_planner | 1 | Máximo de 12 etapas y retiro |
-| UI-067 | ingredient_lab | 2 | Cocción y fórmula guardada permanecen separadas |
-| UI-106 | ingredient_lab | 4 | Lotes anteriores de 150 y 200 g sin reescalar y conversión voluntaria de variantes a 100 g |
-| UI-068 | ingredient_lab | 2 | Cuatro pimientas ponderadas por gramos en el radar |
-| UI-069 | ingredient_lab | 6 | Coincidencia de ingredientes: sin match, umbral 80 y 100 |
-| UI-070 | ingredient_lab | 7 | Gramos/alias inválidos y corrección |
+| UI-067 | ingredient_lab | 2 | Cambiar de fuego mantiene los gramos y objetivos, pero genera una ficha independiente |
+| UI-068 | ingredient_lab | 2 | Peso de cuatro pimientas en los diez ejes: contraste entre objetivo e intensidad al mover una barra y retirar un ingrediente |
+| UI-069 | ingredient_lab | 6 | Coincidencia de ingredientes de LMB-F-004: por debajo del umbral del 80 %, 83 % y 100 % |
+| UI-070 | ingredient_lab | 7 | Borradores anteriores con cantidades inválidas, adaptación explícita a 100 g, deshacer y validación del alias |
 | UI-071 | fire_planner | 8 | Cambiar configuración invalida impresión anterior |
 | UI-072 | fire_planner | 4 | Reemplazar/copiar un plan y recargar |
 | UI-073 | fire_planner | 2 | Protección frente a otra pestaña |
@@ -101,20 +100,21 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-096 | home | 6 C | Chunks de almanaque/receta/producto abortados/503 y recarga |
 | UI-097 | almanac | 4 | Imagen abortada/503 y recuperación al revisitar |
 | UI-098 | almanac | 34 | Diecisiete láminas × dos tamaños: nota editorial y destino de la fuente |
-| UI-099 | ingredient_lab | 12 | 3/6/12 componentes × fuego × tamaños; límite y persistencia |
+| UI-099 | ingredient_lab | 12 | Tres, seis o doce ingredientes × dos tipos de fuego × dos tamaños: persistencia, variante y deshacer |
 | UI-100 | fire_planner | 4 | Cocción/horneado/reposo, °C/°F y ficha tras recargar |
 | UI-101 | home | 8 C | Teclado/foco/Escape en cuatro diálogos × dos tamaños |
 | UI-102 | home | 2 | IDs únicos, alt, nombres de controles y referencias ARIA |
 | UI-103 | home | 8 | PDF: cuatro productos, receta, dos blends y plan |
 | UI-104 | almanac | 2 | Chunk lento: busy explícito y planificador aún usable |
-| UI-105 | home | 5 | Retícula en 320/390/768/1024/1440 px, atajos visibles, Almanaque sin superposición, Escape, ficha explícita y contraste del resultado |
+| UI-105 | home | 15 | Retícula en 320/390/768/1024/1440 px, atajos visibles, Almanaque sin superposición, Escape, ficha explícita y contraste del resultado |
+| UI-106 | ingredient_lab | 4 | Lotes anteriores de 150 y 200 g sin reescalar y conversión voluntaria de variantes a 100 g |
 | UI-107 | recipes | 2 | De la ficha de cerdo a costillar, compra para 8 y estimación de fuego sin elegir de nuevo |
-| UI-108 | ingredient_lab | 2 | Edición de gramos sin duplicar campos, ejemplo opcional y reparto solo entre vacíos para sumar 100 g |
+| UI-108 | ingredient_lab | 2 | Un solo editor: búsqueda y teclado, arrastre, deshacer, precisión de 0.01 g y ficha recuperada sin perder los objetivos |
 | UI-109 | fire_planner | 2 | Mismas 14 preparaciones, porción y personas en Carne, Fuego y Recetario; acompaña sin cambiar el peso de res |
 | UI-110 | fire_planner | 2 | Fuego rápido por equipo, confirmación de kamado, offset, horneado, incompatibilidades y etiquetas del editor avanzado a 320 px |
 | UI-111 | home | 4 | Orden de menú y secciones, compra sin scroll, accesos de Método, teclado, foco e historial |
 | UI-112 | recipes | 2 | Tandas de costillas, brisket y pulled pork, grupo explícito frente al sugerido, porción cocida frente a compra cruda, guarniciones y marinados |
-| UI-119 | ingredient_lab | 2 | Búsqueda por alias y tildes, recuperación de filtros, borradores y deshacer |
+| UI-119 | ingredient_lab | 2 | Búsqueda por alias y tildes, alternativas, borrador independiente y recuperación de ingredientes y fichas |
 | UI-120 | almanac | 2 | Diez consultas cotidianas, búsquedas por número (106 y 132) y título, resultado vacío y desplazamiento con zoom |
 | UI-122 | home | 4 por motor | Primer toque o clic en 320 y 390 px, sin desborde en los calculadores ni al cargar el Laboratorio |
 | UI-123 | recipes | 2 | Búsqueda de costillar de cerdo: horno en tarjeta, ficha y sugerencias; método explícito incompatible no se ofrece |
@@ -129,7 +129,7 @@ opt-in. Descubrir/coleccionar no demuestra PASS.
 | UI-138 | recipes | 2 | Lista personalizada en pantalla, copia e impresión de una hoja, con pan, guarniciones y peso disponible |
 | UI-139 | home | 1 | Entrada móvil directa al Recetario sin descargar frascos; Tienda usa miniaturas y la ficha, el original |
 | UI-140 | recipes | 2 | Receta y PDF por grupo o peso disponible: hamburguesas, costillar, carne asada, selección de guarniciones y símbolo en tinta |
-| UI-141 | ingredient_lab | 2 | Siete bases, dos balances, transferencia, báscula, restricciones, candados, aplicar y deshacer con 100 g |
+| UI-141 | ingredient_lab | 12 | Seis recorridos en dos tamaños: diez objetivos independientes, siete ejemplos y recuperación, Ahumado 5 / Terroso 0 e impresión, contrapunto opcional, báscula y vetos, actualización de perfil sin duplicar ni perder la bitácora |
 | UI-142 | ingredient_lab | 2 | Dosis por peso, pescado, camarón, otros mariscos, salmuera, repetición y lote insuficiente |
 
 Fuentes ejecutables: [home](tests/ui/home), [recipes](tests/ui/recipes),
@@ -162,7 +162,7 @@ seriales. accessibility/print_pdf seleccionan contratos transversales.
 
 | Selección de CI | Ejecuciones |
 | --- | --- |
-| framework_unit or (portal and not matrix and not specialized) | 332 |
+| framework_unit or (portal and not matrix and not specialized) | 342 |
 | portal and matrix | 373: planner 48 + ingredientes 60 + recetas 1 + almanaque 264 |
 | portal and specialized | 8 |
 | portal and cross_browser | 35 por motor; ya incluidas en Chromium general |
@@ -177,23 +177,24 @@ Los conteos no deben intercambiarse con el número de comportamientos.
 
 ## Contratos y límites actuales
 
-Laboratorio: agregar deja gramos vacíos, retirar conserva los demás, guardar
-requiere 2–12 cantidades positivas y total de exactamente 100 g. Dos radares de cinco
-rasgos en el editor, sin duplicado en la mesa. Las barras (0–5) indican el nivel de
-ajuste; se comprueba por separado el perfil ponderado, el veto de ingredientes y
-la invariancia de los candados. Las fichas sin gramos usan dos diagramas cualitativos.
-Los datos desconocidos no se inventan. Matching comercial por ingredientes,
-no pesos. Los datos numéricos de pruebas son sintéticos, no recetas recomendadas.
-Con el preview local en 3001, `python portal/scripts/test-lab-guided.py` desde
-la raíz comprueba a 320 y 1280 px la guía, la comparación de diez rasgos al
-sustituir paprika, la bitácora, el respaldo de un borrador y la recuperación
-en otra pestaña. También verifica ambos fuegos, la explicación del cambio
-de proporciones, el ajuste reversible de sabor, el cálculo a partir de una
-prueba personal y el ajuste a 100 g sin cambiar los pesos guardados.
-Además, `python portal/scripts/test-lab-mixer.py` prueba el arrastre con mouse
-y pantalla táctil, el teclado, los pentágonos durante el gesto, el movimiento reducido,
-la conservación del lote y los flujos de cancelar, restablecer, aplicar y deshacer.
-Son pruebas complementarias fuera del conteo de pytest.
+Laboratorio: se parte de cero o de un ejemplo explícito. El cambio de un objetivo
+no mueve los otros nueve ni incorpora ingredientes por sí solo. Se contrastan
+los diez valores deseados con los promedios calculados por peso; las fichas
+sin cantidades conservan dos diagramas cualitativos. El primer ingrediente es
+provisional. Con 2–12 seleccionados se comprueba el reparto de exactamente
+100 g según la báscula, incluidos retiros, vetos y deshacer. También se prueba
+la actualización voluntaria de objetivos sin duplicar los mismos gramos, y la
+conservación del alias y la bitácora. Los pesos de prueba no son recomendaciones.
+
+Con el preview local en 3001, desde la raíz:
+- `python portal/scripts/test-lab-guided.py`: ejemplo, dosis, dos mezclas,
+  comparación de diez rasgos, notas, restauración y reapertura en otra pestaña.
+- `python portal/scripts/test-lab-mixer.py`: acciones con mouse, pantalla táctil,
+  teclado y movimiento reducido, aceptación de sugerencias, aporte terroso
+  residual, exclusiones, conservación de 100 g y recarga. La variable opcional
+  `LAB_SCREENSHOTS` indica dónde guardar capturas de ambos tamaños.
+
+Los dos scripts cubren 320 y 1280 px y no forman parte del conteo de pytest.
 
 UI-077 mantiene el espacio del panel al fallar; controla la descarga, comprueba
 dos documentos nuevos con wait_for_url y una identidad por documento, conserva

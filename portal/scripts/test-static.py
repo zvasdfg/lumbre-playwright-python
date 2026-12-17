@@ -1,5 +1,6 @@
 """Acceptance checks against the standalone static preview (no backend fixtures)."""
 from browser_test_options import browser_launch_options
+from decimal import Decimal
 from pathlib import Path
 import os
 from playwright.sync_api import expect, sync_playwright
@@ -146,37 +147,57 @@ with sync_playwright() as playwright:
         # The laboratory is downloaded when visited, not at initial page load.
         tools.get_by_role("link", name="Laboratorio", exact=True).click()
         expect(page.get_by_label("Fórmula de partida", exact=True)).to_have_count(0)
-        for ingredient in ("sal_kosher", "pimienta_negra", "ajo_granulado", "cebolla_granulada"):
-            card = page.get_by_test_id("ingredient-card").filter(
-                has=page.locator(f'[data-ingredient-id="{ingredient}"]')
-            )
-            group = page.locator("details.ingredient-family-group").filter(has=card)
-            if group.get_attribute("open") is None:
-                group.locator("summary").click()
-            card.get_by_role("button", name="Agregar", exact=True).click()
-            name = card.locator("h3").text_content()
-            quantity = card.get_by_role("spinbutton", name=f"Gramos de {name} en el catálogo", exact=True)
-            expect(quantity).to_have_value("")
-            quantity.fill("30")
-            expect(page.locator(".selected-ingredients").get_by_label(f"Gramos de {name}", exact=True)).to_have_value("30")
-        expect(page.get_by_label("Gramos de sal kosher", exact=True)).to_have_value("30")
-        expect(page.get_by_label("Gramos de pimienta negra", exact=True)).to_have_value("30")
-        expect(page.get_by_label("Gramos de ajo granulado", exact=True)).to_have_value("30")
-        page.get_by_role("button", name="Retirar cebolla granulada", exact=True).click()
-        expect(page.get_by_label("Gramos de sal kosher", exact=True)).to_have_value("30")
-        expect(page.get_by_label("Gramos de ajo granulado", exact=True)).to_have_value("30")
-        card.get_by_role("button", name="Agregar", exact=True).click()
-        expect(page.get_by_label("Gramos de cebolla granulada", exact=True)).to_have_value("")
-        page.get_by_label("Gramos de cebolla granulada", exact=True).fill("30")
-        page.get_by_label("Gramos de ajo granulado", exact=True).fill("0.5")
-        page.get_by_label("Tipo de fuego", exact=True).select_option("indirecto")
-        expect(page.get_by_label("Gramos de ajo granulado", exact=True)).to_have_value("0.5")
-        page.get_by_label("Nombre de tu mezcla", exact=True).fill("SPG local")
-        save = page.get_by_role("button", name="Guardar mezcla", exact=True)
+        designer = page.get_by_role("region", name="Diseñador de sazonadores", exact=True)
+        expect(designer.locator(".mix-row input[type=range]")).to_have_count(10)
+        expect(designer.locator(".mix-row input[data-score]")).to_have_count(0)
+        designer.get_by_label("Mi báscula", exact=True).select_option("0.01")
+        designer.locator(".design-search summary").click()
+        search = designer.get_by_role("searchbox", name="Buscar ingrediente", exact=True)
+        save = designer.get_by_role("button", name="Guardar mezcla", exact=True)
+        recipe = designer.locator(".design-recipe")
+        ingredients = ("sal kosher", "pimienta negra", "ajo granulado", "cebolla granulada")
+
+        def weights(names):
+            rows = recipe.locator("tbody tr")
+            expect(rows).to_have_count(len(names))
+            amounts = {}
+            for name in names:
+                row = rows.filter(has_text=name)
+                grams = row.locator("td[data-grams]")
+                expect(grams).to_be_visible()
+                amounts[name] = Decimal(grams.get_attribute("data-grams"))
+                expect(grams).to_have_text(f"{amounts[name]} g")
+            assert min(amounts.values()) > 0 and sum(amounts.values()) == 100, amounts
+            expect(recipe.locator("tfoot")).to_contain_text("100 g")
+            return amounts
+
+        for count, name in enumerate(ingredients, 1):
+            search.fill(name)
+            add = designer.get_by_role("button", name=f"Agregar {name}", exact=True)
+            add.click()
+            expect(add).to_be_disabled()
+            if count == 1:
+                expect(recipe.locator("tbody tr")).to_have_count(1)
+                expect(recipe.locator("td[data-grams]")).to_have_count(0)
+                expect(save).to_have_count(0)
+                expect(designer).to_contain_text("Elige otro ingrediente")
+            else:
+                weights(ingredients[:count])
+        expect(designer.locator(".mix-row input[data-score]")).to_have_count(10)
+        expect(designer.locator('input[aria-label^="Gramos de "]')).to_have_count(0)
+        recipe.get_by_role("button", name="Retirar cebolla granulada", exact=True).click()
+        weights(ingredients[:-1])
+        search.fill("cebolla granulada")
+        designer.get_by_role("button", name="Agregar cebolla granulada", exact=True).click()
+        final_weights = weights(ingredients)
+        assert any(g % 1 for g in final_weights.values()), final_weights
+        designer.get_by_label("Tipo de fuego", exact=True).select_option("indirecto")
+        assert weights(ingredients) == final_weights
+        alias = designer.get_by_label("Nombre de tu mezcla", exact=True)
+        alias.fill("SP")
         expect(save).to_be_disabled()
-        expect(page.locator(".lab-bench-save")).to_contain_text("Faltan 9.5 g")
-        page.get_by_label("Gramos de cebolla granulada", exact=True).fill("39.5")
-        expect(page.locator(".lab-bench-save")).to_contain_text("Lote: 100 / 100 g.")
+        alias.fill("SPG local")
+        expect(save).to_be_enabled()
         expect(page.get_by_role("button", name="Escalar mezcla", exact=True)).to_have_count(0)
         save.click()
         expect(page.get_by_test_id("hypothesis-print-preview")).to_be_visible()
@@ -192,7 +213,9 @@ with sync_playwright() as playwright:
         expect(experiment.locator(".lab-sheet-quantities thead th")).to_have_count(2)
         expect(experiment.locator(".lab-sheet-quantities table")).not_to_contain_text("%")
         expect(experiment.locator(".lab-sheet-quantities small")).to_contain_text("1 g = 1 %")
-        expect(experiment.locator(".lab-sheet-quantities tbody tr").filter(has_text="ajo granulado")).to_contain_text("0.5 g")
+        for name, grams in final_weights.items():
+            row = experiment.locator(".lab-sheet-quantities tbody tr").filter(has_text=name)
+            expect(row.locator("td")).to_have_text(f"{grams} g")
         expect(experiment.locator(".lab-sheet-quantities tfoot")).to_contain_text("100 g")
         check_print_action(page, experiment)
         reading_area = experiment.locator(".hypothesis-sheet-body")
@@ -205,7 +228,8 @@ with sync_playwright() as playwright:
         page.get_by_role("button", name="Cerrar ficha técnica", exact=True).click()
         page.reload()
         expect(page.get_by_test_id("session-blends")).to_contain_text("SPG local")
-        expect(page.get_by_test_id("session-blends")).to_contain_text("0.5 g")
+        for name, grams in final_weights.items():
+            expect(page.get_by_test_id("session-blends")).to_contain_text(f"{name} · {grams} g")
         expect(page.get_by_test_id("hypothesis-registry").locator(".hypothesis-card")).to_have_count(4)
 
         page.get_by_role("button", name="Almanaque", exact=False).click()

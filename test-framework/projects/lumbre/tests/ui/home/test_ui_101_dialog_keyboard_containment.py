@@ -32,18 +32,17 @@ def test_dialog_keyboard_containment(portal, feature):
         lab = IngredientLab(page)
         lab.open()
         if feature == "ingredient":
-            card = lab.card("sal_kosher")
-            lab.expand(lab.family(card))
-            trigger = card.get_by_role("button", name="Ficha", exact=True)
+            card = lab.lookup("sal_kosher")
+            trigger = card.get_by_role("button", name="Ver ficha de sal kosher", exact=True)
             trigger.focus()
             page.keyboard.press("Enter")
         else:
             for ingredient in ("sal_kosher", "pimienta_negra"):
                 lab.add(ingredient)
-                remove = lab.card(ingredient).get_by_role("button", name="Retirar", exact=True)
-                expect(remove).to_have_attribute("aria-pressed", "true")
-            lab.set_grams("sal_kosher", 62)
-            lab.set_grams("pimienta_negra", 38)
+                remove = lab.row(ingredient).get_by_role("button", name=re.compile("^Retirar "))
+                expect(remove).to_be_enabled()
+                expect(lab.card(ingredient).get_by_role("button", name=re.compile("^Agregar "))).to_be_disabled()
+            assert sum(lab.weights().values()) == 100
             trigger = page.get_by_role("button", name="Guardar mezcla", exact=True)
             page.get_by_label("Nombre de tu mezcla", exact=True).fill("Accesibilidad QA")
             trigger.focus()
