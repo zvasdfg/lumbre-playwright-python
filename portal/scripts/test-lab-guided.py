@@ -188,6 +188,83 @@ def check_tools(context):
     assert not errors, errors
 
 
+def expect_applied(recipe):
+    mix = recipe.locator(".recipe-lab-mix")
+    expect(mix).to_be_focused()
+    confirmation = mix.get_by_role("status")
+    expect(confirmation).to_contain_text("Mezcla aplicada · Costillar de cerdo")
+    expect(confirmation).to_be_in_viewport(ratio=1)
+    assert confirmation.evaluate("""node => node.getBoundingClientRect().top >=
+        node.closest('dialog').querySelector('.product-sheet-toolbar').getBoundingClientRect().bottom""")
+    assert recipe.evaluate("el => el.scrollWidth <= el.clientWidth")
+
+
+def check_recipe_dose(context):
+    errors = []
+    page = open_lab(context, errors)
+    meat = page.locator("#carne")
+    meat.locator("#meat-cut").select_option("costilla-cerdo")
+    meat.get_by_role("radio", name="Ya tengo la carne", exact=True).check()
+    meat.locator("#meat-weight").fill("1.6")
+    button(meat, "Ver receta").click()
+    recipe = page.locator("dialog.product-sheet[open]")
+    button(recipe, "Ajustar sabor").click()
+    lab = page.locator('.lab-designer[data-preset-id="108"]')
+    button(lab, "Calcular dosis").click()
+    kitchen = page.locator(".lab-kitchen")
+    target = kitchen.locator("input[name=target]")
+    expect(target).to_have_value("1600")
+    expect(kitchen.locator("select[name=cut]")).to_have_value("costilla-cerdo")
+    expect(kitchen.locator(".lab-kitchen-edible")).to_contain_text("1,008 g")
+    expected = kitchen.locator(".lab-kitchen-result strong").inner_text()
+    page.keyboard.press("Escape")
+    summary = lab.locator(".design-dose-summary")
+    expect(summary).to_contain_text(expected)
+    dose = summary.inner_text()
+    button(lab, "Usar en mi receta").click()
+    expect_applied(recipe)
+    reading = recipe.locator(".recipe-lab-dose")
+    expect(reading).to_have_text(dose)
+    expect(reading).to_be_in_viewport(ratio=1)
+    assert reading.evaluate("""node => node.getBoundingClientRect().top >=
+        node.closest('dialog').querySelector('.product-sheet-toolbar').getBoundingClientRect().bottom""")
+    page.emulate_media(media="print")
+    expect(recipe.locator(".recipe-mix-confirmation")).to_be_hidden()
+    expect(reading).to_be_visible()
+    expect(reading).to_have_text(dose)
+    expect(recipe.locator(".recipe-lab-mix")).to_contain_text("100 g")
+    expect(recipe.locator(".connected-actions")).to_be_hidden()
+    page.emulate_media(media="screen")
+    button(recipe, "Volver al Laboratorio").click()
+    expect(button(lab, "Usar en mi receta")).to_be_focused()
+    button(lab, "Calcular dosis").click()
+    target.fill("800")
+    page.keyboard.press("Escape")
+    expect(summary).to_contain_text("800 g con hueso")
+    expect(summary).not_to_have_text(dose)
+    button(lab, "Ver receta original").click()
+    expect(recipe.locator(".recipe-lab-mix")).to_have_count(0)
+    expect(recipe.locator(".recipe-ingredients li").first).to_contain_text("1.6 kg")
+    button(recipe, "Volver al Laboratorio").click()
+    button(lab, "Usar en mi receta").click()
+    expect_applied(recipe)
+    expect(recipe.locator(".recipe-ingredients li").first).to_contain_text("800 g")
+    expect(reading).to_contain_text("800 g con hueso")
+    button(recipe, "Volver al Laboratorio").click()
+    button(lab, "Calcular dosis").click()
+    kitchen.locator("select[name=cut]").select_option("neto")
+    page.keyboard.press("Escape")
+    expect(summary).to_have_count(0)
+    button(lab, "Calcular dosis").click()
+    kitchen.locator("select[name=cut]").select_option("costilla-cerdo")
+    kitchen.get_by_role("checkbox").check()
+    page.keyboard.press("Escape")
+    button(lab, "Usar en mi receta").click()
+    expect(recipe.locator(".recipe-lab-mix")).to_be_visible()
+    expect(reading).to_have_count(0)
+    assert not errors, errors
+
+
 def check_recipe_tuning(context):
     errors = []
     page = open_lab(context, errors)
@@ -196,8 +273,11 @@ def check_recipe_tuning(context):
     expect(picker.locator("option")).to_have_count(15)  # 14 recipes + free design
     picker.select_option("108")
     expect(panel.locator(".live-baseline")).to_have_count(2)
+    # The preset moves focus to the editor on the next animation frame.
+    expect(page.locator("#design-start")).to_be_focused()
     sweet = panel.get_by_role("slider", name="Dulce", exact=True)
     sweet.press("Home")
+    expect(sweet).to_have_value("0")
     for _ in range(9):
         sweet.press("ArrowRight")
     expect(sweet).to_have_value("0.9")
@@ -205,11 +285,29 @@ def check_recipe_tuning(context):
     assert abs(float(salt.input_value()) - float(salt.get_attribute("data-score"))) <= .055
     amounts = panel.locator(".design-recipe td[data-grams]").all_inner_texts()
     assert 1 < float(amounts[0].split()[0]) < 50
-    button(panel, "Volver a la receta").click()
+    button(panel, "Ver receta original").click()
     recipe = page.get_by_role("dialog")
     expect(recipe.locator("#recipe-sheet-title")).to_contain_text("Costillar de cerdo")
+    expect(recipe.locator(".recipe-blend-code")).to_have_text("LMB-F-003")
+    expect(recipe.locator(".recipe-lab-mix")).to_have_count(0)
+    assert recipe.evaluate("el => el.scrollTop === 0")
+    button(recipe, "Volver al Laboratorio").click()
+    expect(button(panel, "Ver receta original")).to_be_focused()
+    expect(panel.locator(".design-recipe td[data-grams]")).to_have_text(amounts)
+    button(panel, "Usar en mi receta").click()
+    expect_applied(recipe)
     expect(recipe.locator(".recipe-lab-mix")).to_contain_text("no es la dosis")
+    button(recipe, "Ver mi mezcla").click()
+    expect_applied(recipe)
+    link = recipe.locator(".recipe-blend-link")
+    link.scroll_into_view_if_needed()
+    position = recipe.evaluate("el => el.scrollTop")
+    link.click()
+    button(page.get_by_role("dialog"), "Volver a la receta").click()
+    expect(link).to_be_focused()
+    assert abs(recipe.evaluate("el => el.scrollTop") - position) < 3
     page.emulate_media(media="print")
+    expect(recipe.locator(".recipe-mix-confirmation")).to_be_hidden()
     expect(recipe.locator(".recipe-lab-mix")).to_be_visible()
     for amount in amounts:
         expect(recipe.locator(".recipe-lab-mix")).to_contain_text(amount + " de ")
@@ -243,6 +341,12 @@ with sync_playwright() as playwright:
         try:
             check_recipe_tuning(context)
             print(f"PASS {width}: recipe tuning, return, saved comparison and print", flush=True)
+        finally:
+            context.close()
+        context = browser.new_context(viewport={"width": width, "height": height})
+        try:
+            check_recipe_dose(context)
+            print(f"PASS {width}: personal bone-in weight, dose handoff, print and invalidation", flush=True)
         finally:
             context.close()
         context = browser.new_context(viewport={"width": width, "height": height})

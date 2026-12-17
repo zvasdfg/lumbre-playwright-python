@@ -194,7 +194,17 @@ Con el preview local en 3001, desde la raíz:
   residual, exclusiones, conservación de 100 g y recarga. La variable opcional
   `LAB_SCREENSHOTS` indica dónde guardar capturas de ambos tamaños.
 
-Los dos scripts cubren 320 y 1280 px y no forman parte del conteo de pytest.
+- `python portal/scripts/test-recipe-continuity.py`: receta con mezcla por carne
+  y combustible, equivalencia de dosis, cambio de peso, precisión de la báscula,
+  lista imprimible y desvinculación de la mezcla.
+- `python portal/scripts/test-recipe-seasoning.py`: las 14 fichas originales y
+  sus variantes con sal o marinada en 390 px, con porciones, acompañamientos,
+  pasos y avisos en pantalla y en estilos de impresión.
+- `python portal/scripts/test-sheet-recovery.py`: simula un 404 de la ficha,
+  comprueba el cierre por teclado, el foco, el acceso al producto y el borrador.
+
+Salvo la prueba de las 14 fichas, estos scripts cubren 320 y 1280 px.
+Se ejecutan por separado y no forman parte del conteo de pytest.
 
 UI-077 mantiene el espacio del panel al fallar; controla la descarga, comprueba
 dos documentos nuevos con wait_for_url y una identidad por documento, conserva

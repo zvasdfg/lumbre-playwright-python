@@ -178,7 +178,11 @@ def check_optional_counterpoint(lab):
     assert set(before) == {"sal_kosher", "pimienta_negra"}
     extra = lab.suggestions.filter(has_text="Para equilibrar").first
     key = extra.get_attribute("data-ingredient-id")
-    offered = Decimal(extra.locator("strong").inner_text().split(" · ")[-1].removesuffix(" g"))
+    amount = extra.locator("strong").filter(has_text=re.compile(r" · \d+(?:\.\d+)? g$"))
+    expect(amount).to_be_visible()
+    expect(extra.locator(".lab-impact")).to_contain_text("Si lo añades · antes → después")
+    expect(extra.locator(".lab-impact > .impact-lines")).to_be_visible()
+    offered = Decimal(amount.inner_text().split(" · ")[-1].removesuffix(" g"))
     assert key not in before and offered > 0
     extra.get_by_role("button", name=re.compile("^Añadir ")).click()
     after = batch(lab)
