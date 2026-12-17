@@ -116,6 +116,28 @@ La selección manual y los gramos de una ficha recuperada no se sustituyen
 por una propuesta. Si dos alternativas empatan en el eje objetivo y otro
 rasgo las distingue, se muestra la mayor diferencia estimada.
 
+Al afinar una receta se conserva parte de los ingredientes que le dan carácter.
+Un refuerzo del mismo rasgo y familia conserva al menos el 60 % del ingrediente
+principal si los límites lo permiten. Al reducir una nota a cero, el motor
+limita cuánto puede crecer cada soporte. No añade perejil, azúcar ni otra base
+solo para diluirla: identifica el aporte y distingue «Evitar» de un veto.
+En pescado y mariscos se acotan pimienta y chiles; el fuego directo descarta
+el azúcar morena como sugerencia. Estos criterios son heurísticas de diseño,
+no equivalencias de sabor ni indicaciones sanitarias.
+
+Las propuestas comparan las fórmulas completas en los ejes activos, contando
+también los objetivos cero. No se antepone una variante cuando otra mejora
+algún objetivo sin empeorar ninguno. Entre opciones con compensaciones
+similares cuentan la afinidad, la técnica y el cambio respecto de la base.
+Un contraste opcional no equivale a una mejora de las metas.
+
+El reparto automático evita crear restos inferiores a 3 g sin aumentar una
+pizca existente ni saltarse el tope de una especia. «Simplificar» permite
+revisar y aceptar una retirada cuando el lote sigue sumando 100 g, respeta
+las metas y no desplaza notablemente otros rasgos. No elimina ingredientes
+al arrastrar ni al recuperar fichas. El radar conserva la transformación
+inicial hasta soltar el puntero, incluso si cambia un aviso durante el gesto.
+
 El rendimiento de «Calcular dosis» se calcula exclusivamente con pesos de una
 prueba propia: alimento cubierto = peso del lote × alimento de prueba / mezcla
 empleada. Para repetirla se escala la mezcla empleada en razón del nuevo peso

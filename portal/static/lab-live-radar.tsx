@@ -5,6 +5,7 @@ import "./lab-live-radar.css";
 
 type Profile = ReturnType<typeof sensoryProfile>;
 type Scores = Profile[number]["score"][];
+type DragEvent = React.PointerEvent<SVGLineElement | SVGCircleElement>;
 type Props = {
   contributions?: ReturnType<typeof ingredientContributions>[number]["rows"];
   baseline?: Profile;
@@ -82,27 +83,48 @@ function Trace({ scores, active, reference = false }: { scores: Scores; active: 
 
 export default function LabLiveRadar({ rows, original, activeAxis, group, relative, goals, onAdjust, blocked, baseline, contributions }: Props) {
   const id = useId();
-  const centerDrag = useRef<number | null>(null);
-  function adjust(event: React.PointerEvent<SVGLineElement | SVGCircleElement>, index?: number) {
+  const drag = useRef<{ pointerId: number; toLocal: DOMMatrix; axis?: number } | null>(null);
+  function begin(event: DragEvent, axis?: number) {
+    if (!event.isPrimary || event.button !== 0 || drag.current) return;
     const matrix = event.currentTarget.ownerSVGElement?.getScreenCTM();
-    if (!matrix || !onAdjust) return;
-    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    if (!matrix) return;
+    // Live hints and the mix preview can reflow the page. All samples in
+    // this gesture must use the same center and scale as the initial hit.
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { pointerId: event.pointerId, toLocal: matrix.inverse(), axis };
+    if (axis !== undefined) adjust(event);
+  }
+  function adjust(event: DragEvent) {
+    const gesture = drag.current;
+    if (!gesture || gesture.pointerId !== event.pointerId || !onAdjust) return;
+    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(gesture.toLocal);
+    let index = gesture.axis;
     if (index === undefined) {
       // A drag starting at zero has no direction yet. Once it leaves
       // the dead zone, lock to the nearest spoke until pointer release.
-      if (centerDrag.current === null) {
-        const dx = local.x - cx, dy = local.y - cy;
-        if (Math.hypot(dx, dy) < 6) return;
-        const dots = spokes.map(s => s.x * dx + s.y * dy);
-        centerDrag.current = dots.indexOf(Math.max(...dots));
-      }
-      index = centerDrag.current;
+      const dx = local.x - cx, dy = local.y - cy;
+      if (Math.hypot(dx, dy) < 6) return;
+      const dots = spokes.map(s => s.x * dx + s.y * dy);
+      index = gesture.axis = dots.indexOf(Math.max(...dots));
     }
     if (blocked?.(rows[index].axis)) return;
     const spoke = spokes[index];
     const fraction = ((local.x - cx) * spoke.x + (local.y - cy) * spoke.y) / (radius * radius);
     onAdjust(rows[index].axis, Math.max(0, Math.min(50, Math.round(fraction * 50))) / 10);
   }
+  function cancel(event: DragEvent) {
+    if (drag.current?.pointerId === event.pointerId) drag.current = null;
+  }
+  const handlers = {
+    onPointerMove: adjust,
+    onPointerUp(event: DragEvent) {
+      // A fast touch release may be the only sample at the final position.
+      adjust(event);
+      cancel(event);
+    },
+    onPointerCancel: cancel,
+    onLostPointerCapture: cancel,
+  };
   const active = rows.findIndex(row => row.axis === activeAxis);
   // The ingredient tiers are not scores. Keep the animated weight trace
   // separate so switching views never interpolates between unlike scales.
@@ -158,34 +180,14 @@ export default function LabLiveRadar({ rows, original, activeAxis, group, relati
       return <circle key={rows[i].axis} className="live-goal" data-target={rows[i].axis} cx={x} cy={y} r="6" />;
     })}
     {onAdjust && <circle className="live-handle" cx={cx} cy={cy} r={21} fill="transparent"
-      aria-hidden="true" onPointerDown={event => {
-        if (!event.isPrimary || event.button !== 0) return;
-        centerDrag.current = null;
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }} onPointerMove={event => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) adjust(event);
-      }} onPointerUp={event => {
-        // Fast touch drags can coalesce the final move. Sample the release
-        // position before the editor closes the gesture and commits undo.
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) adjust(event);
-      }} />}
+      aria-hidden="true" onPointerDown={event => begin(event)} {...handlers} />}
     {onAdjust && rows.map(({ axis }, i) => {
       if (blocked?.(axis)) return null;
       const { x, y } = spokes[i];
       return <line key={axis} className="live-handle" data-spoke={axis} aria-hidden="true"
         x1={cx + x * .2} y1={cy + y * .2} x2={cx + x} y2={cy + y}
         stroke="transparent" strokeWidth="30" pointerEvents="stroke"
-        onPointerDown={event => {
-          if (!event.isPrimary || event.button !== 0) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          adjust(event, i);
-        }}
-        onPointerMove={event => {
-          if (event.currentTarget.hasPointerCapture(event.pointerId)) adjust(event, i);
-        }}
-        onPointerUp={event => {
-          if (event.currentTarget.hasPointerCapture(event.pointerId)) adjust(event, i);
-        }} />;
+        onPointerDown={event => begin(event, i)} {...handlers} />;
     })}
   </svg>;
 }

@@ -19,6 +19,8 @@
   color: white; background: #202020; border: 1px solid #aaa; font: inherit; font-size: 16px;
 }
 .design-controls .design-preset { flex: 1.4 1 238px; min-width: 0; }
+/* "Usar ejemplo" and "Empezar de nuevo" must wrap at the same width while dragging. */
+.lab-designer:not([data-preset-id]) .design-controls .action-red { flex-basis: 20ch; }
 .design-preset-error { margin: 0 16px 16px; color: white; }
 .design-base {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
@@ -80,6 +82,9 @@
 .design-suggestion > .action-red { grid-column: 1 / -1; width: 100%; }
 .design-suggestion .lab-impact > strong { display: block; margin-bottom: 6px; color: var(--ink); }
 .design-search { margin: 12px 0; border-block: 1px solid var(--line); }
+.design-simplify { margin-block: 10px; }
+.design-simplify summary { min-height: 44px; padding-block: 12px; cursor: pointer; font-weight: 700; }
+.design-simplify .action-red { width: 100%; margin-block: 8px; }
 .design-search summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; font-weight: 700; }
 .design-search summary::after { content: "+"; font-size: 20px; }
 .design-search[open] summary::after { content: "−"; }

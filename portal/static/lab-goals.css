@@ -111,6 +111,7 @@
   transform: translateX(-50%);
 }
 .lab-goals .goal-value { font-weight: 700; color: var(--ember); font-size: 13px; }
+.lab-goals .goal-control:has(input:disabled) .goal-value { white-space: nowrap; font-size: 12px; }
 .lab-goals .goal-value[data-free=true], .lab-goals .goal-measured { color: var(--text-muted); font-weight: 400; }
 .lab-goals .goal-action {
   color: var(--ink); background: #fff; font: inherit; font-size: 13px; font-weight: 700;

@@ -65,7 +65,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
     const label = byAxis.get(key)?.label;
     if (blocked(key)) return "Excluido en Restricciones.";
     if (!chosen(key)) return "Rasgo libre. Mueve la barra para fijar una meta o elige «Evitar» para buscar el mínimo.";
-    if (key === "ahumado" && options.noHeat && goals[key] > 0) return "Sin picante se excluyen los chiles y la paprika ahumada. Puedes ahumar durante la cocción.";
+    if (key === "ahumado" && options.noHeat && goals[key] > 0) return "«Sin picante» excluye lo que aporta picor. Para dar humo sin picante, puedes ahumar durante la cocción.";
     if (!hasMix) return goals[key] === 0 ? "Intentaremos reducirlo. Un cero no excluye ingredientes." : "Elige dos ingredientes para ver el resultado.";
     if (!range) return "Este lote es muy concentrado. Prueba una base suave.";
     const measured = byAxis.get(key)?.score;
@@ -145,6 +145,17 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                   (value !== null ? `Mezcla por peso ${reading} de 5.` : hasMix ? "Sin dato." : "Sin mezcla todavía.")}
                 style={{ "--goal-fill": position * 20 + "%" } as CSSProperties}
                 onFocus={() => setActive(axis)} onPointerDown={() => setActive(axis)}
+                onPointerUp={event => {
+                  // On a touch screen, tapping the thumb already at the
+                  // desired value can emit neither a change nor a click.
+                  // Don't commit a different free value before a track tap.
+                  if (!neutral || !event.isPrimary || event.button !== 0 || event.pointerType !== "touch") return;
+                  const box = event.currentTarget.getBoundingClientRect();
+                  const thumb = box.left + 10 + (box.width - 20) * position / 5;
+                  if (Math.abs(event.clientX - thumb) <= 10 && event.currentTarget.valueAsNumber === position) {
+                    adjust(axis, position);
+                  }
+                }}
                 onClick={event => {
                   // Native ranges do not dispatch a change when the free thumb
                   // is pressed at its current position, including zero.

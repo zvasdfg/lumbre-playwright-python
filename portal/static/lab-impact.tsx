@@ -18,7 +18,8 @@ type Props = {
 
 export default function LabImpact({ current, next, goals, active, dose }: Props) {
   const added = next.ids.find(id => !current.ids.includes(id));
-  if (!added || next.ids.length < 2) return null;
+  const change = added ?? current.ids.find(id => !next.ids.includes(id));
+  if (!change || next.ids.length < 2) return null;
 
   // The first selection has no real grams yet. Never compare a tentative
   // 100 g of that ingredient with its share of the first complete batch.
@@ -39,7 +40,7 @@ export default function LabImpact({ current, next, goals, active, dose }: Props)
     if ((a === b && !residual) || (a === null && b === 0 && goal === undefined)) return [];
     const gain = goal === undefined || a === null ? 0 :
       Math.round(100 * (Math.abs(a - goal) - Math.abs(b - goal)));
-    const caption = gain < 0 ? "Se aleja" : gain > 0 ? (b === goal ? "Meta lograda" : "Se acerca") :
+    const caption = gain < 0 ? (gain > -10 && !residual ? "Cambio leve" : "Se aleja") : gain > 0 ? (b === goal ? "Meta lograda" : "Se acerca") :
       residual ? "Aún presente" : a === null ? "" : b > a ? "Sube" : "Baja";
     const delta = a === null ? 0 : Math.round((b - a) * 100) / 100;
     const reading = a === null || !delta ? fmt(b) : fmt(a) + " → " + fmt(b) + " (" + (delta > 0 ? "+" : "") + fmt(delta) + ")";
@@ -63,7 +64,7 @@ export default function LabImpact({ current, next, goals, active, dose }: Props)
   const lines = weights.map(({ name, amount }) =>
     <div key={name}><span>{name}</span><span>{amount}</span></div>);
   const score = (row: typeof changes[number]) =>
-    <div key={row.axis} className={row.gain < 0 || row.residual ? "impact-caution" : undefined}>
+    <div key={row.axis} className={row.gain <= -10 || row.residual ? "impact-caution" : undefined}>
       <span>{row.caption && row.caption + " · "}{row.label}{row.goal !== undefined && " (meta " + fmt(row.goal) + ")"}</span>
       <span className="impact-projection" data-rasgo={row.axis} data-after={row.after}>{row.reading}</span>
     </div>;
@@ -71,7 +72,7 @@ export default function LabImpact({ current, next, goals, active, dose }: Props)
   const count = diff ? Math.min(2, diff.weights.filter(row =>
     row.id !== added && Math.abs(row.delta) >= minSuggestionGrams).length) : 2;
   const rest = [...changes.filter(row => !visible.has(row)).map(score), ...lines.slice(count)];
-  return <div className="lab-impact" id={"impact-" + added}>
+  return <div className="lab-impact" id={"impact-" + change}>
     {dose && <p className={dose.caution ? "impact-dose impact-caution" : "impact-dose"}>{dose.text}</p>}
     <strong>{diff ? "Antes → después · lote de 100 g" : "Así quedaría el primer lote"}</strong>
     <div className="impact-lines">

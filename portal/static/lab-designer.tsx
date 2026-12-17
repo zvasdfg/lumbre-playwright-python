@@ -8,7 +8,7 @@ import { labPreset, labPresets } from "./lab-presets";
 import { recipeDraft } from "./lab-preset-editor";
 import { sensoryProfile } from "./lab-sensory";
 import { toBatch } from "./lab-scale";
-import { addToMix, designMix, designStarter, initialGoals, removeFromMix, type Goals } from "./lab-design";
+import { addToMix, designMix, designStarter, initialGoals, removeFromMix, simplifyMix, type Goals } from "./lab-design";
 import LabGoals from "./lab-goals";
 import LabImpact from "./lab-impact";
 import { hasFirstUseDose, suggestionDose, type KitchenTrial } from "./lab-kitchen";
@@ -45,8 +45,8 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
   const baseline = useMemo(() => preset && sensoryProfile(
     ingredients.filter(item => item.id in preset.amounts), preset.amounts), [preset]);
   const { banned, onlySelected, noHeat, noSalt } = intent ?? {};
-  const options = useMemo(() => ({ step, banned, onlySelected, noHeat, noSalt, recipeId: preset?.recipeId }),
-    [step, banned, onlySelected, noHeat, noSalt, preset]);
+  const options = useMemo(() => ({ step, banned, onlySelected, noHeat, noSalt, recipeId: preset?.recipeId, food: food.value }),
+    [step, banned, onlySelected, noHeat, noSalt, preset, food.value]);
   const { ids, amounts } = selection;
   const ready = validAmounts(ids, amounts, "g");
   const legacy = ids.length > 1 && !ready;
@@ -85,8 +85,10 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
     { ...options, priorities, heat, keepWeights: true }, food.value),
     [selection, goals, options, priorities, heat, food.value, legacy]);
   const proposals = result.suggestions.filter(s => !ids.includes(s.id) && !excludedIngredient(catalog.get(s.id)!, options));
+  const simpler = ready && simplifyMix(ingredients, selection, goals, { ...options, priorities });
+  const simplerDose = simpler ? suggestionDose(selection, simpler.next, ingredients, trial, food.value, step, preset?.recipeId) : undefined;
   const showGuidance = !legacy && (hasTarget || ids.length > 0);
-  const showSuggestions = showGuidance && !onlySelected && ids.length < 12;
+  const showSuggestions = showGuidance && !onlySelected && ids.length < 12 && (!simpler || proposals.length > 0);
   // Preview a complete batch without mutating the user's tray. Only explicit
   // acceptance makes it a draft. No automatic counterpoint once a pair exists.
   const starter = useMemo(() => {
@@ -203,8 +205,10 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
           commit(fitted, { ...current, axis: food.axis, targets, priorities: sensoryAxes.filter(k => targets[k] > 0) },
             "Ejemplo de " + food.label.toLowerCase() + ". Personaliza las barras o quita ingredientes.");
         }}>Usar ejemplo</button> : <button type="button" className="action-red action-inverse" onClick={onClear}>Empezar de nuevo</button>}
-      {!preset && !ids.length && !hasTarget && (onlySelected || !sample || sample.ids.length < 2) &&
-        <small>Las restricciones no permiten usar este ejemplo. Busca ingredientes o ajusta las restricciones.</small>}
+      {/* Keep this row until a batch exists: removing it at the first
+          nonzero pointer sample would move the radar under the pointer. */}
+      {!preset && !ids.length && (onlySelected || !sample || sample.ids.length < 2) &&
+        <small>El ejemplo de {food.label.toLowerCase()} no está disponible con estas restricciones.</small>}
     </div>
     {presetError && <p className="design-preset-error" role="alert">{presetError}</p>}
     <div className="design-canvas">
@@ -288,6 +292,16 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
               onClick={event => onRecipe("apply", event.currentTarget)}>Usar en mi receta</button>}
           </div>}
           <div role="status" className="design-note" tabIndex={-1} ref={confirmation}>{notice}</div>
+          {simpler && <details key={simpler.item.id} className="design-simplify">
+            <summary>Simplificar: retirar {grams.format(amounts[simpler.item.id])} g de {simpler.item.nombre}</summary>
+            <LabImpact current={selection} next={simpler.next} goals={goals} active={priorities} dose={simplerDose} />
+            <button type="button" className="action-red action-neutral" aria-describedby={"impact-" + simpler.item.id}
+              onClick={() => {
+                applied.current = true;
+                commit(simpler.next, current, "Retiraste " + simpler.item.nombre + ". Se redistribuyeron los 100 g." +
+                  (simplerDose ? " " + simplerDose.text : ""));
+              }}>Aplicar sin {simpler.item.nombre}</button>
+          </details>}
           {showGuidance && (showSuggestions || result.note) && <div className="design-suggestions" tabIndex={-1} ref={suggestions}
             role="region" aria-label="Sugerencias">
             {showSuggestions && <h4>{starter ? "Sugerencias individuales" : "Sugerencias"}</h4>}
@@ -310,7 +324,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
                     onClick={() => add(id, next, dose?.text)}>{ready ? "Aplicar cambio" : "Añadir"}</button>
                 </div>;
               })}
-              {!proposals.length && <p>{result.minorOnly
+              {!proposals.length && !simpler && !result.note && <p>{result.minorOnly
                 ? "No hay un cambio que justifique añadir otro ingrediente. Puedes conservar tu mezcla o ajustar las barras."
                 : "No hay otra sugerencia compatible. Puedes cambiar las restricciones o buscar un ingrediente."}</p>}
             </>}

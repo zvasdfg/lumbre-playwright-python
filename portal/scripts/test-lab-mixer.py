@@ -202,6 +202,43 @@ def check_small_changes(context, touch):
         assert Decimal(title.inner_text().split(" · ")[-1].removesuffix(" g")) >= 3
 
 
+def check_simplification(context, touch):
+    """An optional removal previews the new formula and is reversible."""
+    page = context.new_page()
+    page.goto(BASE_URL + "/#laboratorio")
+    editor = page.locator(".lab-designer")
+    editor.get_by_role("combobox", name="Receta de partida", exact=True).select_option("108")
+    button(editor, "Evitar Dulce").click()
+    weights = editor.locator(".design-recipe td[data-grams]")
+    before = weights.all_text_contents()
+    sugar = editor.locator('.design-recipe [data-ingredient-id="azucar_morena"]')
+    expect(sugar).to_contain_text("3 g")
+    proposal = editor.locator(".design-simplify")
+    proposal.locator(":scope > summary").click()
+    expect(proposal).to_contain_text("3 → 0 g")
+    expected = proposal.locator('[data-rasgo="dulce"]').get_attribute("data-after")
+    assert weights.all_text_contents() == before
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    button(proposal, "Aplicar sin azúcar morena").click()
+    expect(sugar).to_have_count(0)
+    expect(slider(editor, "Dulce")).to_have_attribute("data-score", expected)
+    expect(slider(editor, "Dulce")).to_have_value("0")
+    assert sum(Decimal(g) for g in weights.evaluate_all("cells => cells.map(c => c.dataset.grams)")) == 100
+    button(editor, "Deshacer").click()
+    expect(weights).to_have_text(before)
+    if touch:
+        editor.get_by_role("combobox", name="Receta de partida", exact=True).select_option("109")
+        button(page.get_by_role("dialog", name="¿Cambiar de mezcla?"), "Conservar y continuar").click()
+        button(editor, "Picor y aromas").click()
+        for axis, target in (("Cítrico", 3), ("Picante", 1)):
+            bar = slider(editor, axis)
+            bar.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+            box = bar.bounding_box()
+            page.touchscreen.tap(box["x"] + 10 + (box["width"] - 20) * target / 5, box["y"] + box["height"] / 2)
+            expect(bar).to_have_attribute("aria-valuetext", re.compile(f"^Objetivo {target} de 5"))
+    page.close()
+
+
 def check_readings(context, touch):
     """Two strong ingredients can reach the rim without being two 5/5 doses."""
     page = context.new_page()
@@ -307,7 +344,7 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(**browser_launch_options())
         for width, height, touch in ((1280, 800, False), (320, 640, True)):
-            for scenario in (check_radar, check_readings, check_small_changes, run):
+            for scenario in (check_radar, check_readings, check_small_changes, check_simplification, run):
                 context = browser.new_context(
                     viewport={"width": width, "height": height}, is_mobile=touch, has_touch=touch,
                     reduced_motion="reduce" if touch else "no-preference",
