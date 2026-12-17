@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { addToMix, designMix, goalRange, initialGoals, removeFromMix } from "../static/lab-design.ts";
 import { foods } from "../static/lab-bases.ts";
 import { labGramTotal, sensoryAxes, validAmounts } from "../static/lab-formula.ts";
+import { labPreset, labPresets } from "../static/lab-presets.ts";
 import { fitsScale, labSteps } from "../static/lab-scale.ts";
 import { sensoryProfile } from "../static/lab-sensory.ts";
 
@@ -20,16 +21,167 @@ function checkBatch(mix, step = 1) {
   if (mix.ids.length >= 2) assert.ok(validAmounts(mix.ids, mix.amounts, "g"));
 }
 
-function checkProposal(mix, step) {
+function checkProposal(mix, step, heatLimit = 25) {
   checkBatch(mix, step);
   if (mix.ids.length < 2) return;
   const items = catalog.filter(item => mix.ids.includes(item.id));
   const sum = test => labGramTotal(items.filter(test).map(item => mix.amounts[item.id]));
   assert.ok(sum(item => item.familia === "Sal") <= 80);
-  assert.ok(sum(item => item.perfil_sensorial.picante >= 3) <= 25);
+  assert.ok(sum(item => item.perfil_sensorial.picante >= 3) <= heatLimit);
+  assert.ok(sum(item => item.perfil_sensorial.picante >= 3 && item.id !== "pimienta_negra") <= 25);
   assert.ok((mix.amounts.chile_arbol ?? 0) <= 8);
-  assert.ok((mix.amounts.paprika_ahumada ?? 0) <= 70);
+  assert.ok((mix.amounts.paprika_ahumada ?? 0) <= 35);
+  const herbs = ["romero", "tomillo", "salvia_seca", "oregano_mexicano", "laurel"];
+  assert.ok(herbs.every(id => (mix.amounts[id] ?? 0) <= 15));
+  assert.ok(sum(item => herbs.includes(item.id)) <= 25);
+  assert.ok(sum(item => item.familia === "Citrico") <= 45);
 }
+
+const score = (mix, axis) => sensoryProfile(catalog.filter(item => mix.ids.includes(item.id)), mix.amounts)
+  .find(row => row.axis === axis).score;
+
+test("all 14 recipes: each slider respects the same guardrails, range and scale as its proposals", () => {
+  assert.equal(labPresets.length, 14);
+  for (const { recipeId, heat, food, amounts } of labPresets) {
+    const base = selection(amounts);
+    const original = initialGoals(catalog, base);
+    for (const step of labSteps) for (const axis of sensoryAxes) for (const level of [0, 1, 2.5, 5]) {
+      const goals = Object.freeze({ ...original, [axis]: level });
+      const options = { recipeId, heat, step, priorities: Object.freeze([axis]) };
+      const { mix } = designMix(catalog, base, goals, { ...options, onlySelected: true }, food);
+      const heatLimit = axis === "picante" && level === 5 ? 50 : 25;
+      assert.deepEqual(mix.ids, base.ids);
+      checkProposal(mix, step, heatLimit);
+      const actual = score(mix, axis);
+      const range = goalRange(catalog, mix, axis, goals, options);
+      assert.ok(range && actual >= range.min && actual <= range.max, recipeId + ": " + axis);
+      // The UI previews additions in a separate pass, with the tray frozen.
+      const preview = designMix(catalog, mix, goals, { ...options, keepWeights: true }, food);
+      assert.deepEqual(preview.mix, mix);
+      for (const { id, next } of preview.suggestions) {
+        assert.deepEqual(next.ids, [...base.ids, id]);
+        checkProposal(next, step, heatLimit);
+        assert.ok(Math.abs(score(next, axis) - level) < Math.abs(actual - level), recipeId + ": " + axis + " / " + id);
+      }
+    }
+  }
+});
+
+test("a zero alongside citrus or smoke does not turn herbs or smoked paprika into bulk ingredients", () => {
+  for (const step of labSteps) for (const [recipeId, axis, low] of [[111, "citrico", "salado"], [108, "ahumado", "dulce"]]) {
+    const { amounts, food, heat } = labPreset(recipeId);
+    const base = selection(amounts);
+    const goals = Object.freeze({ ...initialGoals(catalog, base), [axis]: 5, [low]: 0 });
+    const options = { recipeId, step, heat, priorities: [axis, low] };
+    const { mix, suggestions } = designMix(catalog, base, goals, options, food);
+    assert.ok(score(mix, axis) > score(base, axis));
+    assert.ok(score(mix, low) < score(base, low));
+    assert.ok(suggestions.length);
+    for (const next of [mix, ...suggestions.map(s => s.next)]) {
+      checkProposal(next, step);
+      assert.ok(score(next, low) <= score(mix, low));
+    }
+    const banned = suggestions.map(s => s.id);
+    const vetoed = designMix(catalog, mix, goals, { ...options, banned, keepWeights: true }, food);
+    assert.deepEqual(vetoed.mix, mix);
+    assert.ok(vetoed.suggestions.every(s => !banned.includes(s.id)));
+  }
+});
+
+test("a second extreme goal cannot make onion or black garlic the bulk of a recipe", () => {
+  for (const [recipeId, low] of [[114, "salado"], [115, "amargo"]]) {
+    const { amounts, food, heat } = labPreset(recipeId);
+    const goals = { umami: 5, [low]: 0 };
+    const options = { recipeId, heat, priorities: ["umami", low] };
+    const { mix, suggestions } = designMix(catalog, selection(amounts), goals, options, food);
+    for (const next of [mix, ...suggestions.map(s => s.next)]) {
+      checkProposal(next, 1);
+      assert.ok(next.ids.every(id => id === "sal_kosher" || next.amounts[id] <= 40));
+    }
+  }
+});
+
+test("attainable recipe goals follow the slider instead of snapping back to the preset", () => {
+  for (const [recipeId, axis, level] of [[104, "salado", .8], [116, "citrico", 3]]) {
+    const { amounts, food, heat } = labPreset(recipeId);
+    const base = selection(amounts);
+    const goals = { ...initialGoals(catalog, base), [axis]: level };
+    const { mix } = designMix(catalog, base, goals, { recipeId, heat, priorities: [axis] }, food);
+    checkProposal(mix, 1);
+    assert.ok(Math.abs(score(mix, axis) - level) <= .1, recipeId + ": " + axis);
+  }
+});
+
+test("recipe suggestions optimize the complete blend, including low targets, without diluting salt", () => {
+  const scenarios = [
+    [103, "ahumado", 1.7], [106, "ahumado", 2.5], [107, "picante", 0], [109, "herbal", 2.4],
+    [110, "ahumado", 2.1], [111, "citrico", 2.8], [112, "picante", 0], [115, "citrico", 3.2],
+  ];
+  for (const [recipeId, axis, target] of scenarios) {
+    const { amounts, heat, food } = labPreset(recipeId);
+    const base = selection(amounts);
+    const goals = Object.freeze({ ...initialGoals(catalog, base), [axis]: target });
+    const opts = { recipeId, heat, priorities: [axis] };
+    let { mix } = designMix(catalog, base, goals, { ...opts, onlySelected: true }, food);
+    assert.deepEqual(mix.ids, base.ids);
+    const gap = m => Math.abs(score(m, axis) - target);
+    const maxAdditions = recipeId === 106 || recipeId === 110 ? 2 : 1;
+    for (let i = 0; i < maxAdditions && gap(mix) > .10001; i++) {
+      const preview = designMix(catalog, mix, goals, { ...opts, keepWeights: true }, food);
+      assert.deepEqual(preview.mix, mix);
+      assert.ok(preview.suggestions.length, "no proposal for " + recipeId);
+      for (const { next, id } of preview.suggestions) {
+        assert.deepEqual(next.ids, [...mix.ids, id]);
+        checkProposal(next, 1);
+        assert.ok(gap(next) < gap(mix));
+        assert.ok(next.amounts.sal_kosher >= Math.floor(amounts.sal_kosher / 2));
+        assert.ok(next.amounts.sal_kosher <= Math.min(60, amounts.sal_kosher * 1.5));
+        assert.ok((next.amounts.chile_morita ?? 0) + (next.amounts.chipotle_seco ?? 0) <= 10);
+      }
+      const choice = preview.suggestions[0];
+      const banned = designMix(catalog, mix, goals, { ...opts, keepWeights: true, banned: [choice.id] }, food);
+      assert.ok(banned.suggestions.every(s => !s.next.ids.includes(choice.id)));
+      mix = choice.next;
+    }
+    assert.ok(gap(mix) <= .10001, recipeId + ": " + score(mix, axis));
+    if (target === 0) assert.ok(score(mix, axis) > 0, "do not hide residual heat");
+  }
+});
+
+test("accepting a suggestion must not raise a deliberately low salt level to its preset floor", () => {
+  const lowSalt = selection({ sal_kosher: 5, ajo_granulado: 28, pimienta_negra: 24, oregano_mexicano: 13, cebolla_granulada: 30 });
+  const options = { recipeId: 103, priorities: ["ahumado"], keepWeights: true };
+  const preview = designMix(catalog, lowSalt, { ahumado: 1.7 }, options, "res");
+  assert.ok(preview.suggestions.length);
+  assert.ok(preview.suggestions.every(s => s.next.amounts.sal_kosher === 5));
+  const adjusted = designMix(catalog, lowSalt, { ahumado: 1.7 }, { ...options, keepWeights: false }, "res");
+  assert.equal(adjusted.mix.amounts.sal_kosher, 5);
+  assert.deepEqual(preview.mix, lowSalt);
+});
+
+test("lowering sweetness on ribs never recommends a sweeter base or overrides a saved manual batch", () => {
+  const { recipeId, amounts, food, heat } = labPreset(108);
+  const base = selection(amounts);
+  const options = { recipeId, heat, priorities: ["dulce"] };
+  for (const dulce of [0, 1, 2.5]) {
+    const goals = Object.freeze({ ...initialGoals(catalog, base), dulce });
+    const { mix, suggestions } = designMix(catalog, base, goals, options, food);
+    // The smallest adjustment can round back to the same whole grams.
+    assert.ok(score(mix, "dulce") <= score(base, "dulce"));
+    for (const candidate of [mix, ...suggestions.map(s => s.next)]) {
+      assert.ok(candidate.amounts.sal_kosher <= 1.5 * amounts.sal_kosher, "salt must not fill the gap left by sugar");
+    }
+    for (const { id, next } of suggestions) {
+      assert.ok(!id.startsWith("cebolla"));
+      assert.ok(score(next, "dulce") < score(mix, "dulce"));
+    }
+  }
+  const manual = selection({ sal_kosher: 30, paprika_ahumada: 70 });
+  const preview = designMix(catalog, manual, { dulce: 0 }, { ...options, keepWeights: true }, food);
+  assert.deepEqual(preview.mix, manual);
+  assert.match(preview.note, /concentrada/);
+  for (const { next } of preview.suggestions) checkProposal(next, 1);
+});
 
 test("every axis can start a design without committing ingredients, even from zero", () => {
   for (const axis of sensoryAxes) {

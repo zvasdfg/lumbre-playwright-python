@@ -18,17 +18,51 @@ const usable = (item: Item) => sensoryAxes.every(key => {
 });
 const hot = (item: Item) => item.perfil_sensorial.picante! >= 3;
 const salt = (item: Item) => item.familia === "Sal";
+const strongHerb = (item: Item) => ["romero", "tomillo", "salvia_seca", "oregano_mexicano", "laurel"].includes(item.id);
 // An explicit high heat preference can give black pepper more space. This
 // never raises the allowance for árbol, other chiles or pungent spices.
 // The upper 50 g corresponds to the catalog's 5 g/kg at 10 g of blend/kg.
 const black = (item: Item) => item.id === "pimienta_negra";
-function bounds(goals: Goals, options: BalanceOptions) {
+function bounds(goals: Goals, options: BalanceOptions, selection: LabSelection) {
   const pepper = options.priorities?.includes("picante") && !options.noHeat
     ? Math.max(25, Math.min(50, Math.round(10 * (goals.picante || 0)))) : 25;
+  // In a recipe variation, keep even the softer bases (onion, sugar)
+  // from becoming most of the batch when two extreme targets compete.
+  const recipe = labPreset(options.recipeId);
+  // While tuning other notes, stay within ±50% of the starting salt
+  // (and at most 60 g); never use salt as unrestricted filler. The user can
+  // adjust Salado directly or exclude it. Do not raise a low-salt variant.
+  const preserveSalt = recipe && options.priorities?.length && !options.priorities.includes("salado");
+  const startingSalt = recipe?.amounts.sal_kosher ?? 0;
+  const saltFloor = Math.max(1, Math.floor(startingSalt / 2));
+  // A second suggestion must not turn a previously accepted smoky accent
+  // into a full-strength chile, or stack two of them to bypass the cap.
+  const smokeAccent = (item: Item) => !!recipe && options.priorities?.includes("ahumado") === true &&
+    !(options.priorities.includes("picante") && goals.picante > 0) &&
+    hot(item) && !recipe.amounts[item.id] && (item.perfil_sensorial.ahumado ?? 0) >= 4;
+  function maximum(item: Item) {
+    if (black(item)) return pepper;
+    if (salt(item)) {
+      if (!preserveSalt || !startingSalt) return cap(item);
+      const current = selection.amounts[item.id];
+      return current && current < saltFloor ? current : Math.min(60, Math.floor(1.5 * startingSalt));
+    }
+    if (!recipe) return cap(item);
+    // Toastiness is support, not a main smoke source.
+    if (item.id === "cebolla_tostada" && !recipe.amounts[item.id] && options.priorities?.includes("ahumado")) return 25;
+    return Math.min(40, cap(item));
+  }
   return {
-    max: (item: Item) => black(item) ? pepper : cap(item),
+    min: (item: Item, grams: number) => Math.min(grams,
+      preserveSalt && salt(item) && recipe?.amounts[item.id] ? saltFloor : 1),
+    max: maximum,
     limits: [{ test: salt, grams: 80 }, { test: hot, grams: pepper },
-      { test: (item: Item) => hot(item) && !black(item), grams: 25 }],
+      { test: (item: Item) => hot(item) && !black(item), grams: 25 },
+      { test: smokeAccent, grams: 10 },
+      // Combining two assertive herbs or several peels must not multiply
+      // the space reserved for that note in the dry batch.
+      { test: strongHerb, grams: 25 },
+      { test: (item: Item) => item.familia === "Citrico", grams: 45 }],
   };
 }
 type Bounds = ReturnType<typeof bounds>;
@@ -51,6 +85,8 @@ function readings(items: Item[], base: LabSelection): Goals {
 function cap(item: Item) {
   if (salt(item)) return 80;
   if (item.id === "clavo_olor") return 1;
+  if (strongHerb(item)) return 15;
+  if (item.id === "paprika_ahumada") return 35;
   // Keep garlic as an accent rather than using it as the bulk of a
   // salt/pepper/garlic rub when only the heat axis is specified.
   if (item.id === "ajo_granulado") return 30;
@@ -66,7 +102,7 @@ function concentrated(items: Item[], mix: LabSelection, { max, limits }: Bounds)
     limits.some(({ test, grams }) => labGramTotal(items.filter(test).map(item => mix.amounts[item.id])) > grams));
 }
 
-// The groups form a nested/disjoint family (salt, hot, hot except black pepper).
+// The groups are disjoint or nested (e.g. hot, hot except black pepper).
 // Fill the best available scores first, keeping the same minima and scale ticks
 // as the mixer. This is the reachable interval for ONE axis, not a promise
 // that several maxima can be reached at once.
@@ -75,13 +111,13 @@ export function goalRange(catalog: Item[], mix: LabSelection, key: string, goals
   const items = catalog.filter(item => mix.ids.includes(item.id));
   if (items.length !== mix.ids.length || !items.every(usable)) return;
   const step = gramStep(options.step);
-  const { max, limits } = bounds(goals, options);
+  const { min: minimum, max, limits } = bounds(goals, options, mix);
   function extreme(order: number) {
     const sorted = [...items].sort((a, b) => order * (a.perfil_sensorial[key]! - b.perfil_sensorial[key]!));
-    const rows = sorted.map(item => ({ item, ticks: Math.round(Math.min(1, mix.amounts[item.id]) / step) }));
+    const rows = sorted.map(item => ({ item, ticks: Math.round(minimum(item, mix.amounts[item.id]) / step) }));
     let left = 100 / step - rows.reduce((n, r) => n + r.ticks, 0);
     for (const row of rows) {
-      let room = Math.min(left, max(row.item) / step - row.ticks);
+      let room = Math.min(left, Math.round(max(row.item) / step) - row.ticks);
       for (const group of limits) if (group.test(row.item)) {
         const used = rows.reduce((sum, r) => sum + (group.test(r.item) ? r.ticks : 0), 0);
         room = Math.min(room, group.grams / step - used);
@@ -127,7 +163,9 @@ export function addToMix(catalog: Item[], base: LabSelection, id: string, option
 // Descend the squared distance to explicit targets only. Each move
 // transfers whole scale ticks between two *accepted* ingredients. Compute the
 // nearest improving transfer analytically instead of looping over 10,000 ticks.
-function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rules: Bounds, axes: string[], previous?: LabSelection, enforce = false, inertia = 4): LabSelection {
+type FitOptions = { previous?: LabSelection; enforce?: boolean; recipe?: boolean; beforeAddition?: LabSelection };
+function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rules: Bounds, axes: string[],
+  { previous, enforce, recipe, beforeAddition }: FitOptions): LabSelection {
   if (items.length < 2 || !items.every(usable)) return base;
   const ticks = 100 / step;
   const weights = items.map(item => Math.round(base.amounts[item.id] / step));
@@ -146,8 +184,8 @@ function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rule
     member: items.map(test), limit: grams / step,
     total: weights.reduce((sum, w, j) => sum + (test(items[j]) ? w : 0), 0),
   }));
-  const min = weights.map(w => Math.min(w, 1 / step));
-  const max = items.map(item => rules.max(item) / step);
+  const min = items.map(item => Math.round(rules.min(item, beforeAddition?.amounts[item.id] ?? base.amounts[item.id]) / step));
+  const max = items.map(item => Math.round(rules.max(item) / step));
   // A removal, veto or second chile can put the starting proportions above a
   // guardrail. Release that excess to an accepted base before fitting targets.
   function transfer(from: number, to: number, amount: number) {
@@ -163,6 +201,14 @@ function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rule
     }
     return room;
   }
+  // addToMix scales every existing weight. Restore the pre-addition floor
+  // before optimizing, so repeated proposals cannot dilute it cumulatively.
+  for (let j = 0; j < items.length; j++) {
+    for (let i = items.length - 1; weights[j] < min[j] && i >= 0; i--) {
+      const n = Math.min(min[j] - weights[j], available(i, j));
+      if (n > 0) transfer(i, j, n);
+    }
+  }
   for (let i = 0; i < items.length; i++) for (let j = 0; j < items.length; j++) {
     if (i === j) continue;
     let excess = weights[i] - max[i];
@@ -172,12 +218,18 @@ function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rule
     const n = Math.min(excess, available(i, j));
     if (n > 0) transfer(i, j, n);
   }
-  for (let pass = 0; pass < 32; pass++) {
+  // First optimize the requested flavors. Once settled, trade only between
+  // ingredients with identical scores on the chosen axis to keep the other
+  // nine notes as close as possible to the recipe. No target can move here.
+  let inertia = recipe ? .4 : 4;
+  let preserve = false;
+  for (let pass = 0; pass < 48; pass++) {
     let best = 0, from = -1, to = -1, amount = 0;
     for (let i = 0; i < items.length; i++) for (let j = 0; j < items.length; j++) {
       if (i === j) continue;
       const room = available(i, j);
       if (room <= 0) continue;
+      if (preserve && vectors[i][0] !== vectors[j][0]) continue;
       let dot = 0, norm = 0;
       for (let k = 0; k < gap.length; k++) {
         const d = vectors[j][k] - vectors[i][k];
@@ -195,7 +247,29 @@ function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rule
         best = gain; from = i; to = j; amount = n;
       }
     }
-    if (best === 0) break;
+    // Once the recipe prior stalls, close any residual larger than half
+    // a slider step using the same bounded transfers. Never trade one
+    // chosen axis for another, or oscillate back toward the prior.
+    if (!best && recipe && prior && axes.length === 1 && !preserve && inertia && Math.abs(gap[0]) > ticks * .05 + 1e-8) {
+      inertia = 0;
+      continue;
+    }
+    if (!best && recipe && prior && axes.length === 1 && !preserve) {
+      preserve = true;
+      // Tie-breaking must also preserve the ingredients that define the rub.
+      inertia = 4;
+      for (const axis of sensoryAxes) if (axis !== axes[0]) {
+        let residual = 0;
+        for (let i = 0; i < items.length; i++) {
+          const value = items[i].perfil_sensorial[axis]!;
+          vectors[i].push(value);
+          residual += (prior[i] - weights[i]) * value;
+        }
+        gap.push(residual);
+      }
+      continue;
+    }
+    if (!best) break;
     transfer(from, to, amount);
   }
   return { ids: base.ids, amounts: Object.fromEntries(items.map(({ id }, i) => [id, weights[i] / (1 / step)])) };
@@ -212,7 +286,7 @@ const targets: Record<string, [string, string[]]> = {
   picante: ["el picor", ["chile_arbol", "pimienta_negra", "chile_morita", "chile_guajillo", "chile_ancho", "pimienta_rosa"]],
   ahumado: ["el ahumado", ["paprika_ahumada", "chile_morita", "chipotle_seco"]],
   herbal: ["la nota herbal", ["tomillo", "perejil_seco", "eneldo_seco", "mejorana", "romero"]],
-  citrico: ["el aroma cítrico", ["cascara_limon", "cascara_naranja", "cascara_mandarina"]],
+  citrico: ["el aroma cítrico", ["cascara_limon", "cascara_naranja", "cascara_mandarina", "semilla_cilantro"]],
   terroso: ["la nota terrosa", ["comino", "porcini_seco", "chile_pasilla"]],
 };
 
@@ -232,20 +306,18 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     return { mix: accepted, suggestions: [], note: "Faltan datos del perfil. Se mantienen los pesos originales." };
   }
   const axes = options.priorities ?? sensoryAxes;
-  const rules = bounds(wanted, options);
+  const rules = bounds(wanted, options, accepted);
   // A recipe is a starting point, not a blank canvas. Penalize displacement
   // from the original proportions instead of spending nearly all the salt
   // chasing an unreachable aroma. Never choose new ingredients or change a
-  // target. Explicit salt tuning and avoidance still have full travel.
+  // target. The limits above apply even if one goal is set to zero.
   const preset = labPreset(options.recipeId);
-  const tune = preset && axes.length && !axes.includes("salado") && axes.every(key => wanted[key] > 0);
-  const reference = tune ? batch(ids, Object.fromEntries(ids.map(id =>
+  const reference = preset && axes.length ? batch(ids, Object.fromEntries(ids.map(id =>
     [id, preset.amounts[id] ?? accepted.amounts[id]])), step) : undefined;
-  // Fixed across gestures: increasing the penalty when another axis
-  // becomes active can make BOTH flavors retreat. Normalize by the
-  // squared 0–5 scale and give preservation of the recipe double weight.
-  const inertia = reference ? 2 * 5 ** 2 : 4;
-  const mix = options.keepWeights ? accepted : fit(items, accepted, wanted, step, rules, axes, reference, !!options.priorities, inertia);
+  // Keep the same light tie-breaker across gestures: changing its strength
+  // when a second slider activates can make both flavors move backwards.
+  const mix = options.keepWeights ? accepted : fit(items, accepted, wanted, step, rules, axes,
+    { previous: reference, recipe: !!reference, enforce: !!options.priorities });
   const actual = readings(items, mix);
   const suggestions: Suggestion[] = [];
   const notes: string[] = [];
@@ -261,6 +333,13 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
       : "Fuego directo: priorizamos dulzor sin azúcar morena para evitar que se queme.");
   }
   const needsBase = concentrated(items, accepted, rules) || concentrated(items, mix, rules);
+  // A free slider is not an instruction to minimize a flavor. Only protect
+  // explicit reductions, comparing the entire proposed batch with the tray.
+  // Legacy calls supply a rounded baseline rather than a list of active
+  // sliders. Infer their reductions before fitting changes the comparison.
+  const reductions = axes.filter(key => options.priorities
+    ? wanted[key] < actual[key] || wanted[key] === 0
+    : wanted[key] < original[key] - .05);
   if ((wanted.salado && options.noSalt) || (wanted.picante && options.noHeat)) {
     notes.push("Una restricción impide alcanzar parte del perfil que elegiste.");
   }
@@ -282,13 +361,22 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     const accent = hot(item) && key !== "picante" && !(wanted.picante > 0 && axes.includes("picante"));
     const proposed = accent ? { ...rules, max: (candidate: Item) =>
       candidate.id === id ? Math.min(10, rules.max(candidate)) : rules.max(candidate) } : rules;
-    const next = fit(combined, added, wanted, step, proposed, axes, reference ?? mix, false, inertia);
+    const next = fit(combined, added, wanted, step, proposed, axes,
+      { previous: reference ?? mix, recipe: !!reference, beforeAddition: mix });
     // The accepted formula may be impossible to balance with a single new
     // ingredient. Never suggest another out-of-bounds batch as the solution.
     if (concentrated(combined, next, proposed)) return false;
-    if (key && items.length >= 2) {
+    if (items.length >= 2) {
       const projected = readings(combined, next);
-      if (Math.abs(projected[key] - wanted[key]) >= Math.abs(actual[key] - wanted[key])) return false;
+      const progress = (k: string) => Math.abs(actual[k] - wanted[k]) - Math.abs(projected[k] - wanted[k]);
+      if (key && progress(key) <= 0) return false;
+      if (reductions.some(k => progress(k) < 0)) return false;
+      if (kind === "balance" && !needsBase) {
+        // A sweet addition is not a way to cut sweetness, even when a
+        // simultaneous reduction of the sugar masks it in the final score.
+        if (reductions.some(k => item.perfil_sensorial[k]! > actual[k])) return false;
+        if (options.priorities?.length === 1 && progress(options.priorities[0]) <= 0) return false;
+      }
     }
     suggestions.push({ id, next, reason, kind });
     return true;
@@ -302,6 +390,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     const needs = axes.filter(k => wanted[k] > actual[k] + .05 && wanted[k] > original[k])
       .sort((a, b) => (wanted[b] - actual[b]) - (wanted[a] - actual[a]));
     // Offer one candidate per deficit before showing alternatives for the same note.
+    const compareBatches = preset && items.length >= 2 && axes.length === 1 && !needsBase;
     const pools = needs.map(key => {
       const [label, candidates] = targets[key];
       const rank = (id: string) => {
@@ -315,24 +404,60 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
           : key === "ahumado" && hot(item) && !wanted.picante ? -1.5 : 0;
         return fit * .25 + (item.perfil_sensorial[key] ?? 0) - overlap * .25 - smoke + direct + pantry;
       };
-      return { key, label, choices: [...candidates].sort((a, b) => rank(b) - rank(a)) };
+      const choices = [...candidates];
+      // Toasted onion can support smoke that's already present, but isn't
+      // a substitute for a source of smoke in an otherwise unsmoked rub.
+      if (compareBatches && key === "ahumado" && items.some(i => (i.perfil_sensorial.ahumado ?? 0) >= 4)) {
+        choices.push("cebolla_tostada");
+      }
+      return { key, label, choices: choices.sort((a, b) => rank(b) - rank(a)) };
     });
-    for (let round = 0; round < 2 && suggestions.length < 2; round++) {
+    for (let round = 0; round < (compareBatches ? 1 : 2) && suggestions.length < 2; round++) {
       for (const { key, label, choices } of pools) {
         if (suggestions.length === 2) break;
-        choices.some(id => offer(id, "Para reforzar " + label + ".", "target", key));
+        const suggest = (id: string) => offer(id, "Para reforzar " + label + ".", "target", key);
+        if (compareBatches) choices.forEach(suggest);
+        else choices.some(suggest);
       }
     }
     const intense = wanted.salado >= 3 || wanted.picante >= 3 || actual.salado >= 3 || actual.picante >= 3;
     const accents = intense ? ["paprika_dulce", "cebolla_granulada", "azucar_morena", "cascara_limon"]
       : ["cebolla_granulada", "paprika_dulce", "ajo_granulado", "perejil_seco"];
     if (!needsBase && (intense || items.length < 2 || !suggestions.length)) {
-      accents.some(id => offer(id, intense ? "Un contrapunto dulce para la sal o el picor." :
-        "Una base suave para dar cuerpo a la mezcla.", "balance"));
+      const balance = (id: string) => offer(id, intense ? "Un contrapunto dulce para la sal o el picor." :
+        "Una base suave para dar cuerpo a la mezcla.", "balance");
+      if (compareBatches) [...accents, "cebolla_tostada"].forEach(balance);
+      else accents.some(balance);
+    }
+    if (compareBatches && suggestions.length > 1) {
+      // Compare the resulting batches, not the undiluted ingredient scores.
+      // Within half a slider step prefer the least drift in the other notes.
+      const axis = axes[0];
+      const baseline = reference ? readings(items, reference) : actual;
+      const ranked = suggestions.map(s => {
+        const after = readings([...items, index.get(s.id)!], s.next);
+        const error = Math.abs(after[axis] - wanted[axis]);
+        const drift = sensoryAxes.reduce((sum, k) =>
+          k === axis ? sum : sum + (after[k] - baseline[k]) ** 2, 0);
+        const affinity = food ? index.get(s.id)!.compatibilidad?.[food] ?? 3 : 3;
+        return { s, error, drift, affinity };
+      });
+      const best = Math.min(...ranked.map(r => r.error));
+      const distance = (error: number) => error <= best + .05 + 1e-8 ? 0 : error;
+      ranked.sort((a, b) => distance(a.error) - distance(b.error) || b.affinity - a.affinity || a.drift - b.drift);
+      suggestions.splice(0, suggestions.length, ...ranked.slice(0, 2).map(r => r.s));
     }
     if (items.length < 2 && !suggestions.length) {
       ["paprika_dulce", "cebolla_granulada", "azucar_morena", "ajo_granulado", "sal_kosher"]
         .some(id => offer(id, "Para completar tu selección inicial.", "balance"));
+    }
+  }
+  if (preset && axes.includes("ahumado") && wanted.ahumado > actual.ahumado + .1 &&
+      !options.noHeat && !(axes.includes("terroso") && wanted.terroso === 0)) {
+    const suggested = suggestions[0]?.next;
+    const predicted = suggested && readings(suggested.ids.map(id => index.get(id)!), suggested).ahumado;
+    if (wanted.ahumado > (predicted ?? actual.ahumado) + .1) {
+      notes.push("Para más ahumado sin subir el picor, puedes aportar humo durante la cocción.");
     }
   }
   if (needsBase) {

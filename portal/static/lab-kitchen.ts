@@ -1,15 +1,47 @@
 import {
   LAB_BATCH_MAX_GRAMS, parseLabGrams, validAmounts, type LabIngredient, type LabSelection,
 } from "./lab-formula.ts";
+import { labPreset } from "./lab-presets.ts";
 
 export type WeightField = "blend" | "food" | "target";
 export type KitchenTrial = Record<WeightField, string> & {
   repeat?: boolean;
   dish?: string;
   salted?: boolean;
-  shellfish?: "camaron" | "otro";
+  shellfish?: "" | "camaron" | "otro";
+  cut?: string;
 };
 export const emptyTrial: KitchenTrial = { blend: "", food: "", target: "" };
+
+export const smallDoseWarning = "La cantidad calculada es menor que la división de tu báscula. No redondees hacia arriba: usa una más precisa o calcula para una porción mayor.";
+export function repeatScaleWarning(required: number | null, step: number) {
+  if (required === null || (required >= step && Math.round(required * 100) % Math.round(step * 100) === 0)) return;
+  return `Tu báscula mide de ${step} g en ${step} g. Para repetir esa proporción, usa una más precisa.`;
+}
+
+// USDA SR28 (May 2016), FOOD_DES.txt: 100 minus Refuse_Pct on RAW rows.
+// https://fdc.nal.usda.gov/fdc-datasets/SR-Legacy-Archive/sr28asc.zip
+// Use neither the cooked yields from quick-cooks nor an average across species.
+// Short ribs are a proxy, not an assay of a 123A plate. Backribs are NOT
+// spareribs. For a mixed chicken tray take the lower of drumstick (58%) and
+// thigh (60%; Health Canada CNF 2015, food code 853, total raw refuse 40%).
+export const kitchenCuts = [
+  { id: "costilla-res", recipeId: 106, food: "res", label: "Costillar de res con hueso",
+    percent: 41, ndb: "13149",
+    note: "Tomamos solo el magro de costillas cortas de res (short ribs). Es una aproximación para la placa, no una medición de tu corte." },
+  { id: "costilla-cerdo", recipeId: 108, food: "cerdo", label: "Baby back con hueso",
+    percent: 63, ndb: "10192",
+    note: "Para el costillar de lomo contamos carne y grasa sin hueso ni tejido conectivo. No aplica a costillas de vientre (spareribs)." },
+  { id: "pollo-entero", recipeId: 111, food: "pollo", label: "Pollo entero con hueso",
+    percent: 48, ndb: "05011",
+    note: "Contamos solo la carne del pollo, sin hueso, piel ni grasa separable." },
+  { id: "pollo-hueso", recipeId: 112, food: "pollo", label: "Pierna o muslo con hueso",
+    percent: 58, ndb: "05071",
+    note: "Usamos la referencia menor de carne sin piel: 58 % para pierna y 60 % para muslo." },
+  { id: "pavo-entero", recipeId: 114, food: "pollo", label: "Pavo entero con hueso",
+    percent: 59, ndb: "05167",
+    note: "Contamos solo la carne del pavo sin relleno, sin hueso, piel ni grasa separable." },
+] as const;
 
 // At 100 kg per input even the largest product of two centigram weights
 // is an exact integer. This is an input limit, not a culinary guideline.
@@ -118,4 +150,72 @@ export function firstUse(
   if (!grams) return { reason: "scale" } as const;
   return { reason: "estimate", grams, saltGrams: grams * salt / (LAB_BATCH_MAX_GRAMS * 100),
     limit: { name: cap.name, gramsPerKg: cap.maximum / 100 } } as const;
+}
+
+// Single source for the panel, recipe handoff and print. An explicit option
+// (including a cleared shellfish selection) takes precedence over a recipe.
+export function kitchenDose(
+  selection: LabSelection, catalog: readonly KitchenIngredient[], trial: KitchenTrial = emptyTrial,
+  food = "", step = 1, recipeId?: number,
+) {
+  const weights = kitchenEstimate(selection, trial);
+  const { targetGrams, required } = weights;
+  const preset = labPreset(recipeId);
+  const dish = trial.dish ?? (food || preset?.food || "");
+  const shellfish = dish === "mariscos" ? trial.shellfish ?? (recipeId === 116 ? "camaron" : undefined) : undefined;
+  const cuts = kitchenCuts.filter(row => row.food === dish);
+  const recipeCut = cuts.find(row => row.recipeId === recipeId);
+  const meat = cuts.length > 0 || dish === "cordero";
+  const cut = meat ? trial.cut ?? recipeCut?.id ?? "neto" : "neto";
+  const boneIn = cut !== "neto";
+  const reference = cuts.find(row => row.id === cut);
+  const cutLabel = reference?.label ?? (boneIn ? "Otro corte con hueso" : null);
+  const matchesRecipe = preset?.food === dish && cut === (recipeCut?.id ?? "neto") &&
+    (dish !== "mariscos" || shellfish === "camaron");
+
+  // A personal trial compares like-for-like raw weights. Its ratio already
+  // accounts for the bone, so never subtract it again or invent a net weight.
+  const edibleGrams = !boneIn ? targetGrams : trial.repeat || !reference || targetGrams === null ? null
+    : Math.floor(Math.round(targetGrams * 100) * reference.percent / 100) / 100;
+  const initial = firstUse(selection, catalog, dish, edibleGrams, Boolean(trial.salted), step, shellfish);
+  const guide = initial.reason !== "weight" ? initial
+    : boneIn && !reference ? { reason: "cut" } as const
+    : edibleGrams === 0 ? { reason: "scale" } as const : initial;
+  const grams = trial.repeat ? (required || null) : guide.reason === "estimate" ? guide.grams : null;
+  return { ...weights, dish, shellfish, cut, cuts, meat, reference, boneIn, cutLabel, matchesRecipe, edibleGrams, guide, grams };
+}
+
+// Snapshot only the trial for this cut. Re-evaluate the original ratio or
+// first-use limits, never multiply a rounded dose when a plan changes.
+export function recipeSeasoning(
+  selection: LabSelection, catalog: readonly KitchenIngredient[], trial: KitchenTrial | undefined,
+  food: string, step: number, recipeId: number,
+) {
+  if (!trial) return;
+  const initial = kitchenDose(selection, catalog, trial, food, step, recipeId);
+  if (!initial.matchesRecipe) return;
+  const salted = !trial.repeat && !!trial.salted;
+  const describe = (result: typeof initial) => {
+    const { targetGrams, grams, guide, boneIn, batch, required } = result;
+    const warnings: string[] = [];
+    const scale = trial.repeat ? repeatScaleWarning(required, step) : guide.reason === "scale" ? smallDoseWarning : undefined;
+    if (scale) warnings.push(scale);
+    if (batch && grams && grams > batch) warnings.push(`No alcanza un solo lote de ${batch} g para todo el alimento.`);
+    if (result.errors.target) warnings.push(`Sin dosis para este peso. ${result.errors.target}`);
+    const dose = grams && targetGrams
+      ? (trial.repeat ? "Según tu prueba: " : "Dosis inicial: ") + grams.toLocaleString("es-MX") +
+        " g de mezcla para " + targetGrams.toLocaleString("es-MX") + " g" +
+        (boneIn ? (trial.repeat ? " con hueso." : " con hueso (estimación).") : " de alimento neto.")
+      : undefined;
+    return { dose, rawGrams: targetGrams ?? undefined, salted, warnings };
+  };
+  const current = describe(initial);
+  return { ...current, forWeight: (grams: number | null) => {
+    if (!initial.targetGrams || initial.targetGrams === grams) return current;
+    if (grams === null) return { salted, dose: undefined, rawGrams: undefined,
+      warnings: salted ? [] : [recipeId === 107
+        ? "Para calcular la dosis, indica el peso neto después de recortar el brisket."
+        : "Completa el peso y la porción en el calculador antes de usar una dosis."] };
+    return describe(kitchenDose(selection, catalog, { ...trial, target: String(grams) }, food, step, recipeId));
+  } };
 }

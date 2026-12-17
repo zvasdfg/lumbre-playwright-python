@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { emptyTrial, firstUse, hasFirstUseDose, kitchenEstimate } from "../static/lab-kitchen.ts";
+import { emptyTrial, firstUse, hasFirstUseDose, kitchenDose, kitchenEstimate, recipeSeasoning } from "../static/lab-kitchen.ts";
+import { QUICK_COOKS } from "../data/quick-cooks.ts";
+import { labPreset } from "../static/lab-presets.ts";
 
 const catalog = [
   "sal_kosher", "flor_sal", "sal_mar_gruesa", "sal_colima", "ajo_granulado", "paprika_ahumada",
@@ -11,6 +13,122 @@ const catalog = [
 const mix = amounts => ({ ids: Object.keys(amounts), amounts });
 const selection = mix({ sal_kosher: 50, ajo_granulado: 25, paprika_ahumada: 25 });
 const trial = { blend: "1,25", food: "125", target: "750" };
+
+test("recipe and shopping doses use the measured ratio, not rounded previous amounts", () => {
+  const measured = { repeat: true, target: "1350", food: "300", blend: "2.5" };
+  const current = recipeSeasoning(selection, catalog, measured, "res", 1, 103);
+  assert.match(current.dose, /11\.25 g de mezcla para 1,350 g/);
+  assert.match(current.warnings.join(" "), /báscula mide de 1 g en 1 g/);
+  assert.deepEqual(current.forWeight(2400).warnings, []);
+  assert.match(current.forWeight(2400).dose, /20 g de mezcla/);
+  assert.match(current.forWeight(15000).warnings.join(" "), /No alcanza un solo lote/);
+  assert.equal(current.forWeight(120000).dose, undefined);
+  assert.equal(current.forWeight(null).dose, undefined);
+  assert.equal(current.rawGrams, 1350);
+  assert.equal(recipeSeasoning(selection, catalog, measured, "res", .01, 103).warnings.length, 0);
+});
+
+test("weights without a dose retain salt status and reject mismatched cuts", () => {
+  const input = { ...emptyTrial, salted: true, target: "1300" };
+  const current = recipeSeasoning(selection, catalog, input, "cerdo", 1, 108);
+  assert.equal(current.rawGrams, 1300);
+  assert.equal(current.dose, undefined);
+  assert.equal(current.forWeight(2600).salted, true);
+  assert.equal(current.forWeight(2600).dose, undefined);
+  assert.equal(recipeSeasoning(selection, catalog, { ...input, cut: "neto" }, "cerdo", 1, 108), undefined);
+  const bone = recipeSeasoning(selection, catalog, { ...input, salted: false }, "cerdo", 1, 108);
+  assert.match(bone.forWeight(2600).dose, /16 g de mezcla para 2,600 g con hueso/);
+  assert.match(bone.forWeight(10).warnings.join(" "), /No redondees/);
+});
+
+test("recipe defaults accept the raw purchase weight, never the cooked serving yield", () => {
+  const ediblePerKg = new Map([[106, 410], [108, 630], [111, 480], [112, 580], [114, 590]]);
+  for (const cook of QUICK_COOKS) {
+    const id = cook.recipeId;
+    const food = labPreset(id).food;
+    const result = kitchenDose(selection, catalog, { ...emptyTrial, target: "1000" }, food, .01, id);
+    assert.equal(result.matchesRecipe, true, cook.label);
+    assert.equal(result.dish, food);
+    assert.equal(result.targetGrams, 1000);
+    assert.equal(result.boneIn, !!cook.boneIn);
+    assert.equal(result.edibleGrams, ediblePerKg.get(id) ?? 1000);
+    assert.equal(result.grams, id === 116 ? 5 : result.edibleGrams / 100);
+    if (cook.boneIn) {
+      assert.equal(result.cut, cook.id);
+      assert.match(result.cutLabel, /con hueso/);
+      assert.notEqual(result.reference.percent, cook.yield.percent);
+    }
+  }
+});
+
+test("gross weights respect the ingredient ceiling, scale and raw basis up to the last centigram", () => {
+  const herbs = mix({ sal_kosher: 51, romero: 35, cascara_limon: 14 });
+  for (const target of ["0,01", "99", "153,99", "1000", "1567.89", "100000"]) {
+    for (const step of [1, .1, .01]) {
+      const result = kitchenDose(herbs, catalog, { ...emptyTrial, target }, "cerdo", step, 108);
+      const ceiling = result.targetGrams * .63 * .0025 / .35;
+      if (ceiling < step) {
+        assert.equal(result.grams, null);
+        assert.equal(result.guide.reason, "scale");
+      }
+      else {
+        assert.ok(result.grams <= ceiling + 1e-10 && result.grams > ceiling - step - 1e-10);
+        assert.equal(result.guide.limit.name, "romero");
+      }
+    }
+  }
+  for (const target of ["", "0", "-1", "12g", "100000.01"]) {
+    const result = kitchenDose(selection, catalog, { ...emptyTrial, target }, "res", 1, 106);
+    assert.equal(result.grams, null);
+    assert.equal(result.edibleGrams, null);
+  }
+});
+
+test("explicit cuts override defaults; no generic factor or handoff for a different cut", () => {
+  const dose = cut => kitchenDose(selection, catalog, { ...trial, cut }, "pollo", .01, 111);
+  assert.equal(dose("neto").grams, 7.5);
+  assert.equal(dose("neto").matchesRecipe, false);
+  assert.equal(dose("pavo-entero").grams, 4.42);
+  assert.equal(dose("pavo-entero").matchesRecipe, false);
+  for (const cut of ["otro", "costilla-res", "desconocido"]) {
+    const result = dose(cut);
+    assert.equal(result.guide.reason, "cut");
+    assert.equal(result.grams, null);
+    assert.equal(result.edibleGrams, null);
+    assert.equal(result.matchesRecipe, false);
+  }
+  assert.equal(kitchenDose(selection, catalog, { ...trial, cut: "otro" }, "cordero").grams, null);
+  assert.equal(kitchenDose(selection, catalog, { ...trial, salted: true }, "pollo", 1, 111).grams, null);
+  assert.equal(kitchenDose(selection, catalog, { ...trial, cut: "pollo-entero" }, "pollo", .1).grams, 3.6);
+});
+
+test("only the shrimp recipe preselects peeled shrimp, and a change never follows it back", () => {
+  const dose = changes => kitchenDose(selection, catalog, { ...trial, ...changes }, "mariscos", .1, 116);
+  assert.equal(kitchenDose(selection, catalog, trial, "mariscos").grams, null);
+  assert.equal(dose({}).shellfish, "camaron");
+  assert.equal(dose({}).grams, 3.7);
+  assert.equal(dose({ salted: true }).grams, null);
+  for (const shellfish of ["", "otro"]) {
+    assert.equal(dose({ shellfish }).grams, null);
+    assert.equal(dose({ shellfish }).matchesRecipe, false);
+    assert.equal(dose({ shellfish, repeat: true }).matchesRecipe, false);
+  }
+  assert.equal(dose({ dish: "pescado" }).grams, 7.5);
+  assert.equal(dose({ dish: "pescado" }).matchesRecipe, false);
+  assert.equal(dose({ dish: "pescado" }).shellfish, undefined);
+});
+
+test("repeating a personal trial uses comparable raw weights with bone exactly once", () => {
+  const repeat = { ...trial, repeat: true };
+  const rack = kitchenDose(selection, catalog, repeat, "cerdo", 1, 108);
+  assert.equal(rack.grams, 7.5);
+  assert.equal(rack.edibleGrams, null);
+  assert.equal(rack.boneIn, true);
+  assert.equal(rack.matchesRecipe, true);
+  assert.equal(kitchenDose(selection, catalog, { ...repeat, cut: "otro" }, "cerdo").grams, 7.5);
+  assert.equal(kitchenDose(selection, catalog, { ...repeat, blend: "" }, "cerdo", 1, 108).grams, null);
+  assert.equal(kitchenDose(selection, catalog, { ...repeat, target: ".01" }, "cerdo", 1, 108).grams, null);
+});
 
 test("first use needs no prior tasting and only counts actual salt ingredients by mass", () => {
   const before = structuredClone(selection);
