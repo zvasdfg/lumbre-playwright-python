@@ -1,4 +1,4 @@
-import { measure, tbsp, tsp } from "./kitchen-measures.ts";
+import { hasGramPrecision, measure, tbsp, tsp } from "./kitchen-measures.ts";
 
 export type QuickMarinade = {
   label: string;
@@ -45,6 +45,6 @@ export function getQuickMarinade(id: string, rawGrams?: number): QuickMarinade |
   if (!Object.hasOwn(recipes, id)) return undefined;
   const recipe = recipes[id];
   const meatGrams = rawGrams ?? recipe.meatGrams;
-  if (!Number.isInteger(meatGrams) || meatGrams <= 0) return undefined;
+  if (!hasGramPrecision(meatGrams) || meatGrams <= 0) return undefined;
   return { ...recipe, meatGrams, ingredients: recipe.ingredients(meatGrams / recipe.meatGrams) };
 }

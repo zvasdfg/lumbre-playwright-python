@@ -53,3 +53,8 @@
   stroke-width: 1;
 }
 .lab-live-radar .live-proposal .live-selected { stroke-width: 1.6; }
+.lab-live-radar[data-view] .live-goal { stroke: var(--ink); stroke-width: 2; }
+.lab-live-radar[data-view=contributions] .live-axis text { font-weight: 700; }
+.lab-live-radar[data-view=contributions] :is(.live-ring, .live-axis:not(.is-active) line) { stroke: #aaa; }
+.lab-live-radar[data-view=contributions] .live-proposal { fill-opacity: .16; }
+.lab-live-radar[data-view=contributions] .live-proposal circle { stroke: var(--ember); }

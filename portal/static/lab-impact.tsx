@@ -39,8 +39,9 @@ export default function LabImpact({ current, next, goals, active, losesDose }: P
       Math.round(100 * (Math.abs(a - goal) - Math.abs(b - goal)));
     const caption = gain < 0 ? "Se aleja" : gain > 0 ? (b === goal ? "Meta lograda" : "Se acerca") :
       residual ? "Aún presente" : a === null ? "" : b > a ? "Sube" : "Baja";
-    const reading = a === null || a === b ? fmt(b) : fmt(a) + " → " + fmt(b);
-    return [{ axis, label, caption, reading, gain, residual, goal, magnitude: Math.abs(b - (a ?? 0)) }];
+    const delta = a === null ? 0 : Math.round((b - a) * 100) / 100;
+    const reading = a === null || !delta ? fmt(b) : fmt(a) + " → " + fmt(b) + " (" + (delta > 0 ? "+" : "") + fmt(delta) + ")";
+    return [{ axis, label, caption, reading, after: b, gain, residual, goal, magnitude: Math.abs(b - (a ?? 0)) }];
   }).sort((x, y) => Number(y.residual) - Number(x.residual) ||
     Number(y.goal !== undefined) - Number(x.goal !== undefined) || y.magnitude - x.magnitude);
 
@@ -62,7 +63,7 @@ export default function LabImpact({ current, next, goals, active, losesDose }: P
   const score = (row: typeof changes[number]) =>
     <div key={row.axis} className={row.gain < 0 || row.residual ? "impact-caution" : undefined}>
       <span>{row.caption && row.caption + " · "}{row.label}{row.goal !== undefined && " (meta " + fmt(row.goal) + ")"}</span>
-      <span>{row.reading}</span>
+      <span className="impact-projection" data-rasgo={row.axis} data-after={row.after}>{row.reading}</span>
     </div>;
   const count = 2;
   const rest = [...changes.filter(row => !visible.has(row)).map(score), ...lines.slice(count)];

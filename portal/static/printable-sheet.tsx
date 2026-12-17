@@ -12,8 +12,19 @@ export function focusSheetSection(dialog: HTMLDialogElement | null, selector: st
   target.focus({ preventScroll: true });
   // The sticky actions can wrap. Only scroll the sheet, never the editor behind it.
   const toolbar = dialog.querySelector(".product-sheet-toolbar");
-  const top = toolbar?.getBoundingClientRect().bottom ?? dialog.getBoundingClientRect().top;
-  dialog.scrollTop += target.getBoundingClientRect().top - top - 14;
+  const align = (onlyIfCovered: boolean) => {
+    const top = toolbar?.getBoundingClientRect().bottom ?? dialog.getBoundingClientRect().top;
+    const gap = target.getBoundingClientRect().top - top;
+    if (!onlyIfCovered || gap < 0) dialog.scrollTop += gap - 14;
+  };
+  align(false);
+  // WebKit can reveal the bottom of a tall focus target after the first
+  // paint despite preventScroll. Restore its start only if still obscured.
+  if (target.offsetHeight > dialog.clientHeight - (toolbar?.clientHeight ?? 0) - 14) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (dialog.open && document.activeElement === target) align(true);
+    }));
+  }
 }
 
 export default function PrintableSheet({ titleId, closeLabel, children, onClose, back, restore, initialFocusSelector, returnFocus, printLabel = "Imprimir ficha" }: {

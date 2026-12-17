@@ -2,7 +2,9 @@ import { useId } from "react";
 import { ingredients } from "../data/ingredients";
 import { LAB_BATCH_MAX_GRAMS, type LabSelection } from "./lab-formula";
 import { foods } from "./lab-bases";
-import { emptyTrial, firstUseLimits, kitchenDose, repeatScaleWarning, smallDoseWarning, type KitchenTrial, type WeightField } from "./lab-kitchen";
+import { clearTrialMeasurements, emptyTrial, firstUseLimits, kitchenDose, repeatScaleWarning, smallDoseWarning,
+  type KitchenTrial, type WeightField } from "./lab-kitchen";
+import { SEAFOOD_SEASONING_CAUTION } from "./meat-portion";
 import { LabDialog } from "./lab-tools";
 import "./lab-kitchen.css";
 
@@ -22,7 +24,7 @@ type KitchenProps = {
 const weight = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
 const grams = (value: number) => value < 0.01 ? "menos de 0.01 g" : `${weight.format(value)} g`;
 const sampleWhy = {
-  salted: "La sal de la marinada o del alimento ya cuenta. Prueba primero sin añadir más y valora una mezcla sin sal.",
+  salted: "La sal de la marinada o del alimento ya cuenta. Cocina sin añadir más sal ni mezcla. Prueba una porción ya cocida.",
   unsalted: "Tu mezcla no lleva sal. La intensidad de las especias no se puede deducir del peso del alimento.",
   unknown: "Falta una referencia de cantidad o intensidad para algún ingrediente.",
   finish: "La referencia de la flor de sal es para el acabado, no para sazonar antes de cocinar.",
@@ -38,10 +40,9 @@ export default function LabKitchenPanel({
   selection, heat, food = "", recipeId, step = 1, trial = emptyTrial, onTrialChange, onClose,
 }: KitchenProps) {
   const id = useId();
-  const { batch, errors, coverage, required, targetGrams, dish, shellfish, cut, cuts, meat, reference,
+  const { batch, errors, coverage, required, targetGrams, dish, seafood, seafoodCaution, shellfish, cut, cuts, meat, reference,
     boneIn, cutLabel, edibleGrams, matchesRecipe, guide, grams: total } = kitchenDose(selection, ingredients, trial, food, step, recipeId);
   const label = foods.find(row => row.value === dish)?.label;
-  const seafood = dish === "pescado" || dish === "mariscos";
   const shrimp = shellfish === "camaron";
   const foodName = shrimp ? "camarón pelado" : cutLabel?.toLowerCase() ?? label?.toLowerCase();
   const mild = selection.ids.every(id => ingredients.find(item => item.id === id)?.perfil_sensorial.picante === 0);
@@ -54,9 +55,17 @@ export default function LabKitchenPanel({
     return item?.familia !== "Sal" && item?.perfil_sensorial.salado === 0;
   });
   const repeat = Boolean(trial.repeat);
-  const scaleWarning = repeatScaleWarning(required, step);
+  const scaleWarning = !trial.salted && repeatScaleWarning(required, step);
+  const comparison = repeat ? required : total;
+  const saltControl = <label className="lab-kitchen-salted">
+    <input type="checkbox" checked={Boolean(trial.salted)}
+      onChange={event => onTrialChange({ ...trial, salted: event.target.checked })} />
+    Ya tiene sal o marinada{seafood && ", viene en salmuera o ya está cocido"}
+  </label>;
+  const saltWarning = seafoodCaution ? "La guía es para producto crudo sin sazonar. " + SEAFOOD_SEASONING_CAUTION
+    : (noAddedSalt ? "Tu mezcla ya es sin sal añadida. " : "") + sampleWhy.salted;
   const cutPicker = meat && <label>¿Qué pesaste?
-    <select name="cut" value={cut} onChange={event => onTrialChange({ ...trial, cut: event.target.value, food: "", blend: "" })}>
+    <select name="cut" value={cut} onChange={event => onTrialChange({ ...clearTrialMeasurements(trial), cut: event.target.value })}>
       <option value="neto">Carne sin hueso</option>
       {cuts.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
       <option value="otro">Otro corte con hueso</option>
@@ -85,56 +94,56 @@ export default function LabKitchenPanel({
         </div>
         {repeat ? <>
           {cutPicker}
-          <p>Usa los pesos de una prueba que te gustó, con la misma mezcla, alimento y fuego {heat}.
+          {saltControl}
+          {trial.salted ? <p role="status" className={seafoodCaution ? "lab-kitchen-result" : undefined}>{saltWarning}</p>
+            : <p>Usa los pesos de una prueba que te gustó, con la misma mezcla, alimento y fuego {heat}.
             {boneIn ? " Usa el mismo corte y pesa ambas piezas crudas con hueso. No descontamos el hueso otra vez."
               : seafood ? " Compara solo pesos netos, escurridos y en el mismo estado."
-              : meat && " Compara solo pesos crudos sin hueso."}</p>
+              : meat && " Compara solo pesos crudos sin hueso."}</p>}
           <div className="lab-kitchen-pair">
             {field("blend", "Mezcla usada")}
             {field("food", boneIn ? "Prueba con hueso" : seafood ? "Alimento neto en la prueba" : "Alimento crudo en la prueba")}
           </div>
-          {field("target", boneIn ? "Peso bruto con hueso" : "Alimento por cocinar")}
-          <div role="status">
+          {field("target", boneIn ? "Peso bruto con hueso" : seafoodCaution ? "Peso del alimento" : "Alimento por cocinar")}
+          {!seafoodCaution && <div role="status">
             {coverage === null ? <p>Ingresa los dos pesos de tu prueba para ver cuánto rinde el lote.</p> :
               <p>El lote de {grams(batch)} alcanza para <strong>{grams(coverage)} de alimento{boneIn && " con hueso"}</strong> aproximadamente.</p>}
-            {required !== null && <p className="lab-kitchen-result">Mezcla total estimada: <strong>{grams(required)}</strong>.</p>}
+            {required !== null && <p className="lab-kitchen-result">
+              {trial.salted ? "Equivalencia de tu prueba: " : "Mezcla total estimada: "}<strong>{grams(required)}</strong>.
+              {trial.salted && " Solo como referencia, no es una dosis para añadir."}</p>}
             {scaleWarning && <p>{scaleWarning}</p>}
-          </div>
+          </div>}
         </> : <>
           <div className="lab-kitchen-pair">
             <label>Alimento
-              <select value={dish} onChange={event => onTrialChange({ ...trial, dish: event.target.value,
-                cut: undefined, shellfish: undefined, food: "", blend: "" })}>
+              <select value={dish} onChange={event => onTrialChange({ ...clearTrialMeasurements(trial), dish: event.target.value,
+                cut: undefined, shellfish: undefined })}>
                 <option value="">Elige uno</option>
                 {foods.map(row => <option key={row.value} value={row.value}>{row.value === "pollo" ? "Pollo o pavo" : row.label}</option>)}
               </select>
             </label>
-            {field("target", boneIn ? "Peso bruto con hueso" : meat ? "Peso crudo sin hueso" : "Alimento por cocinar")}
+            {field("target", boneIn ? "Peso bruto con hueso" : meat ? "Peso crudo sin hueso" : seafoodCaution ? "Peso del alimento" : "Alimento por cocinar")}
           </div>
           {cutPicker}
           {dish === "mariscos" && <label>Tipo de marisco
             <select name="shellfish" value={shellfish ?? ""}
-              onChange={event => onTrialChange({ ...trial, food: "", blend: "", shellfish: event.target.value === "camaron" ? "camaron"
+              onChange={event => onTrialChange({ ...clearTrialMeasurements(trial), shellfish: event.target.value === "camaron" ? "camaron"
                 : event.target.value === "otro" ? "otro" : "" })}>
               <option value="">Elige uno</option>
               <option value="camaron">Camarón crudo y pelado</option>
               <option value="otro">Otros mariscos</option>
             </select>
           </label>}
-          <p>{dish === "pescado" ? "Pesa el filete crudo y escurrido, sin espinas."
+          {!seafoodCaution && <p>{dish === "pescado" ? "Pesa el filete crudo y escurrido, sin espinas."
             : dish === "mariscos" ? "Pesa solo la parte comestible, escurrida y sin concha ni caparazón."
             : dish === "vegetales" ? "Pesa la parte que vas a cocinar."
             : boneIn ? cut === "pollo-entero" || cut === "pavo-entero"
               ? "Pesa el ave cruda con hueso, sin cuello, relleno ni menudencias."
               : "Pesa la pieza cruda completa. No necesitas quitar ni descontar el hueso."
             : meat ? "Pesa solo la carne cruda. Si la pieza tiene hueso, elige el corte arriba."
-            : "Pesa el alimento en crudo."} 1 kg = 1000 g.</p>
+            : "Pesa el alimento en crudo."} 1 kg = 1000 g.</p>}
           {mild && <p>Sin picante según el perfil de los ingredientes de esta mezcla.</p>}
-          <label className="lab-kitchen-salted">
-            <input type="checkbox" checked={Boolean(trial.salted)}
-              onChange={event => onTrialChange({ ...trial, salted: event.target.checked })} />
-            Ya tiene sal o marinada{seafood && ", viene en salmuera o ya está cocido"}
-          </label>
+          {saltControl}
           <div role="status">
             {reference && edibleGrams !== null && <p className="lab-kitchen-edible">
               De {grams(targetGrams!)} con hueso estimamos <strong>{grams(edibleGrams)} de carne cruda comestible</strong>
@@ -149,22 +158,18 @@ export default function LabKitchenPanel({
                 <p>Sal incluida: {grams(guide.saltGrams)} aprox. No la agregues por separado.</p>
                 <p>Referencia que limita la dosis: {guide.limit.name} ({grams(guide.limit.gramsPerKg)}/kg).</p>
               </> : guide.reason === "scale" ? <p className="lab-kitchen-result">{sampleWhy.scale}</p>
-              : <p className="lab-kitchen-result"><strong>Prueba en una porción.</strong>{" "}
-                {guide.reason === "salted" && seafood
-                  ? "La guía es para producto crudo sin sazonar. Prueba una porción ya cocida antes de añadir mezcla."
-                  : guide.reason === "salted" && noAddedSalt
-                  ? "Tu mezcla ya es sin sal añadida. Ten en cuenta la sal de la marinada o del alimento."
-                  : sampleWhy[guide.reason]}
+              : guide.reason === "salted" ? <p className="lab-kitchen-result">{saltWarning}</p>
+              : <p className="lab-kitchen-result"><strong>Prueba en una porción.</strong>{" "}{sampleWhy[guide.reason]}
                 {!!targetGrams && !errors.target && <> Para los {grams(targetGrams)} de {foodName}, usa «Repetir mi prueba» con los pesos que anotes.</>}
               </p>}
           </div>
-          {label && guide.reason !== "weight" && guide.reason !== "scale" && !(seafood && trial.salted) &&
+          {label && guide.reason !== "weight" && guide.reason !== "scale" && !trial.salted &&
             !(guide.reason === "shellfish" && !shellfish) && <section>
             <h3>Primera prueba a fuego {heat}</h3>
             <p>{guide.reason === "estimate"
               ? shrimp ? "Mezcla suavemente para cubrir los camarones con una capa fina."
                 : "Reparte una capa fina por ambos lados. Puedes reservar parte de la mezcla para ajustar después."
-              : guide.reason === "finish" || trial.salted
+              : guide.reason === "finish"
                 ? `Pesa ${portion} y cocina sin añadir mezcla. Prueba una vez cocido y ajusta solo si hace falta.`
                 : `Pesa ${portion}. Espolvorea una capa ligera y cocina. Prueba ya cocido antes de agregar más.`}
               {" "}{heat === "directo" ? "Vigila el dorado sobre la fuente de calor." : "Cocina fuera del calor directo."}
@@ -198,7 +203,7 @@ export default function LabKitchenPanel({
           </details>}
         </>}
         {recipeId && total !== null && !matchesRecipe && <p role="status">Esta dosis no se pasará a la receta: el alimento o el corte no coinciden.</p>}
-        {total !== null && total > batch && <p role="status">No alcanza un solo lote de {grams(batch)} para todo el alimento.</p>}
+        {comparison !== null && comparison > batch && <p role="status">No alcanza un solo lote de {grams(batch)} para todo el alimento.</p>}
         <button type="button" className="action-red action-neutral lab-kitchen-clear"
           disabled={!trial.blend && !trial.food && !trial.target && trial.dish === undefined && !trial.salted && trial.shellfish === undefined && !trial.cut}
           onClick={() => onTrialChange({ ...emptyTrial, repeat })}>Limpiar datos</button>

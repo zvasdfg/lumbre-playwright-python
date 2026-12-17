@@ -1,4 +1,5 @@
 .lab-impact {
+  container: impact / inline-size;
   grid-column: 1 / -1;
   min-width: 0;
   font-size: 13px;
@@ -20,6 +21,13 @@
   text-wrap: pretty;
 }
 .lab-impact .impact-lines > div span:last-child { white-space: nowrap; }
+@container impact (max-width: 345px) {
+  .lab-impact .impact-lines > div:has(.impact-projection) {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .lab-impact .impact-projection { font-weight: 700; }
+}
 .lab-impact .impact-lines > div:first-child { color: var(--ink); }
 .lab-impact .impact-lines > div.impact-caution { color: var(--ember); }
 .lab-impact summary {

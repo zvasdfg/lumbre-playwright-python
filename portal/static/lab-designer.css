@@ -83,19 +83,22 @@
 .design-search summary::after { content: "+"; font-size: 20px; }
 .design-search[open] summary::after { content: "−"; }
 .design-search summary::-webkit-details-marker { display: none; }
-.design-search input, .design-save input {
+.design-search input, .design-name input {
   background: #fff; color: var(--ink); border: 1px solid var(--ink); min-width: 0;
   width: 100%; min-height: 44px; font: inherit; font-size: 16px; padding: 8px;
 }
 .design-list { max-height: 265px; overflow-y: auto; }
-.design-save, .design-save .lab-duplicate-actions { display: grid; gap: 10px; margin-top: 12px; }
+.design-name { margin: 6px 0 12px; }
+.design-save, .design-save .lab-duplicate-actions { display: grid; gap: 8px; margin: 0; }
+.design-save { margin: 6px 0 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.design-save .create-protocol { margin-top: 0; }
 .design-dose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 14px; }
 .design-dose small { flex: 1 1 150px; color: var(--text-muted); font-size: 13px; }
 .design-dose-summary { flex: 1 1 180px; font-size: 14px; }
 .design-use-recipe { width: 100%; }
 .design-save small, .design-note { font-size: 13px; color: var(--text-muted); }
-.design-save .experiment-objective { display: grid; margin: 0; gap: 4px; color: var(--ink); }
-.design-save .experiment-objective span { color: var(--ink); font-size: 14px; font-weight: 700; }
+.design-name .experiment-objective { display: grid; margin: 0; gap: 4px; color: var(--ink); }
+.design-name .experiment-objective span { color: var(--ink); font-size: 14px; font-weight: 700; }
 .design-save .action-red { width: 100%; }
 @media (min-width: 980px) {
   .design-layout { grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr); }

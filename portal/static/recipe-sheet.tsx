@@ -9,7 +9,8 @@ import SheetAction from "./sheet-action";
 import SheetMark from "./sheet-mark";
 import { recipeEditorialNote, recipeSafetyNote, recipeSources } from "../data/recipe-sources";
 import { productionProducts } from "../data/production-products";
-import { availableSummary, batchServings, formatWeight, portionCount, rawDescription, type MeatPlan, type ShoppingList } from "./meat-portion";
+import { availableSummary, batchServings, formatWeight, MIN_RAW_GRAMS, needsSeafoodCaution, portionCount, rawDescription,
+  SEAFOOD_SEASONING_CAUTION, type MeatPlan, type ShoppingList } from "./meat-portion";
 import { PORK_RIB_OVEN_PROFILE, PORK_RIB_OVEN_WINDOW_LABEL } from "./quick-fire-estimate";
 
 // Purchasing notes belong in the calculator. Keep only extra instructions that
@@ -62,7 +63,7 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
   onOpenBlend: (code: string, scrollTop: number) => void;
   restore?: SheetPosition;
   returnFocus?: HTMLElement | null;
-  personal?: { plan: MeatPlan; list: ShoppingList };
+  personal?: { plan: MeatPlan; list: ShoppingList | null };
   onOpenMeat: () => void;
   onOpenFuel: () => void;
 }) {
@@ -71,14 +72,15 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
   const preparation = personalizeRecipe(cook, guestPlan, personal?.list, mix?.salted);
   const blend = productionProducts.find(product => product.details.productCode === cook.productCode);
   const servings = guestPlan?.guests ?? batchServings(cook, variant);
+  const sample = guestPlan?.mode === "available" && servings === 0;
   const rawGrams = guestPlan?.rawGrams ?? cook.recipeBatch.rawGrams;
-  const seafoodCaution = mix?.salted && (cook.id === "filete-pescado" || cook.id === "camaron-limpio");
+  const seafoodCaution = needsSeafoodCaution(cook, mix?.salted);
   const presetTitle = cook.label.split(" · ")[0];
   const automaticTitle = mix && (mix.title === presetTitle || mix.title === "Mi mezcla · " + presetTitle);
   const version = [guestPlan && "Cantidades ajustadas", mix && "Mezcla personalizada"].filter(Boolean).join(" · ") || "Receta base";
   const sources = [...preparation.sources.map(id => recipeSources[id]), ...(quickRecipeTechniqueSources[cook.recipeId] ?? [])];
   const marinade = mix?.salted ? undefined : getQuickMarinade(cook.id, rawGrams);
-  const sides = personal ? cook.sides.filter(side => personal.list.sides.some(row => row.id === side.id)) : cook.sides;
+  const sides = personal ? cook.sides.filter(side => personal.list?.sides.some(row => row.id === side.id)) : cook.sides;
   const prepNote = personal && cook.id === "costilla-cerdo" ? undefined : additionalPrepNotes[cook.id];
   const oven = cook.recipeId === 108 && variant === "horno";
   const recipeTiming = oven
@@ -100,10 +102,10 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
           {oven && <div><dt>Método seleccionado</dt><dd>Hornear sin humo</dd></div>}
           {guestPlan ? <div>
             <dt>{guestPlan.mode === "available" ? "Rendimiento estimado" : "Tu grupo"}</dt>
-            <dd>{guestPlan.mode === "available" ? portionCount(guestPlan.guests)
+            <dd>{sample ? "Menos de una porción" : guestPlan.mode === "available" ? portionCount(guestPlan.guests)
               : `${guestPlan.guests} ${guestPlan.guests === 1 ? "persona" : "personas"}`}</dd>
           </div> : <div><dt>Rinde con guarniciones</dt><dd>{servings} porciones aprox.</dd></div>}
-          <div><dt>Tiempos orientativos{guestPlan && " por tanda"}{seafoodCaution && " · solo para producto crudo"}</dt><dd>{recipeTiming}</dd></div>
+          <div><dt>{sample ? "Tiempos de la receta base" : guestPlan ? "Tiempos orientativos por tanda" : "Tiempos orientativos"}{seafoodCaution && " · solo para producto crudo"}</dt><dd>{recipeTiming}</dd></div>
         </dl>
       </div>
       <figure className="recipe-sheet-illustration">
@@ -141,6 +143,9 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
         ))}
       </nav>
       <section className="recipe-content-note"><h3>Antes de empezar</h3>
+        {sample && <p>Ingredientes ajustados a {formatWeight(rawGrams)}, sin acompañamientos.
+          {cook.wholePiece ? " Los pasos y tiempos de la pieza completa no aplican a un recorte."
+            : " Los tiempos de la receta base no se reducen en proporción al peso."}</p>}
         {seafoodCaution && <p className="recipe-lab-warning">Si ya está cocido, omite los tiempos y pasos de cocción. El peso y las instrucciones de esta ficha son para producto crudo.</p>}
         <p>{oven ? `Horno doméstico a ${PORK_RIB_OVEN_PROFILE.tempC} °C, con charola con borde. ${PORK_RIB_OVEN_WINDOW_LABEL} es una referencia para costillares de 0.9–1.8 kg; comprueba la temperatura interna y que esté tierno.` : preparation.fire}</p>
         {oven && <p>La opción de asador usa calor indirecto y tiene un tiempo distinto (4–5 h). Su tiempo y presupuesto de combustible no se aplican al horno.</p>}
@@ -156,12 +161,14 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
               </div>
               {!automaticTitle && <strong>{mix.title}</strong>}
               {mix.salted && <p className="recipe-lab-warning">{seafoodCaution
-                ? "Si ya está cocido, no vuelvas a asarlo. Si está crudo y viene salado, marinado o en salmuera, cocínalo sin añadir más sal ni mezcla."
-                : "El alimento ya tiene sal o marinada. Cocina sin añadir más sal ni mezcla."} Prueba una porción ya cocida y ajusta solo si hace falta.</p>}
-              {mix.dose && <p className="recipe-lab-dose"><strong>{mix.dose}</strong></p>}
+                ? SEAFOOD_SEASONING_CAUTION
+                : "El alimento ya tiene sal o marinada. Cocina sin añadir más sal ni mezcla."} Prueba una porción ya cocida.</p>}
+              {!mix.salted && mix.dose && <p className="recipe-lab-dose"><strong>{mix.dose}</strong></p>}
               {mix.warnings?.map(warning => <p className="recipe-lab-warning" key={warning}>{warning}</p>)}
-              {mix.rawGrams && mix.rawGrams !== rawGrams &&
-                <p className="recipe-lab-warning">La dosis es solo para el peso de prueba. Las cantidades de la receta no se han escalado.</p>}
+              {mix.rawGrams !== undefined && mix.rawGrams < MIN_RAW_GRAMS ?
+                <p className="recipe-lab-warning">El calculador de carne acepta pesos desde {MIN_RAW_GRAMS} g. Al continuar se usará el peso de la receta base, no el de la prueba.</p>
+                : !mix.salted && mix.dose && mix.rawGrams && mix.rawGrams !== rawGrams &&
+                  <p className="recipe-lab-warning">La dosis es solo para el peso de prueba. Las cantidades de la receta no se han escalado.</p>}
               {!mix.salted && <p>{mix.dose ? "Usa tu mezcla" : "Prueba tu mezcla en una porción pequeña"} en lugar de <span className="recipe-blend-code">{cook.productCode}</span>. No combines los dos sazonadores.</p>}
               <p><strong>Lote de prueba de 100 g</strong> (no es la dosis para esta receta): {mix.ingredients.join(" · ")}.</p>
             </div> : <>{blend.name} Lumbre <span className="recipe-blend-code">{cook.productCode}</span>{ingredient.slice(`Sazonador Lumbre ${cook.productCode}`.length)}</>}
@@ -194,7 +201,7 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
         <div className="recipe-addons-grid">
           {sides.map(side => {
             const recipe = getQuickSideRecipe(side.id, servings);
-            const quantity = personal?.list.sides.find(row => row.id === side.id)?.quantity;
+            const quantity = personal?.list?.sides.find(row => row.id === side.id)?.quantity;
             return recipe && <RecipeAddon key={side.id} title={recipe.label + (side.optional && !personal ? " (opcional)" : "")}
               batch={`Para ${recipe.servings} ${recipe.servings === 1 ? "persona" : "personas"}${quantity ? " · Para servir: " + quantity : ""}`}
               ingredients={recipe.ingredients} steps={recipe.steps} source={recipe.source} />;

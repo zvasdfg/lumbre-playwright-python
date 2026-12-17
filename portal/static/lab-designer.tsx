@@ -22,7 +22,7 @@ const empty: LabSelection = { ids: [], amounts: {} };
 const grams = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
 type Snapshot = { selection: LabSelection; intent?: LabIntent };
 type Props = Snapshot & {
-  step: number; heat: "directo" | "indirecto"; heatControl: ReactNode; save: ReactNode;
+  step: number; heat: "directo" | "indirecto"; heatControl: ReactNode; nameField: ReactNode; save: ReactNode;
   illustration: (item: Ingredient) => ReactNode; plate: (item: Ingredient) => ReactNode;
   onChange: (next: LabSelection, intent?: LabIntent) => void;
   onClear: () => void; onDose: () => void; doseSummary?: string;
@@ -38,7 +38,7 @@ function filtered(source: LabSelection, options: BalanceOptions) {
   return toBatch({ ids, amounts: source.amounts }, options.step);
 }
 
-export default function LabDesigner({ selection, intent, step, heat, heatControl, save, illustration, plate, onChange, onClear, onDose,
+export default function LabDesigner({ selection, intent, step, heat, heatControl, nameField, save, illustration, plate, onChange, onClear, onDose,
   hydrated, presetError, onPreset, onRecipe, doseSummary }: Props) {
   const food = foods.find(f => f.value === intent?.food) ?? foods[0];
   const preset = labPreset(intent?.recipeId);
@@ -220,7 +220,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
           onKeyUp={() => { gesture.current = null; }}
           onBlur={() => { gesture.current = null; }}>
           <LabGoals goals={goals} actual={actual} baseline={baseline} priorities={priorities} onChange={move}
-            suggestion={ready && !onlySelected && ids.length < 12 ? proposals[0] : undefined}
+            suggestions={ready && !onlySelected && ids.length < 12 ? proposals : []}
             selection={selection} options={options} lastAxis={intent?.axis} />
           <button type="button" className="design-hop design-link" onClick={() => jump(output.current)}>
             {ready ? preset && hasTarget && proposals.length ? "Ver cantidades y sugerencias" : "Ver cantidades" : hasTarget && proposals.length ? "Ver sugerencias" : "Elegir ingredientes"} ↓
@@ -250,6 +250,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
             : hasTarget
             ? "Elige al menos dos ingredientes. Solo añadiremos los que aceptes."
             : "Elige una receta de partida o mueve una barra para ver sugerencias."}</p>}
+          {ready && <div className="design-name">{nameField}</div>}
           {ids.length > 0 && <table className="design-recipe" aria-label="Ingredientes elegidos">
             <tbody>{ids.map(id => {
               const item = catalog.get(id)!;
@@ -261,6 +262,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
             })}</tbody>
             {ready && <tfoot><tr><th scope="row">Total del lote</th><td>100 g</td><td /></tr></tfoot>}
           </table>}
+          {ready && <div className="design-save">{save}</div>}
           {ids.length === 1 && <p>Elige otro ingrediente para repartir los 100 g.</p>}
           {ready && <div className="design-dose">
             <button className="action-red action-neutral" type="button" onClick={onDose}>Calcular dosis</button>
@@ -313,7 +315,6 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
               </div>)}
             </div>
           </details>
-          {ready && <div className="design-save">{save}</div>}
           <button type="button" className="design-hop design-link" onClick={() => jump(plots.current)}>Volver a las barras ↑</button>
         </div>
       </div>

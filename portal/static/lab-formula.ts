@@ -1,17 +1,10 @@
 import { labPreset } from "./lab-presets.ts";
+import { hasGramPrecision, parseGramWeight as parseLabGrams } from "../data/kitchen-measures.ts";
+
+export { hasGramPrecision, parseLabGrams };
 
 // Public laboratory: only user-approved ingredients. Never ship internal formulation ratios.
 export const LAB_BATCH_MAX_GRAMS = 100;
-// Keep the entered string until the number is complete. A native number field
-// can discard a comma before React receives the event, turning 0,25 into 25.
-export function parseLabGrams(raw: string) {
-  const text = raw.trim();
-  return /^(?:\d+(?:[.,]\d{1,2})?|[.,]\d{1,2})$/.test(text) ? Number(text.replace(",", ".")) : NaN;
-}
-
-export function hasGramPrecision(grams: number) {
-  return Number.isFinite(grams) && Math.round(grams * 100) / 100 === grams;
-}
 
 export function labGramTotal(grams: number[]) {
   // Older saved sheets may have milligrams. Never round those rows to zero.

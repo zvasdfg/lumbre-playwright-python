@@ -1,13 +1,13 @@
 import type { RecipePreparation } from "./recipe-preparations.ts";
 import type { RecipeSourceId } from "./recipe-sources.ts";
 import { QUICK_COOKS, type QuickCook } from "./quick-cooks.ts";
-import type { MeatPlan, ShoppingList } from "../static/meat-portion.ts";
+import { recipeEssentials, type MeatPlan, type ShoppingList } from "../static/meat-portion.ts";
 
 type QuickRecipePreparation = RecipePreparation & { cookTime: string };
 type RecipeTime = { total: string; prep: string; cook: string; action?: string; rest?: string; extra?: string };
 type RecipeLine = string | ((plan?: MeatPlan, salted?: boolean) => string);
 type OptionalIngredient = [grams: number, description: string, basis: "meat" | "servings"];
-type RecipeTemplate = (custom?: { plan: MeatPlan; list: ShoppingList }, salted?: boolean) => QuickRecipePreparation;
+type RecipeTemplate = (custom?: { plan: MeatPlan; list?: ShoppingList | null }, salted?: boolean) => QuickRecipePreparation;
 const directSources = ["grill", "temperatures"] as const;
 const smokeSources = ["grill", "smoke", "temperatures"] as const;
 const seafoodSources = ["grill", "seafood", "temperatures"] as const;
@@ -34,14 +34,14 @@ function quickRecipe(
     const plan = custom?.plan;
     const line = (text: RecipeLine) => typeof text === "string" ? text : text(plan, salted);
     const required = custom
-      ? custom.list.ingredients.filter(item => item.id === "pan" || item.id === "aceite")
+      ? (custom.list?.ingredients ?? recipeEssentials(cook, custom.plan)).filter(item => item.id === "pan" || item.id === "aceite")
         .map(item => `${item.label}: ${item.quantity}`)
       : [
           ...(burgerBun ? [`${servings} panes para hamburguesa (aprox. ${servings * 70} g)`] : []),
           ...(oilGrams ? [`${oilGrams} g de aceite neutro`] : []),
         ];
     const optional = extras.map(([grams, description, basis]) => {
-      const ratio = !plan ? 1 : basis === "meat" ? plan.rawGrams / rawGrams : plan.guests / servings;
+      const ratio = !plan ? 1 : basis === "meat" || !plan.guests ? plan.rawGrams / rawGrams : plan.guests / servings;
       return `${weightLabel(grams * ratio)} de ${description}`;
     });
     return {
@@ -81,16 +81,16 @@ const templates: Record<number, RecipeTemplate> = {
   105: quickRecipe(105, { total: "25–30 min", prep: "10 min", cook: "15–20 min", action: "cocción por tandas" }, "Directo medio-alto, alrededor de 220 °C; parrilla limpia y ligeramente aceitada.",
     plan => plan ? "carne molida de res refrigerada" : "carne molida de res refrigerada (4 porciones de 150 g)",
     [[120, "jitomate lavado en rebanadas (opcional)", "servings"], [40, "lechuga lavada (opcional)", "servings"]], [
-      plan => `Tuesta las caras cortadas del pan en la rejilla limpia y reserva ${plan?.guests === 1 ? "el pan" : "los panes"} en un plato limpio. Mantén el pan y los vegetales separados de la carne cruda.`,
+      plan => `Tuesta las caras cortadas del pan en la rejilla limpia y reserva ${plan && plan.guests <= 1 ? "el pan" : "los panes"} en un plato limpio. Mantén el pan y los vegetales separados de la carne cruda.`,
       (plan, salted) => {
-        const patties = !plan ? "cuatro hamburguesas de grosor similar" : plan.guests === 1
+        const patties = !plan ? "cuatro hamburguesas de grosor similar" : !plan.guests ? "una hamburguesa de prueba" : plan.guests === 1
           ? "una hamburguesa" : `${plan.guests} hamburguesas de grosor similar`;
         const seasoning = salted ? "sin añadir más sal ni mezcla" : "y aplica LMB-F-002 justo antes de asar sin añadir sal ni pimienta extra";
-        return `Forma ${patties} sin apretar de más. Pincela con aceite ${seasoning}. Asa por ambos lados sin presionar${plan?.guests === 1 ? "la" : "las"}.`;
+        return `Forma ${patties} sin apretar de más. Pincela con aceite ${seasoning}. Asa por ambos lados sin presionar${plan && plan.guests <= 1 ? "la" : "las"}.`;
       },
       "Mide cada hamburguesa por el costado hasta el centro. Si se dora demasiado pronto, termina más lejos de las brasas.",
       plan => {
-        const single = plan?.guests === 1;
+        const single = plan && plan.guests <= 1;
         const remove = single ? "Retírala solo cuando llegue a temperatura" : "Retira solo las que ya estén a temperatura";
         return `${remove}, con utensilios limpios. Arma en ${single ? "el pan tostado" : "los panes tostados"} con el jitomate y la lechuga si los usas. No reutilices el plato ni los utensilios de la carne cruda sin lavarlos.`;
       },
@@ -107,7 +107,8 @@ const templates: Record<number, RecipeTemplate> = {
     ], "63 °C y al menos 3 minutos de reposo son el mínimo sanitario del corte entero; las costillas necesitan más cocción para quedar tiernas. Comprueba con sonda, no solo por horas.", smokeSources),
   107: quickRecipe(107, { total: "9 h 30 min–13 h 30 min", prep: "30 min", cook: "8–12 h", action: "ahumado", rest: "1 h" }, "Ahumado indirecto con tapa a 125 °C. Mide antes de encender: la pieza completa debe caber en la zona indirecta con la tapa cerrada. El encino es opcional si tu equipo admite madera para ahumar.",
     plan => !plan ? "brisket entero crudo antes de recortar (packer: plano y punta unidos; busca una pieza de 4.5–5.5 kg)"
-      : plan.mode === "available" && plan.trimmed ? "brisket crudo, ya recortado" : "brisket entero crudo antes de recortar (plano y punta unidos)",
+      : plan.mode === "available" && plan.trimmed ? "brisket crudo, ya recortado"
+      : !plan.guests ? "brisket crudo antes de recortar" : "brisket entero crudo antes de recortar (plano y punta unidos)",
     [[150, "agua (opcional al envolver)", "meat"]], [
       plan => plan?.mode === "available" && plan.trimmed
         ? "Trabaja con la pieza fría. Como ya está recortada, conserva la capa de grasa que queda y no separes el plano de la punta."
@@ -148,7 +149,7 @@ const templates: Record<number, RecipeTemplate> = {
       "Deja reposar 30 minutos, deshebra y recupera la cantidad de jugos que necesites, sin la grasa sobrante. Sirve caliente.",
     ], "Cerdo en corte entero: mínimo 63 °C y al menos 3 minutos de reposo. Para deshebrar, continúa hasta que la carne ceda con facilidad al separar fibras; no es otro mínimo sanitario.", smokeSources),
   111: quickRecipe(111, { total: "1 h 30 min–1 h 55 min", prep: "15 min", cook: "65–90 min", rest: "10 min" }, "Indirecto con tapa, alrededor de 185 °C; pollo entero sin relleno, sobre rejilla o charola compatible.",
-    "pollo entero crudo, sin menudencias", [], [
+    plan => plan?.guests === 0 ? "pollo crudo con hueso" : "pollo entero crudo, sin menudencias", [], [
       (_, salted) => salted
         ? "No laves el pollo. Seca con papel y úntalo con aceite, sin añadir más sal ni mezcla."
         : "No laves el pollo. Seca con papel, úntalo con aceite y aplica una capa ligera de LMB-F-004 antes de asar; no añadas sal ni pimienta extra.",
@@ -175,7 +176,7 @@ const templates: Record<number, RecipeTemplate> = {
       "Retira cada filete cuando esté listo y reposa 5 minutos en un plato limpio.",
     ], "Pechuga de pollo: 74 °C en la parte más gruesa; las piezas delgadas pueden llegar antes."),
   114: quickRecipe(114, { total: "3 h 35 min–4 h 20 min", prep: "20 min", cook: "2 h 45 min–3 h 30 min", rest: "30 min", extra: "descongelación aparte" }, "Indirecto con tapa, alrededor de 175 °C. Pavo completamente descongelado, sin relleno; confirma que cierre la tapa sin tocar el ave.",
-    "pavo entero crudo y sin relleno, descongelado en refrigeración", [], [
+    plan => plan?.guests === 0 ? "pavo crudo con hueso" : "pavo entero crudo y sin relleno, descongelado en refrigeración", [], [
       (_, salted) => salted
         ? "Quita las menudencias y seca la piel sin lavar el ave. Unta aceite sin añadir más sal ni mezcla."
         : "Quita las menudencias y seca la piel sin lavar el ave. Unta aceite y una capa ligera de LMB-F-004. Si el pavo ya viene salado, aplica poco y no añadas sal extra.",
@@ -207,9 +208,9 @@ export const quickRecipePreparations: Record<number, QuickRecipePreparation> = O
   Object.entries(templates).map(([id, prepare]) => [id, prepare()]),
 );
 
-export function personalizeRecipe(cook: QuickCook, plan: MeatPlan | undefined, list: ShoppingList | undefined, salted = false) {
+export function personalizeRecipe(cook: QuickCook, plan: MeatPlan | undefined, list: ShoppingList | null | undefined, salted = false) {
   if (!plan && !salted) return quickRecipePreparations[cook.recipeId];
-  return templates[cook.recipeId](plan && list ? { plan, list } : undefined, salted);
+  return templates[cook.recipeId](plan ? { plan, list } : undefined, salted);
 }
 
 // Technical references support the indicated method, not the exact Lumbre batch or result.

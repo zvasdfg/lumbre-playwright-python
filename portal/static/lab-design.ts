@@ -133,6 +133,18 @@ export function goalRange(catalog: Item[], mix: LabSelection, key: string, goals
   if (min !== undefined && high !== undefined) return { min, max: high };
 }
 
+// A free axis can unlock different limits when it is explicitly adjusted
+// (notably pepper and the salt floor of a recipe). Preview the extremes of
+// that gesture, not the bounds of a slider the user has not yet moved.
+export function sliderRange(catalog: Item[], mix: LabSelection, key: string, goals: Goals, options: BalanceOptions) {
+  if ((key === "picante" && options.noHeat) || (key === "salado" && options.noSalt)) return;
+  const priorities = [...new Set([...(options.priorities ?? []), key])];
+  const high = goalRange(catalog, mix, key, { ...goals, [key]: 5 }, { ...options, priorities });
+  if (!high || key !== "picante") return high;
+  const low = goalRange(catalog, mix, key, { ...goals, [key]: 0 }, { ...options, priorities });
+  return { min: low?.min ?? high.min, max: high.max };
+}
+
 function batch(ids: string[], amounts: LabSelection["amounts"], step: number): LabSelection {
   if (!ids.length) return empty();
   return ids.length === 1 ? one(ids[0]) : toBatch({ ids, amounts }, step) ?? empty();

@@ -39,9 +39,10 @@ export default function LabRadar({ items, amounts, intent }: { items: LabIngredi
     <h4>Perfil sensorial orientativo</h4>
     <p className="lab-sensory-guide">{focus ? <><strong>{focus.summary}</strong> {focus.detail}</> : tastingGuide(rows)}</p>
     <p>{preset
-      ? "Base de " + preset.title + " (línea discontinua) y tu mezcla (línea continua), de 0 a 5. — indica un objetivo libre."
+      ? "Base de " + preset.title + " (línea discontinua) y tu mezcla por peso (área roja), de 0 a 5." +
+        (targets ? " Los aros son tus objetivos. — indica un objetivo libre." : "")
       : targets
-      ? "Compara tu objetivo con la mezcla por peso, de 0 a 5. La línea continua indica tu objetivo y la discontinua, la mezcla. — indica que no fijaste una preferencia."
+      ? "El área roja muestra tu mezcla por peso y los aros marcan tus objetivos de 0 a 5. — indica que no fijaste una preferencia."
       : "Ambas gráficas usan la escala de 0 a 5 del catálogo. Los valores se calculan por peso."} El perfil no predice el sabor tras cocinar.</p>
     <div className="lab-sensory-groups">
       {[tastes, rows.slice(tasteAxes.length)].map((group, i) => <div key={groups[i]}>

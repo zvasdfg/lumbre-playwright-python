@@ -1,10 +1,12 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { sensoryProfile } from "./lab-sensory";
+import { contributionLabels, type ingredientContributions } from "./ingredient-contributions";
 import "./lab-live-radar.css";
 
 type Profile = ReturnType<typeof sensoryProfile>;
 type Scores = Profile[number]["score"][];
 type Props = {
+  contributions?: ReturnType<typeof ingredientContributions>[number]["rows"];
   baseline?: Profile;
   onAdjust?: (axis: string, value: number) => void;
   blocked?: (axis: string) => boolean;
@@ -20,6 +22,7 @@ function point(i: number, fraction: number) {
   return [cx + spokes[i].x * fraction, cy + spokes[i].y * fraction];
 }
 const rings = levels.map(level => spokes.map((_, i) => point(i, level / levels.length).join(",")).join(" "));
+const contributionRings = [spokes.map((_, i) => point(i, .5).join(",")).join(" "), rings[4]];
 // Place the long side labels above the two shoulders instead of squeezing the
 // chart horizontally. The reserved margin also fits “Ahumado” and “Terroso”.
 const labels = [[cx, 12], [282, 72], [220, 220], [104, 220], [42, 72]];
@@ -77,7 +80,7 @@ function Trace({ scores, active, reference = false }: { scores: Scores; active: 
   </g>;
 }
 
-export default function LabLiveRadar({ rows, original, activeAxis, group, relative, goals, onAdjust, blocked, baseline }: Props) {
+export default function LabLiveRadar({ rows, original, activeAxis, group, relative, goals, onAdjust, blocked, baseline, contributions }: Props) {
   const id = useId();
   const centerDrag = useRef<number | null>(null);
   function adjust(event: React.PointerEvent<SVGLineElement | SVGCircleElement>, index?: number) {
@@ -101,28 +104,38 @@ export default function LabLiveRadar({ rows, original, activeAxis, group, relati
     onAdjust(rows[index].axis, Math.max(0, Math.min(50, Math.round(fraction * 50))) / 10);
   }
   const active = rows.findIndex(row => row.axis === activeAxis);
-  // The rings always mark whole steps. A goal is independent of the
-  // ingredient-weighted score; an empty tray has no reference trace.
-  // In recipe mode the comparison is always with the unedited base, not
-  // the last step. The requested value is a marker, not a third polygon.
-  const values = (baseline ? [...baseline, ...original] : [...original, ...rows]).map(row => row.score);
-  const requested = active < 0 ? null : rows[active].score;
-  const marker = baseline && requested !== null ? point(active, requested / 5) : null;
+  // Contributions use the same three categories as the product sheets.
+  // Goal handles always use 0–5. Neither view rescales the data to fill a chart.
+  const levelsByAxis = contributions && new Map(contributions.map(row => [row.axis, row.level]));
+  const showMix = !!goals && original.some(row => row.score !== null);
+  const mixTrace = showMix || !!baseline;
+  const main = mixTrace ? original : rows;
+  const reference = baseline ?? original;
   const limit = 5;
-  const scores = useLiveScores(values.map(value => value === null ? null : value / limit));
+  const normalized = (row: Profile[number]) => row.score === null ? null : row.score / limit;
+  const scores = useLiveScores(main.map(row => {
+    if (!levelsByAxis) return normalized(row);
+    const level = levelsByAxis.get(row.axis);
+    return level == null ? null : level / 2;
+  }));
+  const comparison = useLiveScores(reference.map(normalized));
+  const targets = useLiveScores(rows.map(normalized));
   const selection = active >= 0 ? ` · ${rows[active].label} seleccionado` : "";
   const hasReference = !!baseline || original !== rows && original.some(row => row.score !== null);
   const description = rows.map(({ label, score }, i) => {
+    const level = levelsByAxis?.get(rows[i].axis);
     if (goals) return `${label}: ${score === null ? "sin preferencia" : "objetivo " + score}` +
       (baseline ? ", base original " + baseline[i].score : "") +
-      (hasReference ? `, mezcla por peso ${original[i].score ?? "sin dato"}` : "");
+      (hasReference ? `, mezcla por peso ${original[i].score ?? "sin dato"}` : "") +
+      (level == null ? "" : ", " + contributionLabels[level]);
     return original === rows ? `${label}: ${score ?? "sin dato"}` : `${label}: original ${original[i].score ?? "sin dato"}, propuesta ${score ?? "sin dato"}`;
   }).join(". ");
   return <svg className="lab-live-radar" viewBox="0 0 324 234" width="324" height="234"
     data-group={group} data-limit={limit} role="img" aria-describedby={id + "-values"}
-    aria-label={`${group} · ${goals ? "Objetivo" : relative ? "Nivel de ajuste" : "Perfil sensorial"} de 0 a 5${selection}`}>
+    data-view={contributions ? "contributions" : showMix ? "weight" : undefined}
+    aria-label={`${group} · ${contributions ? "Aporte por ingrediente y objetivo" : goals ? "Objetivo" : relative ? "Nivel de ajuste" : "Perfil sensorial"} de 0 a 5${selection}`}>
     <desc id={id + "-values"}>{description}</desc>
-    {rings.map((points, i) => <polygon key={i} className="live-ring" points={points} />)}
+    {(contributions ? contributionRings : rings).map((points, i) => <polygon key={i} className="live-ring" points={points} />)}
     {rows.map(({ axis, label }, i) => {
       const { x, y } = spokes[i];
       return <g key={axis} className={i === active ? "live-axis is-active" : "live-axis"}>
@@ -131,13 +144,17 @@ export default function LabLiveRadar({ rows, original, activeAxis, group, relati
           textAnchor="middle" dominantBaseline="central">{label}</text>
       </g>;
     })}
-    <text className="live-scale" x="316" y="13" textAnchor="end" dominantBaseline="central">{goals ? "Escala" : relative ? "Nivel" : "Perfil"} 0–{limit}</text>
-    {hasReference && !baseline && <Trace scores={scores.slice(0, rows.length)} active={active} reference />}
-    <Trace scores={scores.slice(rows.length)} active={active} />
-    {baseline && <g className="live-baseline">
-      <Trace scores={scores.slice(0, rows.length)} active={-1} reference />
+    <text className="live-scale" x="316" y="13" textAnchor="end" dominantBaseline="central">{contributions ? "Meta" : goals ? "Escala" : relative ? "Nivel" : "Perfil"} 0–{limit}</text>
+    {hasReference && !mixTrace && <Trace scores={comparison} active={active} reference />}
+    <Trace scores={scores} active={active} />
+    {baseline && !contributions && <g className="live-baseline">
+      <Trace scores={comparison} active={-1} reference />
     </g>}
-    {marker && <circle className="live-goal" cx={marker[0]} cy={marker[1]} r="6" />}
+    {showMix && targets.map((target, i) => {
+      if (target === null || rows[i].score === null || blocked?.(rows[i].axis)) return null;
+      const [x, y] = point(i, target);
+      return <circle key={rows[i].axis} className="live-goal" data-target={rows[i].axis} cx={x} cy={y} r="6" />;
+    })}
     {onAdjust && <circle className="live-handle" cx={cx} cy={cy} r={21} fill="transparent"
       aria-hidden="true" onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0) return;

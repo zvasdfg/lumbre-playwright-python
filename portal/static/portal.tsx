@@ -20,7 +20,7 @@ import { PORK_RIB_OVEN_WINDOW_LABEL } from "./quick-fire-estimate";
 import type { Configuration } from "./fire-plan-model";
 import IngredientLab from "./deferred-lab";
 import FireAlmanac, { type ReadingRequest } from "./deferred-almanac";
-import { batchServings, buildShoppingList, calculateAvailableMeat, calculateFreeMeat, isSideIncluded, parseRawGrams, type MeatMode, type WeightDraft } from "./meat-portion";
+import { batchServings, buildShoppingList, calculateAvailableMeat, calculateFreeMeat, isSideIncluded, parseRawGrams, validRawGrams, type MeatMode, type WeightDraft } from "./meat-portion";
 import MeatCalculator, { type PortionDraft } from "./meat-calculator";
 import { isPortalHash, PORTAL_SECTIONS, usePortalNavigation } from "./portal-navigation";
 import "./connected-cooking.css";
@@ -134,9 +134,14 @@ export default function StaticPortal() {
   // shopping plan. Keep a matching group, its sides and whole-piece counts.
   function recipePlan(frame: Extract<Sheet, { kind: "recipe" }>) {
     const sameCut = activeCase.id === frame.recipe.id;
-    const current = sameCut && customPlan && purchase && list ? { plan: purchase, list } : undefined;
+    // A weighed sample can be smaller than one serving. Its recipe still
+    // follows that weight even when there's no group shopping list.
+    const current = sameCut && customPlan && purchase ? { plan: purchase, list } : undefined;
     if (frame.lab?.fromCalculator) return current;
     const raw = frame.lab?.mix?.rawGrams;
+    // A sub-gram trial belongs to the lab only. Preview the base recipe,
+    // never an unrelated plan that happened to be open for the same cut.
+    if (raw !== undefined && !validRawGrams(raw)) return undefined;
     const trimmed = !!frame.recipe.trimmedYield;
     if (!raw || (raw === (current?.plan.rawGrams ?? frame.recipe.recipeBatch.rawGrams)
       && (!trimmed || (current?.plan.mode === "available" && current.plan.trimmed)))) return current;
@@ -144,7 +149,7 @@ export default function StaticPortal() {
     const plan = calculateAvailableMeat(frame.recipe.id, raw, sides, sameCut ? manualGrams : undefined,
       { variant: frame.variant, trimmed });
     const scaledList = buildShoppingList(frame.recipe, plan, { withSides: sides, variant: frame.variant, extras });
-    return plan && scaledList ? { plan, list: scaledList } : current;
+    return plan ? { plan, list: scaledList } : current;
   }
   const { matches: filteredRecipes, suggestions, outsideGroup } = useMemo(
     () => searchRecipes(search, recipeFilter), [recipeFilter, search],
@@ -274,8 +279,9 @@ export default function StaticPortal() {
         const keepPlan = recipe.id === activeCase.id && customPlan && purchase && list
           && (!raw || raw === doseWeight);
         if (!keepPlan) {
-          const value = String(raw ?? recipe.recipeBatch.rawGrams);
-          setWeights(all => ({ ...all, [recipe.id]: { value, unit: "g", trimmed: !!raw && !!recipe.trimmedYield } }));
+          const useTrial = raw !== undefined && validRawGrams(raw);
+          const value = String(useTrial ? raw : recipe.recipeBatch.rawGrams);
+          setWeights(all => ({ ...all, [recipe.id]: { value, unit: "g", trimmed: useTrial && !!recipe.trimmedYield } }));
           setMeatMode("available");
           if (recipe.id !== activeCase.id) setWithSides(true);
         }
@@ -490,7 +496,7 @@ export default function StaticPortal() {
 
       <section id="planificador" aria-label="Calculador de combustible">
         <QuickFirePlanner selection={selection} plan={purchase} cookTime={recipeTimes[activeCase.recipeId]}
-          groupNeedsReview={customPlan && !purchase} available={available} mixTitle={planMix?.title}
+          groupNeedsReview={customPlan && !purchase} available={available} mix={planMix}
           onCaseChange={chooseCook} onOpenMeat={() => openCookTool("carne")}
           onOpenAdvanced={configuration => {
             setLinkedFireConfiguration(configuration);

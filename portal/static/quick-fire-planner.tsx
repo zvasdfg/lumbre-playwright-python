@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { getQuickCook, QUICK_COOK_GROUPS, QUICK_COOKS } from "../data/quick-cooks";
 import { fuelLabels, goalLabels, methodLabels, type Configuration } from "./fire-plan-model";
-import { availableSummary, formatWeight, rawDescription, type MeatPlan } from "./meat-portion";
+import { availableSummary, formatWeight, needsSeafoodCaution, rawDescription, SEAFOOD_SEASONING_CAUTION, type MeatPlan } from "./meat-portion";
 import type { RecipeVariant } from "./recipe-search";
 import {
   DEFAULT_QUICK_FIRE_EQUIPMENT, estimateQuickFire, KAMADO_FUEL_SOURCE, OFFSET_STARTUP_SOURCE,
@@ -18,7 +18,7 @@ type Props = {
   available: boolean;
   cookTime?: string;
   groupNeedsReview?: boolean;
-  mixTitle?: string;
+  mix?: { title: string; salted?: boolean };
   onCaseChange: (id: string, variant?: RecipeVariant) => void;
   onOpenMeat: () => void;
   onOpenRecipe: (id: number) => void;
@@ -32,7 +32,7 @@ const durationLabel = (hours: number) => {
   return [whole ? `${whole} h` : "", minutes % 60 ? `${minutes % 60} min` : ""].filter(Boolean).join(" ");
 };
 
-export default function QuickFirePlanner({ selection, plan, cookTime, available, groupNeedsReview, mixTitle, onCaseChange, onOpenMeat, onOpenRecipe, onOpenAdvanced }: Props) {
+export default function QuickFirePlanner({ selection, plan, cookTime, available, groupNeedsReview, mix, onCaseChange, onOpenMeat, onOpenRecipe, onOpenAdvanced }: Props) {
   const id = useId();
   const equipmentField = useRef<HTMLSelectElement>(null);
   const [equipment, setEquipment] = useState<QuickFireEquipment>(DEFAULT_QUICK_FIRE_EQUIPMENT);
@@ -95,6 +95,7 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
         <h3 id={`${id}-estimate`}>Tu estimación</h3>
         {!preparation || !profile || !result ? <p>Elige una preparación para calcular.</p> : <>
           <div aria-live="polite" aria-atomic="true" className="quick-fire-quantity">
+            {needsSeafoodCaution(preparation, mix?.salted) && <p><strong>Solo para producto crudo.</strong> {SEAFOOD_SEASONING_CAUTION}</p>}
             {result.kind === "briquettes" ? <>
               <strong>Prepara {result.kettle.total} briquetas</strong>
               <p>{result.kettle.initial} de carga inicial + {result.kettle.additions} para recargas + {result.kettle.reserve} de reserva. Referencia Weber para briquetas de su marca.</p>
@@ -136,7 +137,7 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
           </dl>
           {plan && <p className="quick-fire-note">{plan.mode === "available" ? availableSummary(plan, preparation) :
             <>Compra para {plan.guests} {plan.guests === 1 ? "persona" : "personas"}: {plan.purchaseLabel} {rawDescription(preparation)}{sameBatch ? " (tanda de referencia)" : ""}.</>}</p>}
-          {mixTitle && <p className="quick-fire-note" style={{ overflowWrap: "anywhere" }}>Mezcla en tu receta: <strong>{mixTitle}</strong></p>}
+          {mix && <p className="quick-fire-note" style={{ overflowWrap: "anywhere" }}>Mezcla en tu receta: <strong>{mix.title}</strong></p>}
           {!sameBatch && <p className="quick-fire-note">Tanda de referencia: {formatWeight(preparation.recipeBatch.rawGrams)} {rawDescription(preparation)}.
             {available && plan && <> El tiempo corresponde a la receta base, no se ajusta al peso.</>}
             {biggerBatch && (transfer ? <> Si no cabe {available ? "la carne" : "la compra"} en una tanda, <a href="#planificador-avanzado" onClick={event => {

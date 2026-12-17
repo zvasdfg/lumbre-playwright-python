@@ -109,7 +109,8 @@ export function getCookCase(id: string | null | undefined): CookCase | undefined
   return COOK_CASES.find(c => c.id === id);
 }
 
-const decimal = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 3 });
+// A centigram can require five decimal places in kilograms. Omit trailing zeros.
+const decimal = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 5 });
 export function formatWeight(grams: number): string {
   return grams < 1000 ? `${decimal.format(grams)} g` : `${decimal.format(grams / 1000)} kg`;
 }

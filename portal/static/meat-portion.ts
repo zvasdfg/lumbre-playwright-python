@@ -1,12 +1,15 @@
 import { calculateSide, formatWeight, MAX_GUESTS } from "./cook-cases.ts";
 import { DEFAULT_QUICK_COOK_ID, QUICK_COOKS, getQuickCook, type QuickCook, type QuickCookSide } from "../data/quick-cooks.ts";
 import { productionProducts } from "../data/production-products.ts";
+import { hasGramPrecision, parseGramWeight } from "../data/kitchen-measures.ts";
 
 export { formatWeight, MAX_GUESTS, PURCHASE_GUIDE, calculateSide } from "./cook-cases.ts";
 export const DEFAULT_MEAT_CUT = DEFAULT_QUICK_COOK_ID;
 export const MIN_PORTION_GRAMS = 25;
 export const MAX_PORTION_GRAMS = 1500;
+export const MIN_RAW_GRAMS = 1;
 export const MAX_RAW_GRAMS = 500_000;
+export const SEAFOOD_SEASONING_CAUTION = "Si ya está cocido, no vuelvas a asarlo. Si está crudo y viene salado, marinado o en salmuera, cocínalo sin añadir más sal ni mezcla.";
 export type WeightUnit = "kg" | "g";
 export type MeatMode = "buy" | "available";
 export type MeatContext = { variant?: "horno"; trimmed?: boolean };
@@ -14,6 +17,11 @@ export type WeightDraft = { value: string; unit: WeightUnit; trimmed?: boolean }
 
 export const MEAT_CUTS = QUICK_COOKS;
 export const getMeatCut = getQuickCook;
+
+// For these two preparations the salt/marinade control also covers cooked product.
+export function needsSeafoodCaution(cut: QuickCook, salted?: boolean) {
+  return !!salted && (cut.id === "filete-pescado" || cut.id === "camaron-limpio");
+}
 
 export function validGuestCount(guests: number) {
   return Number.isInteger(guests) && guests >= 1 && guests <= MAX_GUESTS;
@@ -27,11 +35,21 @@ export function suggestedGrams(cut: QuickCook, withSides: boolean) {
   return withSides ? cut.cookedGramsWithSides : cut.cookedGramsWithoutSides ?? 225;
 }
 
+export function validRawGrams(grams: number) {
+  return grams >= MIN_RAW_GRAMS && grams <= MAX_RAW_GRAMS && hasGramPrecision(grams);
+}
+
+// Convert only validated weights through integer centigrams. Direct division
+// can turn 1350.57 g into an invalid draft such as 1.3505699999999998 kg.
+export function rawWeightValue(grams: number, unit: WeightUnit) {
+  return String(unit === "kg" ? Math.round(grams * 100) / 100_000 : grams);
+}
+
 export function parseRawGrams({ value, unit }: WeightDraft): number | null {
   const text = value.trim().replace(",", ".");
-  if (!(unit === "kg" ? /^(?:\d+|\d*\.\d{1,3})$/ : /^\d+$/).test(text)) return null;
-  const grams = Math.round(Number(text) * (unit === "kg" ? 1000 : 1));
-  return grams > 0 && grams <= MAX_RAW_GRAMS ? grams : null;
+  if (unit === "kg" && !/^(?:\d+|\d*\.\d{1,5})$/.test(text)) return null;
+  const grams = unit === "kg" ? Math.round(Number(text) * 100_000) / 100 : parseGramWeight(text);
+  return validRawGrams(grams) ? grams : null;
 }
 
 export function meatYield(cut: QuickCook, context: MeatContext = {}) {
@@ -49,7 +67,7 @@ const roundPurchase = (grams: number) => Math.ceil(grams / 50) * 50;
 
 // All yields already exclude bones and trim. Never apply a second loss factor.
 function estimate(rawGrams: number, percent: number, portion: number, manual: boolean, group?: number) {
-  const estimatedCookedGrams = Math.floor(rawGrams * percent / 100);
+  const estimatedCookedGrams = Math.floor(Math.round(rawGrams * 100) * percent / 10_000);
   const estimatedPortions = Math.floor(estimatedCookedGrams / portion);
   const guests = group ?? estimatedPortions;
   const cookedTargetGrams = guests * portion;
@@ -93,7 +111,7 @@ export function calculateFreeMeat(cutId: string, guests: number, withSides: bool
 /** Start with the actual weight on the scale. Never round it up to a whole piece. */
 export function calculateAvailableMeat(cutId: string, rawGrams: number, withSides: boolean, manualGrams?: number, context: MeatContext = {}) {
   const cut = getMeatCut(cutId);
-  if (!cut || !Number.isInteger(rawGrams) || rawGrams < 1 || rawGrams > MAX_RAW_GRAMS
+  if (!cut || !validRawGrams(rawGrams)
     || (manualGrams !== undefined && !validManualPortion(manualGrams))) return null;
   const portion = manualGrams ?? suggestedGrams(cut, withSides);
   return {
@@ -136,11 +154,25 @@ export function isSideIncluded(cut: QuickCook, side: QuickCookSide, { withSides,
   return withSides && (!side.optional || !!extras?.[shoppingExtraKey(cut, side)]);
 }
 
+// A sample still has ingredients, even though it doesn't feed a full guest
+// and therefore has no shopping list. One mini burger uses a single bun.
+export function recipeEssentials(cut: QuickCook, plan: MeatPlan) {
+  const { recipeBatch } = cut;
+  const ingredients: ShoppingItem[] = [];
+  if (recipeBatch.burgerBun) {
+    ingredients.push({ id: "pan", label: "Pan para hamburguesa", quantity: plan.guests <= 1 ? "1 pza." : `${plan.guests} pzas.` });
+  }
+  if (recipeBatch.oilGrams) {
+    const oil = recipeBatch.oilGrams * plan.rawGrams / recipeBatch.rawGrams;
+    ingredients.push({ id: "aceite", label: "Aceite neutro", quantity: oil < 1 ? "menos de 1 g" : formatWeight(Math.round(oil)) });
+  }
+  return ingredients;
+}
+
 /** Use the existing plan as-is: never derive a new purchase from the number of portions. */
 export function buildShoppingList(cut: QuickCook, plan: MeatPlan | null, options: ShoppingOptions) {
   if (!plan || !plan.guests) return null;
   const { guests, pieces } = plan;
-  const { recipeBatch } = cut;
   const method = cut.ovenYield ? (options.variant === "horno" ? " al horno" : " ahumado") : "";
   const title = `${cut.label}${method} · ${guests} ${guests === 1 ? "persona" : "personas"}`;
   const protein = cut.purchaseCut ? ` de ${cut.purchaseCut}` : "";
@@ -151,18 +183,12 @@ export function buildShoppingList(cut: QuickCook, plan: MeatPlan | null, options
   const target = `Para servir: ${plan.cookedTargetLabel} de carne cocida comestible (${plan.cookedGramsPerPerson} g por persona)`;
 
   // Serving accompaniments are based on the group, not on the surplus of a whole piece.
-  const ingredients: ShoppingItem[] = [];
-  if (recipeBatch.burgerBun) {
-    ingredients.push({ id: "pan", label: "Pan para hamburguesa", quantity: guests === 1 ? "1 pza." : `${guests} pzas.` });
-  }
-  if (recipeBatch.oilGrams) {
-    const oil = recipeBatch.oilGrams * plan.rawGrams / recipeBatch.rawGrams;
-    ingredients.push({ id: "aceite", label: "Aceite neutro", quantity: oil < 1 ? "menos de 1 g" : formatWeight(Math.round(oil)) });
-  }
+  const ingredients = recipeEssentials(cut, plan);
   const seasoning = productionProducts.find(item => item.details.productCode === cut.productCode);
   if (options.mix) {
     const { title, dose, salted, warnings } = options.mix;
-    const usage = salted ? "Ya tiene sal o marinada. Prueba una porción cocida antes de añadir más."
+    const usage = needsSeafoodCaution(cut, salted) ? SEAFOOD_SEASONING_CAUTION
+      : salted ? "Ya tiene sal o marinada. Prueba una porción cocida antes de añadir más."
       : dose ?? "Prueba en una porción pequeña.";
     ingredients.push({ id: "sazonador", label: title, quantity: [usage, ...(warnings ?? [])].join(" ") });
   } else {

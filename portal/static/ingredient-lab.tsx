@@ -24,7 +24,7 @@ import { recipeDraft, matchesBase } from "./lab-preset-editor";
 import LabRadar from "./lab-radar";
 import { fitsScale, labSteps } from "./lab-scale";
 import LabKitchenPanel, { type KitchenTrial } from "./lab-kitchen-panel";
-import { emptyTrial, recipeSeasoning } from "./lab-kitchen";
+import { clearTrialMeasurements, emptyTrial, recipeSeasoning } from "./lab-kitchen";
 import { QUICK_COOKS } from "../data/quick-cooks";
 import type { AppliedMix } from "./recipe-sheet";
 import { LabCompareDialog, LabJournal, LabReplaceDialog, type LabVersion } from "./lab-tools";
@@ -383,13 +383,11 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   const recipeWeight = plan?.grams ?? cook?.recipeBatch.rawGrams;
   // Whole brisket is weighed before trimming; a dose needs the trimmed weight.
   const initialWeight = cook?.trimmedYield && !plan?.trimmed ? undefined : recipeWeight;
-  useEffect(() => { setTrial(undefined); }, [editorRevision, intent?.food, heat]);
+  const kitchenFood = preset?.food ?? intent?.food ?? "res";
+  useEffect(() => { setTrial(undefined); }, [editorRevision, kitchenFood, heat]);
   useEffect(() => {
     setTrial(last => last && { ...last, target: initialWeight ? String(initialWeight) : "" });
   }, [initialWeight]);
-  // A measured test only applies to that formula. A first-use estimate can
-  // be recalculated from the same food weight as the sliders move.
-  useEffect(() => { setTrial(last => last?.repeat ? undefined : last); }, [selection]);
   const application = preset && recipeSeasoning(selection, ingredients, trial, preset.food, step, preset.recipeId);
   const doseSummary = application?.dose;
   const untouched = preset && !intent?.priorities?.length && heat === preset.heat &&
@@ -615,7 +613,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
       {pending && <LabReplaceDialog current={blendTitle} backup={previous?.title} onClose={() => setPending(undefined)}
         onConfirm={() => { setPrevious(editor); loadEditor(pending.next, pending.origin, pending.warning); }} />}
       {dose && <LabKitchenPanel selection={selection} heat={heat} trial={trial} onTrialChange={setTrial} recipeId={preset?.recipeId}
-        food={preset?.food ?? intent?.food ?? "res"} step={step} onClose={() => setDose(false)} />}
+        food={kitchenFood} step={step} onClose={() => setDose(false)} />}
       {compare && <LabCompareDialog versions={versions} initial={compare} onClose={() => setCompare(undefined)} />}
       {journal && <LabJournal title={journal.title} entries={journal.tastings ?? []} intent={journal.draft?.intent}
         onSave={entries => saveTastings(journal, entries)} onClose={() => setJournalId(undefined)} />}
@@ -649,12 +647,11 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
           illustration={item => <IngredientIllustration ingredient={item} overview />}
           plate={item => <IngredientObservationPlate ingredient={item} />}
           onChange={(next, preferences) => {
+            if (!matchesBase(next, selection)) setTrial(last => last && clearTrialMeasurements(last));
             setSelection(next); setIntent(preferences); setPresetError(""); setError(""); setSaveNotice("");
             if (existingBlend) setOriginId(existingBlend.id);
           }}
-          save={<>
-            {dirty && <strong>Borrador sin guardar.</strong>}
-            <small>{storageLabel}</small>
+          nameField={<>
             <label className="experiment-objective">
               <span>Nombre de tu mezcla</span>
               <input
@@ -662,14 +659,15 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
                 minLength={3}
                 maxLength={80}
                 value={blendTitle}
-                aria-describedby="lab-alias-help"
+                aria-describedby={!aliasValid ? "lab-alias-help" : undefined}
                 aria-invalid={!aliasValid || undefined}
                 placeholder="Ej. Corteza dulce de la casa"
                 onChange={(event) => { setBlendTitle(event.target.value); setSaveNotice(""); }}
               />
             </label>
-            <small className="lab-alias-help" id="lab-alias-help">{!aliasValid ? "Escribe al menos 3 caracteres." : preset && !existingBlend
-              ? "Al guardar se abre la ficha de la mezcla. Para imprimir el platillo con tu sazonador, elige «Usar en mi receta»." : "Escribe al menos 3 caracteres."}</small>
+            {!aliasValid && <small className="lab-alias-help" id="lab-alias-help">Escribe al menos 3 caracteres.</small>}
+          </>}
+          save={<>
             {existingBlend ? <div className="lab-duplicate-actions">
               <p role="status">{profileChanged ? "Los mismos gramos están guardados" : "Esta mezcla ya está guardada"} como «{existingBlend.title}».</p>
               {profileChanged && <button type="button" className="action-red action-ink" onClick={() => updateSavedBlend(existingBlend, "profile")}>Actualizar perfil guardado</button>}
@@ -679,6 +677,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
               className="button create-protocol action-red action-ink"
               type="button"
               disabled={!hydrated || !quantitiesValid || creating || !aliasValid}
+              aria-describedby={preset ? "lab-save-help lab-storage-help" : "lab-storage-help"}
               onClick={createProtocol}
             >
               {creating
@@ -687,6 +686,8 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
             </button>}
             {error && <p className="lab-error" role="alert">{error}</p>}
             {saveNotice && <p role="status">{saveNotice}</p>}
+            {preset && !existingBlend && <small id="lab-save-help">Al guardar se abre la ficha de la mezcla. Para imprimir el platillo con tu sazonador, elige «Usar en mi receta».</small>}
+            <small id="lab-storage-help">{dirty && <strong>Borrador sin guardar. </strong>}{storageLabel}</small>
             {reference && <button type="button" className="action-red action-neutral"
               onClick={() => setCompare([reference.id, currentId])}>Comparar mezclas</button>}
           </>} />

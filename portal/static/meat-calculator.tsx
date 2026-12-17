@@ -5,8 +5,8 @@ import { productionProducts } from "../data/production-products.ts";
 import type { QuickCook } from "../data/quick-cooks.ts";
 import {
   batchServings, formatWeight, isSideIncluded, MAX_GUESTS, MAX_PORTION_GRAMS,
-  MAX_RAW_GRAMS, MEAT_CUTS, meatYield, MIN_PORTION_GRAMS, parseRawGrams, portionCount,
-  rawDescription, shoppingExtraKey, suggestedGrams, validGuestCount, validManualPortion,
+  MAX_RAW_GRAMS, MEAT_CUTS, meatYield, MIN_PORTION_GRAMS, MIN_RAW_GRAMS, parseRawGrams, portionCount,
+  rawDescription, rawWeightValue, shoppingExtraKey, suggestedGrams, validGuestCount, validManualPortion,
   type MeatMode, type MeatPlan, type ShoppingList, type WeightDraft, type WeightUnit,
 } from "./meat-portion.ts";
 import "./meat-calculator.css";
@@ -151,18 +151,18 @@ export default function MeatCalculator({
         {available ? <div className="meat-field">
           <label htmlFor="meat-weight">Peso crudo disponible{cut.boneIn ? " con hueso" : ""}</label>
           <div className="meat-weight-input">
-            <input id="meat-weight" type="text" inputMode={weight.unit === "kg" ? "decimal" : "numeric"}
-              value={weight.value} placeholder={`Ej. ${cut.recipeBatch.rawGrams / (weight.unit === "kg" ? 1000 : 1)}`}
+            <input id="meat-weight" type="text" inputMode="decimal"
+              value={weight.value} placeholder={`Ej. ${rawWeightValue(cut.recipeBatch.rawGrams, weight.unit)}`}
               aria-invalid={badWeight} aria-describedby={badWeight ? "meat-weight-error" : "meat-weight-help"}
               onChange={e => onWeightChange({ ...weight, value: e.currentTarget.value })} />
             <select id="meat-unit" aria-label="Unidad de peso" value={weight.unit} onChange={e => {
               const unit = e.currentTarget.value as WeightUnit;
-              onWeightChange({ ...weight, unit, value: grams === null ? weight.value : String(grams / (unit === "kg" ? 1000 : 1)) });
+              onWeightChange({ ...weight, unit, value: grams === null ? weight.value : rawWeightValue(grams, unit) });
             }}>
               <option value="kg">kg</option><option value="g">g</option>
             </select>
           </div>
-          {badWeight ? <p id="meat-weight-error">Escribe {weight.unit === "kg" ? `de 0.001 a ${MAX_RAW_GRAMS / 1000} kg, con hasta tres decimales` : `de 1 a ${MAX_RAW_GRAMS} g, sin decimales`}.</p> :
+          {badWeight ? <p id="meat-weight-error">Escribe de {rawWeightValue(MIN_RAW_GRAMS, weight.unit)} a {rawWeightValue(MAX_RAW_GRAMS, weight.unit)} {weight.unit}, con hasta {weight.unit === "kg" ? "cinco" : "dos"} decimales.</p> :
             <p className="meat-note" id="meat-weight-help">{cut.trimmedYield
               ? (trimmed ? "Pesa el brisket después de limpiarlo, antes de ahumar." : "Usa el peso del brisket antes de limpiarlo.")
               : cut.boneIn ? "Suma el peso de todas las piezas, incluidos los huesos."
@@ -225,7 +225,7 @@ export default function MeatCalculator({
             <p className="meat-note">
               Rendimiento estimado: {yieldInfo.percent} % del peso crudo{cut.boneIn ? ", una vez retirados los huesos" : ""}.
               {guests > 0 && result.estimatedSurplusGrams >= 10 && <> Sobrante estimado: {result.estimatedSurplusLabel} tras servir {portionCount(guests)}.</>}
-              {!guests && <> Prueba una porción menor o agrega más carne.</>}
+              {!guests && <> Puedes abrir «Ver receta» con este peso, sin acompañamientos, o ajustar la porción.</>}
             </p>
           </>}
         </div>

@@ -47,9 +47,13 @@ las auditorías oficiales y el resultado del despliegue de cada revisión están
 **Laboratorio:** el diseñador permite crear desde cero, elegir un ejemplo para
 uno de siete alimentos o tomar como base una de las 14 recetas. Desde el
 Recetario, «Personalizar sazonador» abre la misma base. Cada receta tiene
-un lote experimental propio de 100 g, no la fórmula del producto. Al editarlo,
-el trazo negro discontinuo es el original, el rojo es la mezcla actual y
-el aro marca el objetivo activo. Las barras libres siguen la lectura actual.
+un lote experimental propio de 100 g, no la fórmula del producto. Con una mezcla,
+«Por ingrediente» usa los mismos tres niveles que las fichas comerciales:
+centro, aporte secundario y aporte destacado. Varios rasgos pueden llegar al
+borde a la vez; no son intensidades ponderadas de 5. «Por peso» y las fichas
+personales muestran el promedio ponderado de la mezcla en rojo y, si hay receta,
+la base original en línea discontinua. Los aros marcan los objetivos elegidos.
+Cambiar de lectura no ajusta los gramos ni las metas.
 Para afinar un perfil sin desarmar el rub, el cálculo de preferencias positivas
 también pondera la distancia a las proporciones de partida. El control explícito
 de sal y los objetivos en cero tienen prioridad sobre esa conservación.
@@ -59,12 +63,17 @@ de sal y los objetivos en cero tienen prioridad sobre esa conservación.
 imprimirla con el platillo. El lote de 100 g no es la dosis del platillo.
 Si después abres un calculador desde esa ficha, la mezcla acompaña al corte
 y a su lista de compras. Puedes volver al sazonador original sin borrar la mezcla.
+Si el peso disponible no alcanza para una porción completa, la ficha y su
+impresión conservan ese peso para los ingredientes, el marinado y la dosis.
+Se omiten las guarniciones y se identifican los tiempos de la receta base:
+no se reducen en proporción al peso.
 
 En «Sabores» y «Picor y aromas», arrastrar una
 barra o un eje fija un objetivo independiente entre 0 y 5. «Fijar» toma el nivel
 de la mezcla, «Quitar» libera la meta y «Evitar» intenta llevarla a cero sin
-vetar ingredientes. Al crear desde cero, la línea continua representa la intención;
-la discontinua, el perfil calculado por peso. Un 5 no implica que el catálogo
+vetar ingredientes. Sin mezcla solo se dibujan los objetivos que se han fijado.
+El triángulo y «Máx.» indican el máximo estimado para cada eje con la selección
+actual. La columna Mezcla siempre usa los gramos. Un 5 no implica que el catálogo
 permita alcanzar ese valor. Ahumado 5 con Terroso 0 conserva ambos objetivos:
 se muestran los aportes residuales y la alternativa de ahumar durante la cocción.
 
@@ -73,10 +82,13 @@ Después, el diseñador redistribuye automáticamente el peso entre los componen
 aceptados. Muestra el intervalo para un eje a la vez: sus extremos no son
 simultáneos. Si se pide más picor, la pimienta negra puede ocupar hasta 50 g
 del lote, sin ampliar el límite de los chiles. Para reforzar o equilibrar el
-perfil se anticipan cambios en gramos y en sabor; «Añadir» los aplica. También se puede buscar un ingrediente por nombre o familia.
+perfil se anticipan los gramos y la lectura antes → después (diferencia);
+«Añadir» los aplica. También se puede buscar un ingrediente por nombre o familia.
 La selección de un solo componente es provisional. Con 2–12, los gramos se
 reparten en un lote de **100 g** (1 g = 1 %). El selector de báscula usa pasos
 de 1, 0.1 y 0.01 g. Las fórmulas comerciales no se usan como ejemplos.
+El nombre va antes de la lista de ingredientes y «Guardar mezcla» justo
+debajo del total, antes de calcular la dosis o ver más sugerencias.
 
 «Solo mis ingredientes» desactiva las sugerencias. «Sin sal» y «Sin picante»
 filtran por el perfil del catálogo. También se puede vetar un ingrediente concreto
@@ -97,8 +109,12 @@ y se redondea hacia abajo a la división de la báscula. Fuentes
 y criterios en `portal/static/lab-kitchen.ts` y en «¿Cómo se calculó?».
 Para otros mariscos, cocidos o salmueras no se extrapola esa proporción.
 «Repetir mi prueba» extrapola una proporción ya probada sin
-redimensionar la mezcla. Los datos de aplicación se reinician al cambiar la
-mezcla o el fuego o recargar la página.
+redimensionar la mezcla. Cambiar la fórmula invalida los pesos de la prueba
+aunque estén ocultos, pero conserva el peso objetivo y el estado del alimento.
+Cambiar el fuego o el alimento o recargar la página reinicia la prueba.
+La condición de pescado o marisco ya salado, marinado o cocido se respeta en
+ambos modos, sin recomendar otra dosis. El peso disponible acepta coma o punto
+decimal y conserva centésimas de gramo al cambiar entre gramos y kilos.
 El comparador muestra deltas B − A por ingrediente y rasgo (0–5);
 no compara áreas del radar. Picante, ahumado, herbal, cítrico y terroso se
 agrupan aparte de los cinco sabores. El perfil personal pondera por gramos. Las

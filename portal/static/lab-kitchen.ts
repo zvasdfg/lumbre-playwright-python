@@ -13,6 +13,12 @@ export type KitchenTrial = Record<WeightField, string> & {
 };
 export const emptyTrial: KitchenTrial = { blend: "", food: "", target: "" };
 
+// Measurements belong to a specific formula and cut, even when the repeat
+// fields are hidden. The target and the food's condition are independent.
+export function clearTrialMeasurements(trial: KitchenTrial): KitchenTrial {
+  return { ...trial, blend: "", food: "" };
+}
+
 export const smallDoseWarning = "La cantidad calculada es menor que la división de tu báscula. No redondees hacia arriba: usa una más precisa o calcula para una porción mayor.";
 export function repeatScaleWarning(required: number | null, step: number) {
   if (required === null || (required >= step && Math.round(required * 100) % Math.round(step * 100) === 0)) return;
@@ -159,9 +165,15 @@ export function kitchenDose(
   food = "", step = 1, recipeId?: number,
 ) {
   const weights = kitchenEstimate(selection, trial);
-  const { targetGrams, required } = weights;
+  const { targetGrams } = weights;
   const preset = labPreset(recipeId);
   const dish = trial.dish ?? (food || preset?.food || "");
+  const seafood = dish === "pescado" || dish === "mariscos";
+  // This checkbox also covers cooked seafood. A raw-weight calculation is
+  // not comparable, even if both measurements were entered before checking it.
+  const seafoodCaution = seafood && !!trial.salted;
+  const required = seafoodCaution ? null : weights.required;
+  const coverage = seafoodCaution ? null : weights.coverage;
   const shellfish = dish === "mariscos" ? trial.shellfish ?? (recipeId === 116 ? "camaron" : undefined) : undefined;
   const cuts = kitchenCuts.filter(row => row.food === dish);
   const recipeCut = cuts.find(row => row.recipeId === recipeId);
@@ -181,8 +193,9 @@ export function kitchenDose(
   const guide = initial.reason !== "weight" ? initial
     : boneIn && !reference ? { reason: "cut" } as const
     : edibleGrams === 0 ? { reason: "scale" } as const : initial;
-  const grams = trial.repeat ? (required || null) : guide.reason === "estimate" ? guide.grams : null;
-  return { ...weights, dish, shellfish, cut, cuts, meat, reference, boneIn, cutLabel, matchesRecipe, edibleGrams, guide, grams };
+  const grams = trial.salted ? null : trial.repeat ? (required || null) : guide.reason === "estimate" ? guide.grams : null;
+  return { ...weights, required, coverage, dish, seafood, seafoodCaution, shellfish, cut, cuts, meat, reference,
+    boneIn, cutLabel, matchesRecipe, edibleGrams, guide, grams };
 }
 
 // Snapshot only the trial for this cut. Re-evaluate the original ratio or
@@ -194,11 +207,11 @@ export function recipeSeasoning(
   if (!trial) return;
   const initial = kitchenDose(selection, catalog, trial, food, step, recipeId);
   if (!initial.matchesRecipe) return;
-  const salted = !trial.repeat && !!trial.salted;
+  const salted = !!trial.salted;
   const describe = (result: typeof initial) => {
     const { targetGrams, grams, guide, boneIn, batch, required } = result;
     const warnings: string[] = [];
-    const scale = trial.repeat ? repeatScaleWarning(required, step) : guide.reason === "scale" ? smallDoseWarning : undefined;
+    const scale = trial.repeat && !salted ? repeatScaleWarning(required, step) : guide.reason === "scale" ? smallDoseWarning : undefined;
     if (scale) warnings.push(scale);
     if (batch && grams && grams > batch) warnings.push(`No alcanza un solo lote de ${batch} g para todo el alimento.`);
     if (result.errors.target) warnings.push(`Sin dosis para este peso. ${result.errors.target}`);
