@@ -231,7 +231,7 @@ async def _try_small_blend(v):
     """Use only illustrative, small pantry experiments; never replicate a Lumbre blend."""
     await v.go("laboratorio")
     lab = v.page.locator("#laboratorio")
-    fire = lab.get_by_label("Primero, el fuego", exact=True)
+    fire = lab.get_by_label("Tipo de fuego", exact=True)
     await fire.wait_for(timeout=_TIMEOUT)
     number = int(v.profile["id"][1:])
     if number % 2 == 0:
@@ -287,14 +287,14 @@ async def _try_small_blend(v):
         if v.profile.get("action") == "picor" and "no mide aromas ni picor" in before.casefold():
             v.friction("blend-picor-fuera-del-radar", "Abrió la ficha de un componente, ajustó gramos y revisó el resumen. La escala relativa avisa que no mide picor; no debe leerse como una medida de intensidad al cocinar.")
     title = f"Prueba en casa {v.profile['id']}"
-    await v.step("Nombra su muestra antes de decidir si la usa", lab.get_by_label("Nombre de tu blend", exact=True).fill(title))
-    await v.step("Guarda el borrador únicamente en su sesión de prueba", lab.get_by_role("button", name="Guardar en esta sesión", exact=True).click())
+    await v.step("Nombra su muestra antes de decidir si la usa", lab.get_by_label("Nombre de tu mezcla", exact=True).fill(title))
+    await v.step("Guarda la mezcla en su navegador de prueba", lab.get_by_role("button", name="Guardar mezcla", exact=True).click())
     draft = v.page.get_by_test_id("hypothesis-print-preview")
     await expect(draft.get_by_role("heading", name=title, exact=True)).to_be_visible(timeout=_TIMEOUT)
     total = await visible_text(draft.locator(".lab-sheet-quantities tfoot"))
     v.observe("Prueba de mezcla en despensa ficticia", f"{picked[0]} y {picked[1]}; {total}. Es una muestra inventada, no un sazonador Lumbre.")
     await v.step("Cierra la ficha del borrador", v.page.get_by_role("button", name="Cerrar ficha técnica", exact=True).click())
-    local_note = await visible_text(lab.locator(".read-only-note").filter(has_text="Se conserva al recargar"))
+    local_note = await visible_text(lab.locator(".experiment-bench .read-only-note"))
     v.observe("Duración del borrador local", local_note)
     return title
 
@@ -325,7 +325,7 @@ async def blend_or_buy(v):
                   else f"Ya organizó una muestra de dos componentes y no necesita comprar un frasco de {option.weight} para esta prueba.")
         v.decision("Preparar o comprar", "Conserva su mezcla de prueba", reason)
         if profile.get("share_blend") or number % 4 == 1:
-            v.friction("blend-compartir-borrador", "La mesa indica que la mezcla se conserva al recargar esta pestaña y se elimina al cerrar la sesión. La ficha se pudo abrir; no se verificó un enlace compartible para continuar en otro dispositivo.")
+            v.friction("blend-compartir-borrador", "La ficha se pudo abrir en este navegador; no se verificó un enlace compartible para continuar en otro dispositivo.")
         return
 
     v.decision("Preparar o comprar", "Prefiere explorar el sazonador listo", f"La muestra ya requirió elegir componentes, anotar sus pesos y guardar. Para el evento prefiere la presentación de {option.weight} y revisa {option.sku}.")

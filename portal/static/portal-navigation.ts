@@ -5,7 +5,7 @@ export const PORTAL_SECTIONS = [
   ["recetas", "Recetario"],
   ["carne", "Calculador de carne"],
   ["planificador", "Calculador de combustible"],
-  ["laboratorio", "Blend Creator"],
+  ["laboratorio", "Laboratorio"],
   ["metodo", "Método"],
 ] as const;
 

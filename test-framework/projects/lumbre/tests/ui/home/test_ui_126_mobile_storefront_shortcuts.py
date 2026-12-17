@@ -13,7 +13,7 @@ STORE_TOOLS = (
     ("Recetario", "recetas"),
     ("Calculador de carne", "carne"),
     ("Calculador de combustible", "planificador"),
-    ("Blend Creator", "laboratorio"),
+    ("Laboratorio", "laboratorio"),
 )
 
 

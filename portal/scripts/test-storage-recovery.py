@@ -4,6 +4,9 @@ from playwright.sync_api import sync_playwright, expect
 import os
 
 BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:3001").rstrip("/")
+LOCAL_DENIED = """Object.defineProperty(window, 'localStorage', {
+    get() { throw new DOMException('Denied', 'SecurityError'); }
+});"""
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(**browser_launch_options())
@@ -11,7 +14,10 @@ with sync_playwright() as playwright:
         "localStorage.setItem('lumbre.fire-planner.presets.v1', '[{}]')",
         "sessionStorage.setItem('lumbre.ingredient-lab.session-blends.v1', '[{\"id\":\"SES-001\",\"title\":\"test\",\"protocol\":{\"firma\":\"test\"}}]')",
         "sessionStorage.setItem('lumbre.ingredient-lab.editor-draft.v1', '{broken')",
+        "localStorage.setItem('lumbre.ingredient-lab.session-blends.v1', '[{}]')",
+        "localStorage.setItem('lumbre.ingredient-lab.editor-draft.v1', '{broken')",
         "localStorage.setItem('lumbre.fire-planner.presets.v1', '{broken')",
+        LOCAL_DENIED,
         "Storage.prototype.getItem = () => { throw new DOMException('Denied', 'SecurityError'); }",
         "Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); }",
     ]
@@ -33,14 +39,22 @@ with sync_playwright() as playwright:
             expect(editor.get_by_test_id("fire-presets").locator("article")).to_have_count(0)
         # Exercise storage recovery after the deferred laboratory mounts too.
         page.get_by_role("navigation", name="Navegación principal", exact=True).get_by_role(
-            "link", name="Blend Creator", exact=True
+            "link", name="Laboratorio", exact=True
         ).click()
         expect(page.get_by_role("searchbox", name="Buscar componente", exact=True)).to_be_visible()
+        if scenario == LOCAL_DENIED:
+            title = page.get_by_label("Nombre de tu mezcla", exact=True)
+            title.fill("Borrador de sesión")
+            page.wait_for_function("""() =>
+                JSON.parse(sessionStorage.getItem('lumbre.ingredient-lab.editor-draft.v1'))?.title
+                    === 'Borrador de sesión'""")
+            page.reload()
+            expect(title).to_have_value("Borrador de sesión")
         if "setItem =" in scenario or "getItem =" in scenario:
             expect(page.get_by_text("El navegador no permite conservar el borrador en esta pestaña.", exact=False)).to_be_visible()
-            page.get_by_label("Nombre de tu blend", exact=True).fill("Borrador sin permisos")
-            expect(page.get_by_label("Nombre de tu blend", exact=True)).to_have_value("Borrador sin permisos")
+            page.get_by_label("Nombre de tu mezcla", exact=True).fill("Borrador sin permisos")
+            expect(page.get_by_label("Nombre de tu mezcla", exact=True)).to_have_value("Borrador sin permisos")
         assert not errors, errors
         context.close()
     browser.close()
-print("PASS: corrupt storage, denied reads and quota failures")
+print("PASS: corrupt storage, session fallback, denied reads and quota failures")

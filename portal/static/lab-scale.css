@@ -1,0 +1,64 @@
+.mix-preferences {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.lab-mixer .mix-preferences label, .mix-preferences summary {
+  min-height: 44px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  margin: 0;
+}
+.lab-mixer .mix-preferences select {
+  background: white;
+  color: inherit;
+  border: 1px solid var(--line);
+  width: auto;
+  min-height: 38px;
+  padding: 4px;
+  font: inherit;
+  font-weight: 700;
+}
+.mix-preferences details { flex: 1 1 auto; min-width: 0; }
+.lab-mixer .mix-preferences summary { font-weight: 700; justify-content: flex-end; }
+.mix-preferences summary::-webkit-details-marker { display: none; }
+.mix-preferences summary::after { content: "+"; font-size: 18px; }
+.mix-preferences [open] summary::after { content: "−"; }
+.mix-preferences [open] { flex-basis: 100%; }
+.mix-preferences [open] > div { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.lab-mixer .mix-preferences input[type=checkbox] { width: 18px; min-height: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.lab-mixer .mix-preferences p { font-size: 12px; margin: 0 0 10px; }
+.lab-mixer .mix-preferences:has(details[open]) { flex: 1 1 100%; min-width: 0; gap: 0 12px; }
+.lab-mixer .mix-exclusions { padding: 10px 0; border-top: 1px solid var(--line); }
+.lab-mixer .mix-exclusions h5 { margin: 0 0 4px; font-size: 14px; }
+.lab-mixer .mix-exclusions input[type=search] {
+  width: min(100%, 380px); min-width: 0; min-height: 44px;
+  padding: 8px; border: 1px solid var(--text-muted); border-radius: 0;
+  font: inherit; font-size: 16px; background: var(--paper); color: var(--ink);
+}
+.lab-mixer .mix-exclusions ul {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin: 8px 0; padding: 0; list-style: none;
+}
+.lab-mixer .mix-exclusions li { max-width: 100%; margin: 0; padding: 0; }
+.lab-mixer .mix-exclusions button {
+  min-height: 44px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--ink);
+  font: inherit; color: var(--ink); background: var(--paper); overflow-wrap: anywhere; cursor: pointer;
+}
+.lab-mixer .mix-banned button { background: var(--ink); color: var(--paper); }
+.lab-mixer .mix-banned button span { margin-left: 4px; font-size: 17px; }
+.lab-mixer .mix-exclusions button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lab-mixer .mix-exclusions :is(input, button):focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.lab-mixer .mix-exclusions [role=status] p { margin-top: 8px; }
+@container mixer (max-width: 325px) {
+  .mix-preferences { font-size: 12px; gap: 0 6px; }
+  .lab-mixer .mix-preferences select { min-width: 0; padding-inline: 1px; }
+  .lab-mixer .mix-preferences label, .lab-mixer .mix-preferences summary { gap: 3px; }
+}

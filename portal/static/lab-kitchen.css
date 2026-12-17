@@ -1,0 +1,37 @@
+.lab-kitchen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lab-kitchen :is(p, h3) { margin: 0; }
+.lab-kitchen h3 { font-size: 1.0625rem; line-height: 1.25; }
+.lab-kitchen section { padding-top: 12px; border-top: 1px solid var(--line); }
+.lab-kitchen :is(h3, p, summary) + p { margin-top: 6px; }
+.lab-kitchen-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.lab-kitchen-pair button { min-width: 0; padding-inline: 6px; font-size: .875rem; }
+.lab-kitchen-field { min-width: 0; }
+.lab-kitchen-pair :is(.lab-kitchen-field, label:has(select)) {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: 4px;
+  align-items: end;
+}
+.lab-kitchen-field input[aria-invalid="true"] { border-color: var(--ember); }
+.lab-kitchen-field [role="alert"] { font-size: .8125rem; }
+.lab-dialog-paper .lab-kitchen-salted { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+.lab-dialog-paper .lab-kitchen-salted input { flex: 0 0 20px; width: 20px; min-height: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+.lab-kitchen-result { padding: 10px 12px; background: var(--ink); color: var(--paper); }
+.lab-kitchen-result strong { font-size: 1rem; }
+.lab-kitchen summary { cursor: pointer; padding-block: 11px; font-weight: 700; }
+.lab-kitchen a { text-decoration: underline; text-underline-offset: .2em; }
+.lab-kitchen-clear { justify-self: start; }
+@media (max-width: 400px) {
+  .lab-kitchen-pair:not([role="group"]) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 520px) {
+  .lab-kitchen > .lab-kitchen-field { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+  .lab-kitchen > .lab-kitchen-field label { align-content: center; }
+  .lab-kitchen > .lab-kitchen-field [role="alert"] { grid-column: 2; }
+}

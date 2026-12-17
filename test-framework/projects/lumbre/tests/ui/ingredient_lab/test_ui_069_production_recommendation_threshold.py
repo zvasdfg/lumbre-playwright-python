@@ -1,5 +1,6 @@
 import pytest
 from playwright.sync_api import expect
+
 from projects.lumbre.data.cases import lab_sample_amounts
 
 pytestmark = [pytest.mark.ui, pytest.mark.regression, pytest.mark.laboratory, pytest.mark.portal]

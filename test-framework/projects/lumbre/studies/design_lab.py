@@ -1,4 +1,4 @@
-"""25 synthetic specialist reviews of Blend Creator and the Almanaque (local UI only)."""
+"""25 synthetic specialist reviews of the Laboratorio and the Almanaque (local UI only)."""
 
 import re
 
@@ -8,7 +8,7 @@ from playwright.async_api import expect
 async def _lab(v):
     await v.go("laboratorio")
     lab = v.page.locator("#laboratorio")
-    await expect(lab.get_by_label("Primero, el fuego", exact=True)).to_be_visible()
+    await expect(lab.get_by_label("Tipo de fuego", exact=True)).to_be_visible()
     return lab
 
 
@@ -17,7 +17,7 @@ def _search(lab):
 
 
 def _save(lab):
-    return lab.get_by_role("button", name="Guardar en esta sesión", exact=True)
+    return lab.get_by_role("button", name="Guardar mezcla", exact=True)
 
 
 async def _card(v, lab, key):
@@ -45,8 +45,8 @@ async def _practice_blend(v, lab):
 
 
 async def _store(v, lab, alias):
-    await v.step(f"Nombrar la prueba local «{alias}»", lab.get_by_label("Nombre de tu blend").fill(alias))
-    await v.step("Guardar únicamente en esta sesión aislada", _save(lab).click())
+    await v.step(f"Nombrar la prueba local «{alias}»", lab.get_by_label("Nombre de tu mezcla").fill(alias))
+    await v.step("Guardar la mezcla en el navegador de prueba", _save(lab).click())
     sheet = v.page.get_by_test_id("hypothesis-print-preview")
     await expect(sheet.get_by_role("heading", name=alias, exact=True)).to_be_visible()
     return sheet
@@ -130,7 +130,7 @@ async def lab_keyboard_add(v):
     card, name = await _card(v, lab, "flor_sal")
     add = card.get_by_role("button", name="Agregar", exact=True)
     await v.step("Agregar el ingrediente usando Enter", add.press("Enter"))
-    grams = lab.get_by_role("spinbutton", name=f"Gramos de {name}", exact=True)
+    grams = card.get_by_role("spinbutton", name=f"Gramos de {name} en el catálogo", exact=True)
     await expect(grams).to_be_focused()
     await v.step("Escribir los gramos sin abandonar el teclado", grams.fill("2.5"))
     v.observe("Valor enfocado al añadir", f"{await grams.get_attribute('aria-label')}; entrada {await grams.input_value()}")
@@ -148,7 +148,7 @@ async def lab_add_from_details(v):
         v.observe("Ficha del ingrediente", await guide.inner_text())
     await v.step("Agregar el ingrediente desde su ficha", dialog.get_by_role("button", name="Agregar a la fórmula", exact=True).click())
     await expect(dialog).to_have_count(0)
-    grams = lab.get_by_role("spinbutton", name=f"Gramos de {name}", exact=True)
+    grams = card.get_by_role("spinbutton", name=f"Gramos de {name} en el catálogo", exact=True)
     actual = await grams.evaluate("e=>e===document.activeElement")
     v.observe("Foco después de cerrar y agregar", f"Editor de gramos: {actual}")
     if not actual:
@@ -175,7 +175,7 @@ async def lab_overweight(v):
 async def lab_short_alias(v):
     lab = await _lab(v)
     await _practice_blend(v, lab)
-    alias = lab.get_by_label("Nombre de tu blend")
+    alias = lab.get_by_label("Nombre de tu mezcla")
     await v.step("Probar un alias de dos caracteres", alias.fill("AB"))
     await expect(_save(lab)).to_be_disabled()
     v.observe("Alias breve", f"Restricción HTML {await alias.get_attribute('minlength')} caracteres; Guardar deshabilitado.")
@@ -209,7 +209,7 @@ async def lab_duplicate_alias(v):
     await _practice_blend(v, lab)
     sheet = await _store(v, lab, first)
     await _close_sheet(v, sheet)
-    alias = lab.get_by_label("Nombre de tu blend")
+    alias = lab.get_by_label("Nombre de tu mezcla")
     await v.step("Cambiar solo el alias, sin cambiar componentes", alias.fill("Prueba local beta"))
     rename = lab.get_by_role("button", name="Renombrar ficha guardada", exact=True)
     if await rename.count():
@@ -237,7 +237,8 @@ async def lab_reload_draft(v):
     await _practice_blend(v, lab)
     sheet = await _store(v, lab, "Prueba ya guardada")
     await _close_sheet(v, sheet)
-    await v.step("Cambiar únicamente una cantidad en el editor", lab.get_by_role("spinbutton", name=re.compile(r"^Gramos de .*pimienta", re.I)).fill("9"))
+    pepper = lab.get_by_role("spinbutton", name="Gramos de pimienta negra", exact=True)
+    await v.step("Cambiar únicamente una cantidad en el editor", pepper.fill("9"))
     await v.step("Recargar con un borrador sin guardar", v.page.reload())
     lab = await _lab(v)
     await expect(lab.get_by_test_id("session-blends").get_by_text("Prueba ya guardada", exact=True)).to_be_visible()
@@ -255,7 +256,7 @@ async def lab_variant_mode(v):
     await _close_sheet(v, sheet)
     library = lab.get_by_test_id("session-blends")
     await v.step("Crear una variante desde la biblioteca", library.get_by_role("button", name="Crear variante").click())
-    alias = lab.get_by_label("Nombre de tu blend")
+    alias = lab.get_by_label("Nombre de tu mezcla")
     await expect(alias).to_have_value("Base de ensayo · variante")
     v.observe("Posición de teclado tras crear variante", await v.page.evaluate("document.activeElement?.innerText.trim().slice(0,90)"))
     if await library.get_by_role("button", name="Crear variante").evaluate("e=>e===document.activeElement"):
@@ -286,7 +287,7 @@ async def lab_sugar_guard(v):
     warning = lab.get_by_text(re.compile(r"La mezcla contiene endulzante"))
     await expect(warning).to_be_visible()
     v.observe("Advertencia en directo", await warning.inner_text())
-    await v.step("Comparar el aviso con fuego indirecto", lab.get_by_label("Primero, el fuego").select_option("indirecto"))
+    await v.step("Comparar el aviso con fuego indirecto", lab.get_by_label("Tipo de fuego").select_option("indirecto"))
     await expect(warning).to_have_count(0)
     v.observe("Advertencia en indirecto", "No se muestra el aviso específico de cocción directa.")
     v.recommend("Prefiero una advertencia que responda a mi selección en vez de un bloque genérico.", "Preservar el aviso contextual y reflejar el tipo de fuego cerca del área de edición.")
@@ -298,13 +299,13 @@ async def lab_delete_saved(v):
     name = "Ficha de descarte"
     sheet = await _store(v, lab, name)
     await _close_sheet(v, sheet)
-    await v.step("Eliminar solo la ficha ficticia de esta sesión", lab.get_by_role("button", name=f"Eliminar blend {name}").click())
+    await v.step("Eliminar solo la ficha ficticia del navegador", lab.get_by_role("button", name=f"Eliminar mezcla {name}", exact=True).click())
     await expect(lab.get_by_role("heading", name=name, exact=True)).to_have_count(0)
     undo = await lab.get_by_role("button", name=re.compile("deshacer", re.I)).count()
     v.observe("Luego de eliminar", f"Ficha retirada; controles de Deshacer: {undo}")
     if not undo:
         v.friction("lab-eliminar-sin-deshacer", "La ficha guardada se elimina con un clic sin un mecanismo visible de deshacer.")
-    v.recommend("Una ficha guardada es trabajo, aunque solo viva en esta sesión.", "Dar un aviso con Deshacer tras eliminar; mantener Eliminar como acción distinta a Abrir.")
+    v.recommend("Una ficha guardada es trabajo, aunque solo viva en este navegador.", "Dar un aviso con Deshacer tras eliminar; mantener Eliminar como acción distinta a Abrir.")
 
 
 async def _reader(v):

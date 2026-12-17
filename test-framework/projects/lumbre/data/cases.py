@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
-LAB_BATCH_GRAMS = 150
+LAB_BATCH_GRAMS = 100
 
 
 def lab_sample_amounts(ids):
-    """Synthetic QA batch: exact 150 g in hundredths, not a culinary formula."""
+    """Synthetic QA batch: exact 100 g in hundredths, not a culinary formula."""
     cents, remainder = divmod(LAB_BATCH_GRAMS * 100, len(ids))
     return {ingredient: (cents + (index < remainder)) / 100 for index, ingredient in enumerate(ids)}
 

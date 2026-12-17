@@ -1,5 +1,5 @@
 // Public laboratory: user-controlled grams only. Never ship internal formulation ratios.
-export const LAB_BATCH_MAX_GRAMS = 150;
+export const LAB_BATCH_MAX_GRAMS = 100;
 // Keep the entered string until the number is complete. A native number field
 // can discard a comma before React receives the event, turning 0,25 into 25.
 export function parseLabGrams(raw: string) {
@@ -17,7 +17,15 @@ export function labGramTotal(grams: number[]) {
   return grams.reduce((sum, g) => sum + Math.round(g * 100), 0) / 100;
 }
 
-export type LabDraft = { baseId: string; amounts: Record<string, number>; unit?: "g"; heat?: "directo" | "indirecto"; referencePolicy?: "user-v1" | "manual-v1" };
+// The tasting goal is not part of the identity of a formula. A renamed blend
+// or a change of focus must not create another copy of the same weights.
+export type LabPoint = { score: number; level: number };
+export type LabLevels = Record<string, LabPoint>;
+export type LabIntent = {
+  axis?: string; levels?: LabLevels; banned?: string[]; step?: number; food?: string;
+  before?: Record<string, number>; changedAxis?: string;
+};
+export type LabDraft = { baseId: string; amounts: Record<string, number>; unit?: "g"; heat?: "directo" | "indirecto"; referencePolicy?: "user-v1" | "manual-v1"; intent?: LabIntent };
 function amountsWithinLimit(ids: string[], amounts: unknown, unit: "g" | undefined, maximum: number): amounts is Record<string, number> {
   if (!amounts || typeof amounts !== "object" || Array.isArray(amounts)) return false;
   const entries = Object.entries(amounts);
@@ -28,7 +36,7 @@ function amountsWithinLimit(ids: string[], amounts: unknown, unit: "g" | undefin
 }
 export function validAmounts(ids: string[], amounts: unknown, unit?: "g"): amounts is Record<string, number> {
   return amountsWithinLimit(ids, amounts, unit, LAB_BATCH_MAX_GRAMS) &&
-    (unit !== "g" || Object.values(amounts).every(hasGramPrecision));
+    (unit !== "g" || (Object.values(amounts).every(hasGramPrecision) && labGramTotal(Object.values(amounts)) === LAB_BATCH_MAX_GRAMS));
 }
 // Read-only compatibility: never discard or silently rescale an older saved batch.
 export function validStoredAmounts(ids: string[], amounts: unknown, unit?: "g"): amounts is Record<string, number> {
@@ -47,15 +55,42 @@ export const styles = [
 ];
 // Legacy style IDs validate existing saved records only; they contain no recipe weights.
 export const tasteAxes = ["salado", "dulce", "acido", "amargo", "umami"];
+export const sensoryAxes = [...tasteAxes, "picante", "ahumado", "herbal", "citrico", "terroso"];
+export function readLabIntent(value: unknown, catalogIds: ReadonlySet<string>): LabIntent | undefined {
+  if (!value || typeof value !== "object") return;
+  const { axis, before, changedAxis, food } = value as LabIntent;
+  const raw = (value as LabIntent).banned;
+  const banned = Array.isArray(raw) ? [...new Set(raw.filter(id => catalogIds.has(id)))] : [];
+  const goal: LabIntent = {};
+  if (banned.length) goal.banned = banned;
+  const { step } = value as LabIntent;
+  if (step === 1 || step === .1 || step === .01) goal.step = step;
+  if (!axis || !sensoryAxes.includes(axis)) return banned.length || goal.step ? goal : undefined;
+  goal.axis = axis;
+  const { levels } = value as LabIntent;
+  if (levels && typeof levels === "object") {
+    const valid = (n: number) => Number.isFinite(n) && n >= 0 && n <= 5;
+    const entries = Object.entries(levels).filter(([key, point]) =>
+      sensoryAxes.includes(key) && point && valid(point.score) && valid(point.level) &&
+      (point.score === 0) === (point.level === 0));
+    if (entries.length) goal.levels = Object.fromEntries(entries.map(([key, { score, level }]) => [key, { score, level }]));
+  }
+  if (food && ["res", "pollo", "cerdo", "pescado", "mariscos", "cordero", "vegetales"].includes(food)) goal.food = food;
+  if (!before || typeof before !== "object") return goal;
+  const ids = Object.keys(before);
+  if (!ids.every(id => catalogIds.has(id)) || !validStoredAmounts(ids, before, "g")) return goal;
+  return { ...goal, before, ...(changedAxis && sensoryAxes.includes(changedAxis) ? { changedAxis } : {}) };
+}
 export function relativeProfile(profile: ReturnType<typeof weightedProfile>) {
   const maximum = Math.max(0, ...profile.map(row => row.value ?? 0));
   return profile.map(row => ({ ...row, value: row.value === null ? null : maximum > 0 ? row.value / maximum : 0 }));
 }
 export type LabSelection = { ids: string[]; amounts: Record<string, number>; typed?: Record<string, string> };
-export type LabEditorDraft = { selection: LabSelection; title: string; heat: "directo" | "indirecto" };
+export type LabEditorDraft = { selection: LabSelection; title: string; heat: "directo" | "indirecto"; intent?: LabIntent };
 
 export function normalizeLabSearch(text: string) {
-  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 // Search vocabulary only: aliases never participate in product matching.
@@ -74,29 +109,51 @@ const labSearchAliases: Record<string, string> = {
   ajonjoli_negro: "sésamo negro",
 };
 
-export function labSearchIndex(item: { id: string; nombre: string; familia: string }, familyName: string) {
-  const pepper = item.id.startsWith("pimienta_") ? "pimientas molidas en grano" : "";
-  return normalizeLabSearch(`${item.nombre} ${item.familia} ${familyName} ${pepper} ${labSearchAliases[item.id] ?? ""}`);
+function searchWords(text: string) {
+  return text.split(" ").filter(word => word && !["de", "del", "en"].includes(word));
+}
+
+export function createLabSearch<T extends { id: string; nombre: string; familia: string }>(
+  ingredients: readonly T[], familyLabel: (family: string) => string,
+) {
+  const index = ingredients.map(item => {
+    const pepper = item.id.startsWith("pimienta_") ? "pimientas molida molidas en grano" : "";
+    const words = searchWords(normalizeLabSearch(`${item.nombre} ${pepper} ${labSearchAliases[item.id] ?? ""}`));
+    return { item, words, family: normalizeLabSearch(item.familia), label: normalizeLabSearch(familyLabel(item.familia)) };
+  });
+  // A label like “Ajo y cebolla” names a family, not synonyms for each member.
+  const vocabulary = new Set(index.flatMap(entry => entry.words));
+  for (const { words, family, label } of index) {
+    words.push(...searchWords(`${family} ${label}`).filter(word => !vocabulary.has(word) && word !== "y" && word !== "otras"));
+  }
+  return (search: string) => {
+    const query = normalizeLabSearch(search);
+    if (!search.trim()) return [...ingredients];
+    const terms = searchWords(query);
+    if (!terms.length) return [];
+    // Keep partial input useful, but a complete word (ajo, sal) wins over longer prefixes.
+    return index.filter(({ words, family, label }) => family === query || label === query || terms.every(term =>
+      vocabulary.has(term) ? words.includes(term) : words.some(word => word.startsWith(term))
+    )).map(entry => entry.item);
+  };
 }
 
 // Equal mass is a comparison baseline, not a recipe or a dose per kg.
 // An incomplete entry or an invalid decimal must not be replaced as a blank.
-export function labStarterPreview({ ids, amounts, typed }: LabSelection, grams: number) {
+export function labStarterPreview({ ids, amounts, typed }: LabSelection) {
   const blank = ids.filter(id => Number.isNaN(amounts[id]) && !typed?.[id]);
   if (ids.length < 2 || !blank.length) return null;
-  if (!hasGramPrecision(grams) || grams <= 0) {
-    return { error: "Usa un valor mayor que cero con hasta dos decimales." };
-  }
-  const proposed = { ...amounts };
-  for (const id of blank) proposed[id] = grams;
-  const total = labGramTotal(ids.map(id => proposed[id]));
-  if (total > LAB_BATCH_MAX_GRAMS) {
-    return { error: `El lote superaría ${LAB_BATCH_MAX_GRAMS} g. Reduce la cantidad base o ajusta los gramos anotados.` };
-  }
-  if (!validAmounts(ids, proposed, "g")) {
+  const filled = ids.filter(id => !blank.includes(id)).map(id => amounts[id]);
+  if (filled.some(g => !hasGramPrecision(g) || g <= 0)) {
     return { error: "Corrige los gramos anotados antes de completar los campos vacíos." };
   }
-  return { amounts: proposed, total, count: blank.length };
+  const remaining = LAB_BATCH_MAX_GRAMS * 100 - Math.round(labGramTotal(filled) * 100);
+  if (remaining < blank.length) return { error: "Reduce los gramos anotados para dejar espacio a los ingredientes restantes." };
+  const proposed = { ...amounts };
+  blank.forEach((id, i) => {
+    proposed[id] = (Math.floor(remaining / blank.length) + Number(i < remaining % blank.length)) / 100;
+  });
+  return { amounts: proposed, total: LAB_BATCH_MAX_GRAMS, count: blank.length };
 }
 
 export function dominantTraits(item: LabIngredient) {
@@ -120,7 +177,9 @@ export function recoverLabEditorDraft(stored: unknown, catalogIds: ReadonlySet<s
     const value = selection.typed?.[id];
     return typeof value === "string" && value ? [[id, value]] : [];
   }));
+  const intent = readLabIntent(draft.intent, catalogIds);
   return {
+    ...(intent && { intent }),
     title: draft.title,
     heat: draft.heat,
     selection: {
@@ -142,15 +201,15 @@ export function toggleLabSelection(current: LabSelection, id: string, catalog: L
   return { ids, amounts: Object.fromEntries(ids.map(key => [key, key === id ? NaN : current.amounts[key]])),
     ...(Object.keys(typed).length ? { typed } : {}) };
 }
-export function weightedProfile(items: LabIngredient[], amounts: Record<string, number>) {
+export function weightedProfile(items: LabIngredient[], amounts: Record<string, number>, axes: readonly string[] = tasteAxes) {
   const total = items.reduce((sum, item) => sum + (Number.isFinite(amounts[item.id]) && amounts[item.id] > 0 ? amounts[item.id] : 0), 0);
-  return tasteAxes.map(axis => {
+  return axes.map(axis => {
     let covered = 0, weighted = 0;
     for (const item of items) {
       const value = item.perfil_sensorial[axis], grams = amounts[item.id];
       if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 5 && Number.isFinite(grams) && grams > 0) { covered += grams; weighted += value * grams; }
     }
-    return { axis, value: total > 0 && Math.abs(covered - total) < .001 ? weighted / total : null, coverage: total ? covered / total : 0 };
+    return { axis, value: total > 0 && covered === total ? weighted / total : null, coverage: total ? covered / total : 0 };
   });
 }
 export const familyGuidance: Record<string, string> = {

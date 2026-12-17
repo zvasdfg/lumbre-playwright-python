@@ -131,6 +131,7 @@ h1 em { color: var(--ember); font: inherit; }
 .ingredient-lab { padding: 120px 8vw; background: var(--surface-dark); color: var(--text-on-dark); border-top: 12px solid var(--ember); }
 .lab-intro { display: grid; grid-template-columns: 1fr 390px; gap: 70px; align-items: end; margin-bottom: 60px; }
 .lab-intro h2 { max-width: 830px; margin: 18px 0 0; font-family: var(--font-exo), sans-serif; font-size: clamp(48px, 6.5vw, 88px); font-weight: 800; font-style: italic; text-transform: uppercase; line-height: .88; letter-spacing: -.055em; }
+.lab-intro .lab-lead { max-width: 58ch; margin: 12px 0 0; color: var(--muted-on-dark); font-size: 14px; line-height: 1.5; }
 .lab-manifesto > p { color: var(--muted-on-dark); font-size: 14px; line-height: 1.75; }
 .lab-manifesto dl { display: grid; grid-template-columns: repeat(3, 1fr); margin: 28px 0 0; border-top: 1px solid #50524b; }
 .lab-manifesto dl div { padding: 16px 12px 0 0; }
@@ -225,11 +226,39 @@ h1 em { color: var(--ember); font: inherit; }
 .hypothesis-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: auto; padding-top: 16px; border-top: 1px solid #444640; }
 .hypothesis-card-footer time { color: var(--subtle-on-dark); font-size: 9px; text-transform: uppercase; }
 .hypothesis-card-footer button:where(:not(.action-red)) { border: 0; background: transparent; color: #f18a57; font-size: 9px; font-weight: 800; text-transform: uppercase; cursor: pointer; }
-.hypothesis-sheet { width: min(780px, 100%); max-width: 780px; max-height: min(90vh, 920px); overflow-y: auto; background-color: #f7f2e9; background-image: linear-gradient(rgba(94,83,68,.035) 1px, transparent 1px); background-size: 100% 24px; }
-.hypothesis-sheet-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin: -18px 36px 26px 0; padding-bottom: 16px; border-bottom: 1px solid #cec5b7; }
-.hypothesis-sheet-toolbar span { color: var(--text-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
-.hypothesis-sheet-toolbar button:where(:not(.action-red, .lab-outline)) { min-height: 38px; border: 0; background: var(--ink); padding: 0 16px; color: white; font: inherit; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; cursor: pointer; }
-.hypothesis-sheet-toolbar button:where(:not(.action-red, .lab-outline)):hover { background: var(--ember); }
+@media screen {
+  .modal.hypothesis-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    min-width: 0;
+    max-height: min(90dvh, 100dvh - 40px, 920px);
+    overflow: hidden;
+    padding: 0;
+  }
+  .hypothesis-sheet-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #cec5b7;
+    background: #f7f2e9;
+  }
+  .hypothesis-sheet-toolbar span { color: var(--text-muted); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+  .hypothesis-sheet-toolbar .modal-close { position: static; width: 44px; height: 44px; border: 1px solid #808080; }
+  .hypothesis-sheet-toolbar .modal-close:hover { border-color: var(--ember); background: var(--paper); }
+  .hypothesis-sheet-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    padding: 24px clamp(16px, 5vw, 50px) 32px;
+    background-color: #f7f2e9;
+    background-image: linear-gradient(rgba(94,83,68,.035) 1px, transparent 1px);
+    background-size: 100% 24px;
+  }
+  .hypothesis-sheet-body:focus-visible { outline: 2px solid var(--ember); outline-offset: -3px; }
+}
 .hypothesis-print-header { display: grid; grid-template-columns: 1fr minmax(210px, 42%); align-items: stretch; margin-bottom: 32px; border-top: 1px solid #8d897f; border-bottom: 1px solid #8d897f; }
 .hypothesis-print-header > div { display: flex; align-items: center; gap: 16px; padding: 12px 18px 12px 0; }
 .hypothesis-print-header img { width: 54px; height: 58px; object-fit: contain; }
@@ -242,7 +271,7 @@ h1 em { color: var(--ember); font: inherit; }
 .hypothesis-print-header dd { font-weight: 700; }
 .hypothesis-sheet h2 { margin-bottom: 4px; }
 .hypothesis-sheet-objective { display: inline-block; margin-bottom: 22px; color: var(--ember); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
-.hypothesis-sheet > p:not(.section-index) { color: #55574f; font-size: 13px; line-height: 1.7; }
+.hypothesis-sheet-body > p:not(.section-index) { color: var(--text-muted); font-size: 13px; line-height: 1.6; }
 .hypothesis-sheet h3 { margin: 25px 0 12px; font-family: var(--font-exo), sans-serif; font-size: 15px; text-transform: uppercase; }
 .production-record { display: grid; grid-template-columns: 210px 1fr; gap: 24px; align-items: center; margin: 4px 0 28px; padding: 18px; border: 1px solid #cfc5b7; background: #eee6d9; }
 .production-record img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
@@ -265,7 +294,7 @@ h1 em { color: var(--ember); font: inherit; }
 .hypothesis-components li, .hypothesis-method li { margin: 10px 0; padding-left: 5px; font-size: 11px; line-height: 1.5; }
 .hypothesis-components li strong, .hypothesis-components li span { display: block; }
 .hypothesis-components li span { margin-top: 2px; color: var(--text-muted); font-size: 9px; text-transform: uppercase; }
-.hypothesis-sheet > small { display: block; margin-top: 26px; padding-top: 16px; border-top: 1px solid #d2cec4; color: var(--text-muted); font-size: 9px; text-transform: uppercase; }
+.hypothesis-sheet-body > small { display: block; margin-top: 26px; padding-top: 16px; border-top: 1px solid #d2cec4; color: var(--text-muted); font-size: 9px; text-transform: uppercase; }
 .ingredient-sheet .ingredient-family { display: inline-block; padding: 7px 9px; background: #e4ded4; color: var(--ember); font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
 .ingredient-data-status { display: grid; grid-template-columns: repeat(3, 1fr); margin: 28px 0; border-top: 1px solid #c6c1b6; border-bottom: 1px solid #c6c1b6; }
 .ingredient-data-status div { padding: 16px 8px; }.ingredient-data-status dt { color: #777970; font-size: 8px; text-transform: uppercase; }.ingredient-data-status dd { margin: 8px 0 0; font-family: var(--font-exo), sans-serif; font-size: 22px; font-weight: 700; }
@@ -404,8 +433,8 @@ dialog.modal-backdrop::backdrop, dialog.almanac-backdrop::backdrop { background:
   .recipe-art { height: 260px; }
   footer { grid-template-columns: 1fr; }.footer-brand, footer small { grid-column: 1; }.footer-brand h2 { font-size: 38px; }
   .modal { padding: 45px 24px 28px; }
-  .hypothesis-sheet-toolbar { align-items: stretch; flex-direction: column; margin-right: 28px; }
-  .hypothesis-sheet-toolbar button { width: 100%; }
+  .hypothesis-sheet-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .hypothesis-sheet-toolbar span { grid-column: 1 / -1; }
   .hypothesis-print-header { grid-template-columns: 1fr; }
   .hypothesis-print-header dl { border-top: 1px solid #8d897f; border-left: 0; }
   .production-record { grid-template-columns: 1fr; }
@@ -432,7 +461,7 @@ dialog.modal-backdrop::backdrop, dialog.almanac-backdrop::backdrop { background:
   .hypothesis-components li,
   .hypothesis-method li,
   .formula-sources,
-  .hypothesis-print-region > small { break-inside: avoid; page-break-inside: avoid; }
+  .hypothesis-sheet-body > small { break-inside: avoid; page-break-inside: avoid; }
   .hypothesis-print-region h2,
   .hypothesis-print-region h3,
   .hypothesis-print-region h4 { break-after: avoid; page-break-after: avoid; }

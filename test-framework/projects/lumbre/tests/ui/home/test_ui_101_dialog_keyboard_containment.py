@@ -38,14 +38,14 @@ def test_dialog_keyboard_containment(portal, feature):
             trigger.focus()
             page.keyboard.press("Enter")
         else:
-            lab.add("sal_kosher")
-            expect(lab.card("sal_kosher").get_by_role("button", name="Retirar", exact=True)).to_have_attribute("aria-pressed", "true")
-            lab.add("pimienta_negra")
-            expect(lab.card("pimienta_negra").get_by_role("button", name="Retirar", exact=True)).to_have_attribute("aria-pressed", "true")
-            lab.set_grams("sal_kosher", 31)
-            lab.set_grams("pimienta_negra", 19)
-            trigger = page.get_by_role("button", name="Guardar en esta sesión", exact=True)
-            page.get_by_label("Nombre de tu blend", exact=True).fill("Accesibilidad QA")
+            for ingredient in ("sal_kosher", "pimienta_negra"):
+                lab.add(ingredient)
+                remove = lab.card(ingredient).get_by_role("button", name="Retirar", exact=True)
+                expect(remove).to_have_attribute("aria-pressed", "true")
+            lab.set_grams("sal_kosher", 62)
+            lab.set_grams("pimienta_negra", 38)
+            trigger = page.get_by_role("button", name="Guardar mezcla", exact=True)
+            page.get_by_label("Nombre de tu mezcla", exact=True).fill("Accesibilidad QA")
             trigger.focus()
             page.keyboard.press("Enter")
             # Saving the blend removes the save action. Focus returns to its
@@ -69,7 +69,7 @@ def test_dialog_keyboard_containment(portal, feature):
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
     if feature == "blend":
-        expect(page.get_by_role("button", name="Guardar en esta sesión", exact=True)).to_have_count(0)
+        expect(page.get_by_role("button", name="Guardar mezcla", exact=True)).to_have_count(0)
     expect(trigger).to_be_focused()
     assert page.evaluate("document.body.style.overflow") == original_overflow
     if page.viewport_size["width"] > 850:

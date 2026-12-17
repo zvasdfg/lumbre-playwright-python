@@ -153,12 +153,17 @@ async def radar_alternative(v):
     _, _, sheet = await open_product(v, PRODUCTS[1])
     section = sheet.get_by_role("region", name="¿Qué sabores esperar?", exact=True)
     await v.step("Desplazarse del encabezado comercial al perfil sensorial", section.scroll_into_view_if_needed(timeout=TIMEOUT))
-    names = await section.get_by_role("list", name="Aportes de sabor estimados").get_by_role("listitem").evaluate_all("es => es.map(e => [...e.children].map(n => n.textContent.trim()).join(': '))")
-    v.observe("Alternativa de texto al radar", " | ".join(names))
-    v.observe("Gráfica fuera del árbol accesible", await section.locator("svg").get_attribute("aria-hidden"))
+    for group, label in (("Sabores", "sabor"), ("Picor y aromas", "picor y aromas")):
+        rows = section.get_by_role("list", name=f"Aportes de {label} estimados", exact=True).get_by_role("listitem")
+        await expect(rows).to_have_count(5)
+        names = await rows.evaluate_all("es => es.map(e => [...e.children].map(n => n.textContent.trim()).join(': '))")
+        v.observe(f"Alternativa de texto · {group}", " | ".join(names))
+        chart = section.locator(f'svg[data-group="{group}"]')
+        await expect(chart).to_have_attribute("aria-hidden", "true")
+        v.observe(f"Gráfica fuera del árbol accesible · {group}", await chart.get_attribute("aria-hidden"))
     note = await text(section.locator("small"))
     v.observe("Límite declarado", note)
-    v.recommend("Mantener la alternativa de texto y la escala cualitativa; no convertirla en nutrición.", "Dar a la limitación de picor una posición cercana a la introducción: perfiles que buscan picante no tendrían que leer toda la gráfica.")
+    v.recommend("Mantener las dos alternativas de texto y la escala cualitativa.", "La descripción del aporte potencial debe seguir junto a las gráficas para distinguirlo de una medición de la fórmula.")
 
 
 async def dose_unknown(v):

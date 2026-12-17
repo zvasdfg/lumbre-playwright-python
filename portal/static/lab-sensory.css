@@ -1,0 +1,102 @@
+.lab-sensory, .lab-comparison {
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.lab-sensory.lab-radar :is(p, small), .lab-comparison p {
+  display: block;
+  margin: 8px 0;
+  font-size: inherit;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.lab-sensory.lab-radar p.lab-sensory-guide, .lab-comparison p.lab-comparison-summary {
+  margin: 12px 0;
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--ember);
+  color: var(--ink);
+  font-weight: 700;
+}
+.lab-sensory h4, .lab-sensory h5, .lab-comparison caption {
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+}
+.lab-sensory h4 { font-size: 16px; }
+.lab-sensory h5, .lab-comparison caption {
+  margin: 0;
+  padding: 9px 0 5px;
+  border-top: 1px solid var(--ink);
+  font-size: 14px;
+}
+.lab-sensory-groups, .lab-comparison-traits, .lab-comparison-sides {
+  margin-block: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px 24px;
+}
+.lab-sensory-groups dl, .lab-sensory-groups dd { margin: 0; }
+.lab-target-trait, .lab-sensory-guide strong { color: var(--ember); font-weight: 700; }
+.lab-target-trait .lab-trait-track > span { border-color: var(--ember); }
+.lab-sensory-guide strong { display: block; margin-bottom: 3px; font-size: 1.1em; }
+.lab-sensory.lab-radar p.lab-sensory-guide:has(strong) { font-weight: 400; }
+.lab-sensory-groups dl > div, .lab-trait-value {
+  display: grid;
+  align-items: center;
+  column-gap: 8px;
+}
+.lab-sensory-groups dl > div { grid-template-columns: 8ch minmax(0, 1fr); padding-block: 3px; }
+.lab-sensory-groups dd { text-align: right; }
+.lab-trait-value { grid-template-columns: minmax(0, 1fr) 4ch; }
+.lab-trait-track { display: block; background: #e4e4e4; }
+.lab-trait-track > span { display: block; border-top: 5px solid var(--ink); }
+.lab-sensory-groups > div { min-width: 0; break-inside: avoid; }
+.lab-sensory.lab-radar svg { max-width: 310px; margin: 4px auto 8px; }
+.lab-comparison-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lab-comparison-sides > div { padding-top: 6px; border-top: 3px solid var(--ink); }
+.lab-comparison-sides > div + div, .lab-comparison td:nth-child(3) .lab-trait-track > span { border-color: var(--ember); }
+.lab-comparison-sides span { display: block; margin-top: 3px; color: var(--text-muted); }
+.lab-comparison table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.lab-comparison :is(th, td) { padding: 6px 2px; border-bottom: 1px solid var(--line); text-align: right; }
+.lab-comparison th:first-child { width: 35%; padding-left: 0; text-align: left; }
+.lab-comparison :is(th, td):last-child { width: 23%; padding-right: 0; }
+.lab-comparison tbody th { font-weight: 400; }
+.lab-comparison :is(thead, tfoot) { font-weight: 700; }
+.lab-comparison tfoot { border-top: 2px solid var(--ink); }
+.lab-comparison-grams { margin-top: 18px; }
+.lab-comparison .lab-trait-value { grid-template-columns: minmax(0, 1fr); row-gap: 3px; }
+.lab-comparison .lab-trait-track { grid-row: 2; }
+
+@container (min-width: 490px) {
+  .lab-sensory-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 590px) {
+  .lab-comparison-traits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 260px) {
+  .lab-comparison :is(th, td) { padding-inline: 1px; font-size: 12px; }
+  .lab-comparison .lab-comparison-grams th:first-child { width: 31%; }
+  .lab-comparison .lab-comparison-grams :is(th, td):last-child { width: 25%; }
+}
+@media print {
+  /* A comparison is a body-level native dialog, not a product sheet. */
+  html:has(.lab-dialog[open] .lab-comparison), body:has(> .lab-dialog[open] .lab-comparison) {
+    width: auto; min-height: 0; overflow: visible !important;
+  }
+  body:has(> .lab-dialog[open] .lab-comparison) > :not(.lab-dialog),
+  .lab-dialog:has(.lab-comparison) :is(header button, .lab-dialog-actions, .lab-dialog-content > :not(.lab-comparison)) { display: none; }
+  body > dialog.lab-dialog[open]:has(.lab-comparison) {
+    display: block; position: static; width: auto; height: auto; padding: 0; background: white; backdrop-filter: none;
+  }
+  .lab-dialog:has(.lab-comparison) :is(header h2, .lab-comparison, .lab-comparison *) { visibility: visible !important; }
+  .lab-dialog:has(.lab-comparison) h2 { margin: 0; font-size: 16pt; }
+  .lab-sensory.lab-radar, .lab-comparison { container-type: normal; font-size: 9pt; }
+  .lab-sensory-groups, .lab-comparison-traits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lab-sensory.lab-radar svg { max-width: 60mm; }
+  .lab-comparison tr, .lab-sensory-groups, .lab-comparison-traits { break-inside: avoid; }
+  .lab-comparison caption { break-after: avoid; }
+}

@@ -13,7 +13,7 @@ from playwright.async_api import TimeoutError, async_playwright, expect
 DESTINATIONS = (
     ("Tienda", "", "#tienda .product-store-link"),
     ("Recetario", "#recetas", "#recetas [data-testid=recipe-card] button"),
-    ("Blend Creator", "#laboratorio", "#laboratorio .ingredient-lab select"),
+    ("Laboratorio", "#laboratorio", "#laboratorio .ingredient-lab select"),
 )
 
 

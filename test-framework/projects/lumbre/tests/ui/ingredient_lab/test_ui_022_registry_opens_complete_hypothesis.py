@@ -6,16 +6,16 @@ pytestmark = [pytest.mark.ui, pytest.mark.portal, pytest.mark.regression, pytest
 
 @pytest.mark.case(
     "UI-022",
-    "The session library opens a complete sheet with document ID, alias and gram quantities",
+    "The local library opens a complete sheet with document ID, alias and gram quantities",
 )
 def test_registry_opens_complete_hypothesis(lab, test_log):
     with test_log.step("Create a named blend without using the retired server registry"):
         for ingredient in ("sal_kosher", "pimienta_negra", "ajo_granulado"):
             lab.add(ingredient)
-            lab.set_grams(ingredient, 30)
+            lab.set_grams(ingredient, 40 if ingredient == "sal_kosher" else 30)
         lab.save("BIRRIA de prueba")
         lab.close_sheet()
-    with test_log.step("Reopen the saved session sheet"):
+    with test_log.step("Reopen the locally saved sheet"):
         library = lab.page.get_by_test_id("session-blends")
         library.get_by_role("button", name="Abrir ficha", exact=True).click()
         sheet = lab.page.get_by_test_id("hypothesis-print-preview")
@@ -24,5 +24,16 @@ def test_registry_opens_complete_hypothesis(lab, test_log):
         expect(sheet).to_contain_text("SES-001")
         expect(sheet).to_contain_text("Alias")
         expect(sheet.locator(".lab-sheet-quantities tbody tr")).to_have_count(3)
-        expect(sheet.locator(".lab-sheet-quantities")).not_to_contain_text("%")
-        expect(sheet.locator(".lab-radar svg")).to_be_visible()
+        expect(sheet.locator(".lab-sheet-quantities table")).not_to_contain_text("%")
+        expect(sheet.locator(".lab-sheet-quantities small")).to_contain_text("1 g = 1 %")
+        radar = sheet.locator(".lab-radar svg.lab-live-radar")
+        expect(radar).to_have_count(2)
+        for group in radar.all():
+            expect(group).to_be_visible()
+            expect(group).to_have_attribute("data-limit", "5")
+            expect(group.locator("text.live-scale")).to_have_text("Perfil 0–5")
+            expect(group.locator("text[data-axis]")).to_have_count(5)
+            expect(group.locator("polygon[data-proposal]")).to_have_count(1)
+        tastes = sheet.locator('svg.lab-live-radar[data-group="Sabores"]')
+        expect(tastes.locator("desc")).to_contain_text("Salado: 2.")
+        expect(tastes.locator("desc")).not_to_contain_text("propuesta")

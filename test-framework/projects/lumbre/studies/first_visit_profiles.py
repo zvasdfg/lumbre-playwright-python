@@ -107,7 +107,7 @@ _GOALS = {
     "blend": (
         "Explorar un ingrediente y guardar un primer blend sólo en el navegador.",
         "Abrir la ficha de un componente, añadirlo y conservar con un nombre la mezcla.",
-        "Buscar ingredientes del Blend Creator y guardar una prueba sin crear una cuenta.",
+        "Buscar ingredientes del Laboratorio y guardar una prueba sin crear una cuenta.",
         "Reconocer la diferencia entre consultar un componente y agregarlo a una mezcla guardable.",
         "Crear un pequeño lote de prueba y verificar que puede guardarse localmente.",
     ),

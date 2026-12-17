@@ -52,12 +52,16 @@ def test_lab_failed_chunk_retry(page, app_url, failure, width):
     with page.expect_request(pattern):
         page.goto(app_url + "/#laboratorio", wait_until="domcontentloaded")
     expect(page.get_by_role("status").filter(has_text="Cargando laboratorio")).to_be_visible()
+    lab = page.get_by_role("region", name="Laboratorio", exact=True)
+    heading = lab.get_by_role("heading", level=2, name="Diseña tu sazonador.", exact=True)
+    expect(heading).to_be_visible()
     reserved_height = page.locator("#laboratorio").bounding_box()["height"]
     assert pending, "The initial module request must stay pending during the loading state"
     loading = False
     for route in pending:
         fail(route)
     expect(page.get_by_role("alert")).to_contain_text("No se pudo cargar el laboratorio")
+    expect(heading).to_be_visible()
     assert blocked, "The test must actually interrupt the laboratory chunk"
     assert page.locator("#laboratorio").bounding_box()["height"] >= reserved_height - 1, (
         "A failed chunk must not collapse the reserved section and move the recovery control"
@@ -85,7 +89,8 @@ def test_lab_failed_chunk_retry(page, app_url, failure, width):
     expect(page.get_by_role("button", name="Recargar página", exact=True)).to_be_enabled()
     failing = False
     reload_from_control()
-    expect(page.locator("[data-ingredient-id]").first).to_be_attached()
+    expect(page.get_by_test_id("ingredient-card").first).to_be_attached()
+    expect(heading).to_be_visible()
     expect(page.get_by_role("alert")).to_have_count(0)
     assert recovered, "Recovery must fetch the module after the simulated outage"
     assert page.url.endswith("#laboratorio")

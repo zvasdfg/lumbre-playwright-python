@@ -39,7 +39,8 @@ def test_print_content(page, app_url, feature, request):
             "Sazonador para carne de pollo",
         )[index - 1]
         page.get_by_role("button", name=f"Ver ficha de {name}", exact=True).click()
-        tokens = [name, f"LMB-F-{index:03d}", "$99 MXN", "Al llevarlo al fuego"]
+        tokens = [name, f"LMB-F-{index:03d}", "$99 MXN", "Al llevarlo al fuego",
+                  "Sabores", "Picor y aromas", "no una medición del producto"]
     elif feature == "recipe":
         card = page.get_by_test_id("recipe-card").first
         title = card.locator("h3").inner_text()
@@ -62,7 +63,7 @@ def test_print_content(page, app_url, feature, request):
             "SES-001",
             "Cantidades para preparar tu mezcla",
             "Total del lote",
-            "150 g",
+            "100 g",
         ]
         tokens += page.locator(".lab-sheet-quantities tbody th").all_text_contents()
         tokens += page.locator(".lab-sheet-quantities tbody td").all_text_contents()
@@ -101,6 +102,10 @@ def test_print_content(page, app_url, feature, request):
     expect(mark).to_have_attribute("src", "/brand/lumbre-mark-black.png")
     expect(mark).to_be_visible()
     if feature.startswith("product"):
+        for group in ("Sabores", "Picor y aromas"):
+            chart = sheet.locator(f'svg.taste-radar[data-group="{group}"]')
+            expect(chart).to_be_visible()
+            expect(chart.locator("text[data-axis]")).to_have_count(5)
         # Product identifiers must remain searchable/copyable as one exact code.
         # Tracking can turn LMB into "L MB" in PDF text extraction on Linux fonts.
         expect(sheet.locator(".product-sheet-intro .section-index")).to_have_css(

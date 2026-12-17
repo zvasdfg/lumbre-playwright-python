@@ -12,7 +12,7 @@ pytestmark = [pytest.mark.ui, pytest.mark.regression, pytest.mark.navigation, py
         ("Método", "metodo"),
         ("Calculador de combustible", "planificador"),
         ("Recetario", "recetas"),
-        ("Blend Creator", "laboratorio"),
+        ("Laboratorio", "laboratorio"),
         ("Tienda", "tienda"),
         ("Calculador de carne", "carne"),
     ],

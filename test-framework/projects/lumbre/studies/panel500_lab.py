@@ -81,12 +81,12 @@ async def blend_start(v):
                              ("sal_mar_gruesa", "pimienta_negra"), ("sal_colima", "chile_ancho"),
                              ("sal_kosher", "azucar_morena"), ("flor_sal", "sumac")])
     if _mode(v) in ("explorador", "comparador"):
-        await v.step("Elegir el fuego para este ensayo", lab.get_by_label("Primero, el fuego", exact=True).select_option("indirecto"))
+        await v.step("Elegir el fuego para este ensayo", lab.get_by_label("Tipo de fuego", exact=True).select_option("indirecto"))
     _, name_a, qty_a = await _add(v, lab, first)
     _, name_b, qty_b = await _add(v, lab, second)
     amounts = [await qty_a.input_value(), await qty_b.input_value()]
     bench = lab.get_by_role('complementary', name="Tu mezcla")
-    starter = await lab.get_by_role('button', name=re.compile(r'sugerir|recomendar proporci|balancear|cantidades base', re.I)).count()
+    starter = await bench.get_by_role('button', name="Completar a igual peso", exact=True).count()
     v.observe("Punto de partida tras elegir dos ingredientes", f"{name_a} y {name_b}; gramos {'vacíos' if not any(amounts) else amounts}; controles visibles de cantidades base: {starter}.")
     if not any(amounts) and not starter:
         v.friction("blend-sin-punto-de-partida", "La persona puede elegir ingredientes pero necesita traer cantidades propias. El editor no ofrece iniciar con una plantilla ni con cantidades base.")
@@ -113,7 +113,7 @@ async def blend_profile(v):
     else:
         await v.step("Reducir el endulzante para una mezcla distinta", cb.fill('1'))
     after = await radar.locator('svg title').text_content()
-    await v.step("Comparar la advertencia en fuego indirecto", lab.get_by_label('Primero, el fuego').select_option('indirecto'))
+    await v.step("Comparar la advertencia en fuego indirecto", lab.get_by_label('Tipo de fuego').select_option('indirecto'))
     v.observe("Perfil y límites declarados", f"{before} → {after}; aviso directo en indirecto: {await direct_note.is_visible()}. {await radar.locator('small').inner_text()}")
     if await direct_note.is_visible():
         v.friction("blend-aviso-fuego-inconsistente", "El aviso específico de cocción directa permanece tras cambiar a indirecto.")
@@ -138,11 +138,11 @@ async def blend_variant(v):
         await _close_sheet(v, sheet)
         v.observe("Convivencia de base y variante", await lab.get_by_test_id('session-blends').get_by_role('heading').all_inner_texts())
     elif _mode(v) == "precavido":
-        await _activate(v, "Eliminar solo el ensayo ficticio", lab.get_by_role('button', name=f"Eliminar blend {alias}", exact=True))
+        await _activate(v, "Eliminar solo el ensayo ficticio", lab.get_by_role('button', name=f"Eliminar mezcla {alias}", exact=True))
         await _activate(v, "Recuperar el ensayo", lab.get_by_role('button', name="Deshacer eliminación", exact=True))
     else:
         await v.step("Recargar la pestaña tras guardar", v.page.reload(wait_until='domcontentloaded'))
-        await expect(lab.get_by_label('Primero, el fuego')).to_be_visible()
+        await expect(lab.get_by_label('Tipo de fuego')).to_be_visible()
     retained = lab.get_by_test_id('session-blends').get_by_role('heading', name=alias, exact=True)
     if not await retained.is_visible():
         v.friction("blend-base-perdida", f"No aparece la ficha {alias} después de probar continuidad.")
@@ -249,10 +249,10 @@ TASKS = {fn.__name__: fn for fn in (blend_search, blend_start, blend_profile, bl
                                   almanac_topics, almanac_read, almanac_zoom, almanac_share)}
 
 SCENARIOS = {
-    'blend_search': ('Blend Creator', 'Encontrar un ingrediente por el nombre que usa al comprarlo, antes de considerarlo para una mezcla.', 'Lenguaje regional; claridad de las fichas y filtros.'),
-    'blend_start': ('Blend Creator', 'Armar una primera mezcla a partir de dos productos disponibles en casa.', 'Carga mental y punto de partida para alguien sin receta memorizada.'),
-    'blend_profile': ('Blend Creator', 'Revisar el balance al cambiar la cantidad de un componente o el tipo de fuego.', 'Claridad de la escala sensorial y advertencias que dependen de la técnica.'),
-    'blend_variant': ('Blend Creator', 'Guardar o retomar un ensayo sin perder la fórmula original ni confundirla con un producto validado.', 'Continuidad, precisión y trazabilidad de pruebas caseras.'),
+    'blend_search': ('Laboratorio', 'Encontrar un ingrediente por el nombre que usa al comprarlo, antes de considerarlo para una mezcla.', 'Lenguaje regional; claridad de las fichas y filtros.'),
+    'blend_start': ('Laboratorio', 'Armar una primera mezcla a partir de dos productos disponibles en casa.', 'Carga mental y punto de partida para alguien sin receta memorizada.'),
+    'blend_profile': ('Laboratorio', 'Revisar el balance al cambiar la cantidad de un componente o el tipo de fuego.', 'Claridad de la escala sensorial y advertencias que dependen de la técnica.'),
+    'blend_variant': ('Laboratorio', 'Guardar o retomar un ensayo sin perder la fórmula original ni confundirla con un producto validado.', 'Continuidad, precisión y trazabilidad de pruebas caseras.'),
     'almanac_topics': ('Almanaque', 'Resolver una duda concreta de parrilla sin conocer el número de la página.', 'Descubrimiento por intención, jerga y pertinencia inmediata.'),
     'almanac_read': ('Almanaque', 'Consultar una instrucción visual y su alternativa desde una pantalla o método de lectura diferente.', 'Legibilidad, identidad editorial, acceso equivalente y avisos de seguridad.'),
     'almanac_zoom': ('Almanaque', 'Ampliar una nota técnica y pasar a una referencia vecina sin perder el modo de lectura.', 'Controles táctiles, foco, desplazamiento e interferencia de teclado.'),

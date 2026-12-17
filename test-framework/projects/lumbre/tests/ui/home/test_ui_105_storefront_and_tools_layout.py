@@ -54,7 +54,7 @@ def test_storefront_and_tools_layout(page, app_url, width, height):
     compact = width < 670 or (width <= 850 and height <= 500)
     assert columns == (1 if compact else 2 if width <= 1100 else 4), columns
     shortcuts = navigation.get_by_role("link")
-    labels = ["Recetario", "Calculador de carne", "Calculador de combustible", "Blend Creator"]
+    labels = ["Recetario", "Calculador de carne", "Calculador de combustible", "Laboratorio"]
     expected_labels = labels if width <= 850 else ["Tienda", *labels, "Método"]
     expect(shortcuts).to_have_count(len(expected_labels))
     for index, label in enumerate(expected_labels):

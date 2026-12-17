@@ -1,0 +1,82 @@
+.lab-guide {
+  margin-bottom: 24px;
+  font-size: .875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.lab-guide-body { border: 1px solid var(--paper); }
+.lab-guide-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px clamp(16px, 3vw, 42px);
+  padding: 14px clamp(12px, 2vw, 28px);
+}
+.lab-guide-controls .lab-guide-food { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; }
+.lab-guide-controls .lab-guide-food select { width: auto; flex: 1; }
+.lab-guide-food { display: grid; gap: 8px; min-width: 0; font-size: 1rem; font-weight: 700; }
+.lab-guide-food select {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border: 1px solid var(--subtle-on-dark);
+  border-radius: 0;
+  background: var(--surface-dark-raised);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  cursor: pointer;
+}
+.lab-guide-resume { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.lab-guide-resume:has([aria-expanded="true"]) { margin-bottom: 12px; }
+.lab-guide-manual {
+  justify-self: start;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.lab-guide-manual:hover { text-decoration-thickness: 2px; }
+.lab-guide .lab-mixer {
+  background: var(--paper); color: var(--ink);
+  padding: 14px clamp(12px, 2vw, 28px);
+}
+.lab-guide .mix-inline-actions { display: flex; flex-wrap: wrap; margin-top: 16px; gap: 8px; }
+.lab-guide .mix-inline-actions button { flex: 1 1 auto; }
+.lab-guide .mix-inline-actions .action-ink { flex-grow: 2; }
+.lab-guide .mix-inline-actions button:first-child:not(:disabled) { order: 3; flex-basis: 100%; }
+.lab-guide .mix-inline-actions button:disabled { display: none; }
+.lab-guide .lab-mixer :is(button,select,summary,input):focus-visible { outline-color: var(--ember); }
+/* The overview occupies the left 58% of each 3:2 observation plate. */
+.lab-guide-art { display: block; width: 46px; flex: none; aspect-ratio: .87; overflow: hidden; }
+.lab-guide-art .ingredient-observation-image { display: block; width: auto; max-width: none; height: 100%; aspect-ratio: 3 / 2; }
+
+@container mixer (max-width: 330px) {
+  .lab-guide-art { width: 31px; }
+  .lab-guide .mix-result :is(th,td):not(:first-child) { padding-left: 4px; }
+}
+@media screen and (max-width: 940px) {
+  .lab-guide-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
+  .lab-guide-controls .lab-guide-food { display: grid; gap: 6px; font-size: .875rem; }
+  .lab-guide-controls .lab-guide-food select { width: 100%; font-size: 1rem; }
+}
+@media screen and (max-width: 620px) {
+  .lab-guide-controls { grid-template-columns: 1fr; padding-block: 10px 0; gap: 6px; }
+  .lab-guide-controls .lab-guide-food { grid-template-columns: minmax(0, 1fr) minmax(120px, 42%); align-items: center; }
+  .lab-guide-controls .lab-guide-food select { padding-inline: 4px; }
+  .lab-guide-controls:has(.lab-guide-manual) { gap: 4px; }
+  .lab-guide-controls:not(:has(.lab-guide-manual)) { padding-bottom: 10px; }
+  .lab-guide-manual { font-size: .8125rem; }
+  .lab-guide-resume { gap: 4px 8px; }
+  .lab-guide .lab-mixer { padding-block: 10px; }
+}
+@media screen and (max-width: 380px) {
+  .lab-guide-resume button { font-size: .8125rem; padding-inline: 6px; }
+}
+@media print { .lab-guide { display: none; } }

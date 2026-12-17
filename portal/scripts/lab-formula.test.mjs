@@ -3,12 +3,61 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
   LAB_BATCH_MAX_GRAMS, validStoredAmounts, styles, toggleLabSelection, weightedProfile,
-  relativeProfile, validAmounts, formulaSignature, normalizeLabSearch, labSearchIndex,
+  relativeProfile, validAmounts, formulaSignature, normalizeLabSearch, createLabSearch,
   labStarterPreview, dominantTraits, recoverLabEditorDraft, parseLabGrams, labGramTotal,
 } from "../static/lab-formula.ts";
 import { familyLabel } from "../static/ingredient-family-presentation.ts";
 import { ingredientSimilarity, productionMatches } from "../static/lab-product-matches.ts";
+import "./lab-sensory.test.mjs";
+import "./lab-adjust.test.mjs";
+import "./lab-scale.test.mjs";
+import "./lab-kitchen.test.mjs";
+import { editorKey, libraryKey, openLabStorage, readTastings } from "../static/lab-storage.ts";
 import { productionProducts } from "../data/production-products.ts";
+
+function memoryStore() {
+  const data = new Map();
+  return {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key),
+  };
+}
+
+test("a stale laboratory tab never overwrites newer work in another tab", () => {
+  const host = { localStorage: memoryStore(), sessionStorage: memoryStore() };
+  const a = openLabStorage(host), b = openLabStorage(host);
+  a.write(editorKey, "newer");
+  assert.throws(() => b.write(editorKey, "older"), /Otra pestaña/);
+  assert.equal(host.localStorage.getItem(editorKey), "newer");
+  b.write(libraryKey, "notes");
+  assert.throws(() => a.write(libraryKey, "stale"));
+  assert.equal(openLabStorage(host).read(libraryKey), "notes");
+});
+
+test("a partial migration leaves the original session available for recovery", () => {
+  const local = memoryStore(), sessionStorage = memoryStore();
+  sessionStorage.setItem(libraryKey, "saved");
+  sessionStorage.setItem(editorKey, "draft");
+  const localStorage = { ...local, setItem(key, value) {
+    if (key === editorKey) throw new Error("Quota");
+    local.setItem(key, value);
+  } };
+  const fallback = openLabStorage({ localStorage, sessionStorage });
+  assert.equal(fallback.scope, "session");
+  assert.equal(fallback.read(libraryKey), "saved");
+  assert.equal(fallback.read(editorKey), "draft");
+  fallback.write(libraryKey, "saved during fallback");
+  const recovered = openLabStorage({ localStorage: local, sessionStorage });
+  assert.equal(recovered.read(libraryKey), "saved during fallback");
+  assert.equal(recovered.read(editorKey), "draft");
+});
+
+test("journal keeps valid entries without trusting malformed browser data", () => {
+  const row = { when: "2026-12-16T00:00:00Z", food: "Papas", notes: "Me gustó", repeat: "Sí" };
+  assert.deepEqual(readTastings([null, {}, row, { ...row, repeat: 1 }, { ...row, notes: [] }]), [row]);
+  assert.equal(readTastings(Array(24).fill(row)).length, 20);
+});
 
 test('MATRIX-002 every ingredient pair: weighted tastes, order independence and normalization', () => {
   const catalog = readdirSync(new URL('../data/ingredientes/', import.meta.url))
@@ -105,18 +154,33 @@ test("grams accept either decimal mark, block invalid precision and never round 
   const recovered = recoverLabEditorDraft(draft, new Set(ids)).selection;
   assert.deepEqual(recovered.typed, {a: "0,25", b: "1,235"});
   assert.deepEqual(recovered.amounts, {a: .25, b: NaN});
-  assert.equal(labStarterPreview(recovered, 1), null, "incomplete text is not a blank");
+  assert.equal(labStarterPreview(recovered), null, "incomplete text is not a blank");
   const cleared = toggleLabSelection(recovered, "b", ids.map(id => ({id})), "manual");
   assert.deepEqual(cleared.typed, {a: "0,25"});
 });
 
-test("search ignores accents and draft recovery preserves unfinished values without trusting corrupt entries", () => {
+test("ingredient search handles natural names, accents, aliases and whole words before prefixes", () => {
   assert.equal(normalizeLabSearch("  ORÉGANO  "), normalizeLabSearch("oregano"));
   assert.equal(normalizeLabSearch("LIMÓN"), normalizeLabSearch("limon"));
-  const indexes = readdirSync(new URL("../data/ingredientes/", import.meta.url))
-    .filter(file => file.endsWith(".json")).map(file => ingredient(file.slice(0, -5)))
-    .map(item => ({ id: item.id, text: labSearchIndex(item, familyLabel(item.familia)) }));
+  const catalog = readdirSync(new URL("../data/ingredientes/", import.meta.url))
+    .filter(file => file.endsWith(".json")).map(file => ingredient(file.slice(0, -5)));
+  const search = createLabSearch(catalog, familyLabel);
+  assert.deepEqual(search("   "), catalog);
+  for (const item of catalog) {
+    assert.ok(search(item.nombre).includes(item), item.nombre);
+    assert.ok(search(familyLabel(item.familia)).includes(item), item.familia);
+  }
   for (const [query, expected] of [
+    ["flor de sal", ["flor_sal"]], ["  CÁSCARA  de LIMÓN  ", ["cascara_limon"]],
+    ["cascara de limon", ["cascara_limon"]], ["granos del paraíso", ["granos_paraiso"]],
+    ["semilla de mostaza", ["semilla_mostaza"]], ["sal de Colima", ["sal_colima"]],
+    ["ajo", ["ajo_granulado", "ajo_negro"]], ["ajo negro", ["ajo_negro"]],
+    ["ajon", ["ajonjoli_blanco", "ajonjoli_negro"]], ["ajonjolí negro", ["ajonjoli_negro"]],
+    ["cebolla", ["cebolla_granulada", "cebolla_tostada"]],
+    ["Ajo y cebolla", ["ajo_granulado", "ajo_negro", "cebolla_granulada", "cebolla_tostada"]],
+    ["café", ["cafe_molido"]], ["canela", ["canela_cassia"]], ["clavo", ["clavo_olor"]],
+    ["sal", ["flor_sal", "sal_colima", "sal_kosher", "sal_mar_gruesa"]],
+    ["salv", ["salvia_seca"]], ["ajo en polvo", []], ["limón en polvo", []], ["de", []],
     ["chile DE árbol", ["chile_arbol"]], ["PIMENTON ahumado", ["paprika_ahumada"]],
     ["ajo en grano", ["ajo_granulado"]], ["piloncillo", []], ["mascabado", []],
     ["pimienta negra molida", ["pimienta_negra"]], ["pimentón dulce", ["paprika_dulce"]],
@@ -124,9 +188,11 @@ test("search ignores accents and draft recovery preserves unfinished values with
     ["hongo shiitake", ["shiitake_seco"]], ["hongos porcini", ["porcini_seco"]],
     ["sal de mar", ["sal_mar_gruesa"]], ["SÉSAMO negro", ["ajonjoli_negro"]],
   ]) {
-    const terms = normalizeLabSearch(query).split(/\s+/);
-    assert.deepEqual(indexes.filter(item => terms.every(term => item.text.includes(term))).map(item => item.id).sort(), expected);
+    assert.deepEqual(search(query).map(item => item.id).sort(), expected, query);
   }
+});
+
+test("draft recovery preserves unfinished values without trusting corrupt entries", () => {
   const catalog = new Set(["sal", "pimienta", "comino"]);
   const draft = { title: "AB", heat: "indirecto", selection: { ids: ["sal", "pimienta", "comino"], amounts: { sal: 155, pimienta: NaN, comino: -2, unknown: 99 } } };
   const recovered = recoverLabEditorDraft(JSON.parse(JSON.stringify(draft)), catalog);
@@ -196,9 +262,9 @@ test("manual explorer never invents grams or changes salt when adding/removing a
   assert.ok(Number.isNaN(added.amounts.ajo_granulado));
   assert.equal(validAmounts(added.ids, added.amounts, "g"), false);
   assert.deepEqual(toggleLabSelection(added, "ajo_granulado", catalog, "manual"), saved);
-  assert.deepEqual(labStarterPreview(added, 1), { amounts: { ...saved.amounts, ajo_granulado: 1 }, count: 1, total: 101 });
+  assert.match(labStarterPreview(added).error, /Reduce los gramos/);
   assert.ok(Number.isNaN(added.amounts.ajo_granulado), "Preview leaves the draft unchanged");
-  assert.equal(labStarterPreview(saved, 1), null);
+  assert.equal(labStarterPreview(saved), null);
   assert.deepEqual(dominantTraits(ingredient("chile_arbol")), ["picante"]);
   assert.deepEqual(dominantTraits(ingredient("cascara_limon")), ["cítrico"]);
   assert.deepEqual(dominantTraits(ingredient("pimienta_negra")), []);
@@ -217,39 +283,38 @@ test("all ingredients stay blank on selection and preserve unrelated manual amou
     }
   }
   const filled = { ids: ["sal_kosher", "comino"], amounts: { sal_kosher: 17, comino: 23 } };
-  assert.equal(validAmounts(filled.ids, filled.amounts, "g"), true);
+  assert.equal(validAmounts(filled.ids, filled.amounts, "g"), false);
   assert.deepEqual(toggleLabSelection(filled, "not-in-catalog", catalog, "manual"), filled);
 });
 test("legacy style identifiers retain validation without any automatic recipe allocation", () => {
   assert.deepEqual(styles.filter(style => style.heats.includes("directo")).map(style => style.id), ["salt-pepper", "manual"]);
   assert.equal(styles.filter(style => style.heats.includes("indirecto")).length, 4);
   assert.equal(validAmounts(["a", "b"], { a: 75, b: 75.01 }, "g"), false);
-  assert.equal(validAmounts(["a", "b"], { a: 75, b: 75 }, "g"), true);
+  assert.equal(validAmounts(["a", "b"], { a: 75, b: 25 }, "g"), true);
   assert.notEqual(formulaSignature("res", { baseId: "manual", amounts: { a: 1, b: 2 }, referencePolicy: "manual-v1" }),
     formulaSignature("res", { baseId: "manual", amounts: { a: 1, b: 2 }, referencePolicy: "user-v1" }));
 });
 
-test("manual batches accept 150 g, reject excess, and preserve existing smaller drafts", () => {
-  assert.equal(LAB_BATCH_MAX_GRAMS, 150);
+test("manual batches total exactly 100 g and preserve entered weights", () => {
+  assert.equal(LAB_BATCH_MAX_GRAMS, 100);
   for (const count of [2, 3, 6, 12]) {
     const ids = Array.from({length: count}, (_, i) => `ingredient-${i}`);
     const blank = { ids, amounts: Object.fromEntries(ids.map(id => [id, NaN])) };
-    assert.equal(labStarterPreview(blank, 1).total, count);
-    assert.equal(labStarterPreview(blank, LAB_BATCH_MAX_GRAMS / count).total, LAB_BATCH_MAX_GRAMS);
-    assert.ok(labStarterPreview(blank, LAB_BATCH_MAX_GRAMS / count + .01).error);
-    const cents = Math.floor(15000 / count), remainder = 15000 % count;
+    assert.equal(labStarterPreview(blank).total, 100);
+    const cents = Math.floor(10000 / count), remainder = 10000 % count;
     const amounts = Object.fromEntries(ids.map((id, i) => [id, (cents + (i < remainder ? 1 : 0)) / 100]));
+    assert.deepEqual(labStarterPreview(blank).amounts, amounts);
     assert.equal(validAmounts(ids, amounts, "g"), true);
     assert.equal(validAmounts(ids, {...amounts, [ids[0]]: amounts[ids[0]] + .01}, "g"), false);
     assert.equal(validAmounts(ids, JSON.parse(JSON.stringify(amounts)), "g"), true);
   }
   const previous = {a: 75, b: 75};
   const partial = a => ({ ids: ["a", "b"], amounts: { a, b: NaN } });
-  assert.equal(labStarterPreview({ ids: ["a"], amounts: { a: NaN } }, 1), null);
-  for (const invalid of [0, -2, Infinity, NaN, .001]) assert.ok(labStarterPreview(partial(1), invalid).error);
-  for (const entered of [0, -1, Infinity, 149.9905, 150, 200]) assert.ok(labStarterPreview(partial(entered), .01).error);
-  assert.deepEqual(labStarterPreview(partial(149.99), .01), { amounts: { a: 149.99, b: .01 }, count: 1, total: 150 });
-  assert.equal(validAmounts(["a", "b"], previous, "g"), true);
+  assert.equal(labStarterPreview({ ids: ["a"], amounts: { a: NaN } }), null);
+  for (const entered of [0, -1, Infinity, .001, 100, 150, 200]) assert.ok(labStarterPreview(partial(entered)).error);
+  assert.deepEqual(labStarterPreview(partial(99.99)), { amounts: { a: 99.99, b: .01 }, count: 1, total: 100 });
+  assert.equal(validAmounts(["a", "b"], previous, "g"), false);
+  assert.equal(validStoredAmounts(["a", "b"], previous, "g"), true);
   assert.deepEqual(previous, {a: 75, b: 75});
   assert.equal(validAmounts(["a", "b"], {a: 150, b: .01}, "g"), false);
   assert.equal(validAmounts(["a", "b"], {a: 151, b: 1}, "g"), false);

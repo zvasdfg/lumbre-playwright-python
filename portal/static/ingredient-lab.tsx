@@ -16,10 +16,19 @@ import { buildExpectedProfile, buildFormulaEvidence } from "../data/flavor-formu
 import type { ExperimentProtocol, Ingredient } from "../data/ingredients";
 import {
   LAB_BATCH_MAX_GRAMS, styles, toggleLabSelection, familyGuidance, validAmounts,
-  validStoredAmounts, formulaSignature, normalizeLabSearch, labSearchIndex, parseLabGrams, hasGramPrecision, labGramTotal,
-  labStarterPreview, dominantTraits, recoverLabEditorDraft, type LabDraft, type LabSelection,
+  validStoredAmounts, formulaSignature, normalizeLabSearch, createLabSearch, parseLabGrams, hasGramPrecision, labGramTotal,
+  labStarterPreview, dominantTraits, recoverLabEditorDraft, readLabIntent, type LabIntent, type LabDraft, type LabSelection, type LabEditorDraft,
 } from "./lab-formula";
 import LabRadar from "./lab-radar";
+import LabGuide from "./lab-guide";
+import { describeIntent } from "./lab-sensory";
+import LabAdjustPanel from "./lab-adjust-panel";
+import { fitsScale, labSteps, toBatch } from "./lab-scale";
+import type { BalanceOptions } from "./lab-adjust";
+import LabKitchenPanel, { type KitchenTrial } from "./lab-kitchen-panel";
+import { LabCompareDialog, LabJournal, LabSwap, LabReplaceDialog, type LabVersion } from "./lab-tools";
+import { openLabStorage, libraryKey, editorKey, readTastings, type LabStorage, type LabTasting } from "./lab-storage";
+import LabHeading from "./lab-heading";
 import { productionMatches } from "./lab-product-matches";
 import "./lab-formula.css";
 
@@ -27,7 +36,7 @@ const families = orderIngredientFamilies(ingredientFamilies);
 const ingredientIds = new Set(ingredients.map(item => item.id));
 // A fifth of the public teaching exercise in plate 017. The catalog has
 // granulated garlic and onion instead of the original powders.
-const practiceGrams = { sal_mar_gruesa: 8, pimienta_negra: 4, ajo_granulado: 3, cebolla_granulada: 3, comino: 2 };
+const practiceGrams = { sal_mar_gruesa: 40, pimienta_negra: 20, ajo_granulado: 15, cebolla_granulada: 15, comino: 10 };
 const ProductSheet = lazy(() => importWithRecovery("product-sheet", () => import("./product-sheet")));
 const inkFilterId = ({ ink, swatch }: (typeof ingredientTones)[string]) =>
   `ingredient-ink-${ink.slice(1).toLowerCase()}-${swatch.slice(1).toLowerCase()}`;
@@ -113,10 +122,9 @@ type SessionBlend = {
   title: string;
   protocol: ExperimentProtocol;
   draft?: LabDraft;
+  tastings?: LabTasting[];
 };
 
-const SESSION_BLEND_STORAGE_KEY = "lumbre.ingredient-lab.session-blends.v1";
-const EDITOR_DRAFT_STORAGE_KEY = "lumbre.ingredient-lab.editor-draft.v1";
 const SESSION_BLEND_LIMIT = 20;
 const formatGrams = (value: number) => value.toLocaleString("es-MX", { maximumFractionDigits: 20 });
 
@@ -153,8 +161,7 @@ function LabStarter({ selection, items, onApply }: {
   items: Ingredient[];
   onApply: (amounts: LabSelection["amounts"]) => void;
 }) {
-  const [grams, setGrams] = useState("1");
-  const preview = labStarterPreview(selection, parseLabGrams(grams));
+  const preview = labStarterPreview(selection);
   if (!preview) return null;
   const traits = items.flatMap(item => {
     const dominant = dominantTraits(item);
@@ -162,20 +169,15 @@ function LabStarter({ selection, items, onApply }: {
   });
   return <div className="lab-starter">
     <strong>Completa los gramos que faltan</strong>
-    <p>Solo los campos vacíos reciben el mismo peso. El radar considera toda la mezcla. No es una fórmula comercial.</p>
+    <p>Reparte lo que falta para 100 g entre los campos vacíos, con una diferencia máxima de 0.01 g.</p>
     {traits.length > 0 && <p>Rasgos intensos según el catálogo: {traits.join(" · ")}.</p>}
-    <label className="lab-quantity">
-      <span>Gramos por campo vacío</span>
-      <GramInput id="lab-starter-grams" name="Gramos por campo vacío" value={grams}
-        onChange={setGrams} description="lab-starter-preview" />
-    </label>
     <p id="lab-starter-preview" aria-live="polite">
       {preview.amounts
         ? `${preview.count} ${preview.count === 1 ? "campo vacío" : "campos vacíos"} · Total previsto: ${formatGrams(preview.total)} g. Se conserva lo que anotaste.`
         : preview.error}
     </p>
     <button className="lab-secondary-action" type="button" disabled={!preview.amounts}
-      onClick={() => { if (preview.amounts) onApply(preview.amounts); }}>Usar cantidades base</button>
+      onClick={() => { if (preview.amounts) onApply(preview.amounts); }}>Completar a igual peso</button>
   </div>;
 }
 
@@ -192,9 +194,8 @@ const objectives = [
   "Fuego indirecto · Fórmula propia",
 ];
 
-function readSessionBlends(): SessionBlend[] {
+function readSessionBlends(stored: string | null): SessionBlend[] {
   try {
-    const stored = window.sessionStorage.getItem(SESSION_BLEND_STORAGE_KEY);
     if (!stored) return [];
     const parsed: unknown = JSON.parse(stored);
     if (!Array.isArray(parsed)) throw new Error("Session blend storage is not a collection");
@@ -210,14 +211,14 @@ function readSessionBlends(): SessionBlend[] {
       if (!/^SES-\d+$/.test(stored.id) || stored.title.length < 3 || stored.title.length > 80 ||
         !objectives.includes(stored.protocol.objetivo) || !Array.isArray(stored.protocol.componentes)) return [];
       const ids = stored.protocol.componentes.map(component => component?.id);
-      const components = ingredients.filter(component => ids.includes(component.id));
+      const components = [...new Set(ids)].map(id => ingredients.find(item => item.id === id)).filter(item => item !== undefined);
       if (components.length < 2 || components.length > 12 || components.length !== ids.length) return [];
-      const draft = stored.draft;
+      const draft = stored.draft && { ...stored.draft, intent: readLabIntent(stored.draft.intent, ingredientIds) };
       if (draft && (!styles.some(style => style.id === draft.baseId) || !validStoredAmounts(ids, draft.amounts, draft.unit) || (draft.unit !== undefined && draft.unit !== "g") || (draft.unit === "g" && !styles.find(style => style.id === draft.baseId)?.heats.includes(draft.heat ?? "")))) return [];
       const signature = draft ? formulaSignature(stored.protocol.objetivo, draft) : `SESSION:${stored.protocol.objetivo}:${[...ids].sort().join("+")}`;
       const rebuilt = buildSessionProtocol(stored.id, signature, components, stored.protocol.objetivo, draft);
       if (typeof stored.protocol.creado_en !== "string" || !Number.isFinite(Date.parse(stored.protocol.creado_en))) return [];
-      return [{ id: stored.id, title: stored.title, draft, protocol: { ...rebuilt, creado_en: stored.protocol.creado_en } }];
+      return [{ id: stored.id, title: stored.title, draft, tastings: readTastings(stored.tastings), protocol: { ...rebuilt, creado_en: stored.protocol.creado_en } }];
     });
   } catch {
     return [];
@@ -311,13 +312,13 @@ function formulaNameLabel(name: string) {
 
 const hypotheses = productionProducts.map(product => productionArchiveRecord({ ...product, active: true, createdAt: "2026-09-30T00:00:00Z" }));
 
-export type BlendCreatorProps = {
+export type IngredientLabProps = {
   cookContextLabel?: string;
   cookContextActions?: ReactNode;
   onOpenCookRecipe: (id: number) => void;
 };
 
-export default function IngredientLab({ cookContextLabel, cookContextActions, onOpenCookRecipe }: BlendCreatorProps) {
+export default function IngredientLab({ cookContextLabel, cookContextActions, onOpenCookRecipe }: IngredientLabProps) {
   const loading = false;
   const loadingHypotheses = false;
   const hypothesisError = "";
@@ -355,7 +356,25 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   const [creating, setCreating] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [draftStorageAvailable, setDraftStorageAvailable] = useState(true);
-  const draftReadsAvailable = useRef(true);
+  const storage = useRef<LabStorage | null>(null);
+  const [previous, setPrevious] = useState<LabEditorDraft>();
+  const [guideRevision, setGuideRevision] = useState(0);
+  const [pending, setPending] = useState<{ next: LabEditorDraft; origin?: string; warning?: string; settings?: BalanceOptions }>();
+  const [compare, setCompare] = useState<[string, string]>();
+  const [swapping, setSwapping] = useState(false);
+  const [intent, setIntent] = useState<LabIntent>();
+  const [tool, setTool] = useState<{ name: "adjust" | "kitchen"; filters?: boolean }>();
+  const [applied, setApplied] = useState<{ selection: LabSelection; settings: BalanceOptions }>();
+  const settings = applied?.selection === selection ? applied.settings : intent?.banned?.length ? { banned: intent.banned } : undefined;
+  const step = settings?.step ?? (intent?.step && fitsScale(selection, intent.step)
+    ? intent.step : labSteps.find(unit => fitsScale(selection, unit)) ?? 0.01);
+  const [trial, setTrial] = useState<KitchenTrial>();
+  const [undo, setUndo] = useState<{ selection: LabSelection; intent?: LabIntent; settings?: BalanceOptions; result: LabSelection; label: string }>();
+  // Never carry an application rate over to a different recipe or fire.
+  useEffect(() => { setTrial(undefined); }, [selection, heat]);
+  const [originId, setOriginId] = useState<string>();
+  const [journalId, setJournalId] = useState<string>();
+  const journal = sessionBlends.find(item => item.id === journalId);
   const [error, setError] = useState("");
   const [libraryError, setLibraryError] = useState("");
   const [saveNotice, setSaveNotice] = useState("");
@@ -368,20 +387,20 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      setSessionBlends(readSessionBlends());
-      let raw: string | null = null;
-      try {
-        raw = window.sessionStorage.getItem(EDITOR_DRAFT_STORAGE_KEY);
-      } catch {
-        draftReadsAvailable.current = false;
-      }
+      storage.current = openLabStorage(window);
+      setSessionBlends(readSessionBlends(storage.current.read(libraryKey)));
+      const raw = storage.current.read(editorKey);
       try {
         if (raw) {
-          const recovered = recoverLabEditorDraft(JSON.parse(raw), ingredientIds);
+          const parsed = JSON.parse(raw);
+          const recovered = recoverLabEditorDraft(parsed, ingredientIds);
           if (recovered) {
             setSelection(recovered.selection);
             setBlendTitle(recovered.title);
             setHeat(recovered.heat);
+            setIntent(recovered.intent);
+            setPrevious(recoverLabEditorDraft(parsed.previous, ingredientIds));
+            if (typeof parsed.originId === "string") setOriginId(parsed.originId);
           }
         }
       } catch {
@@ -395,20 +414,15 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   useEffect(() => {
     if (!hydrated) return;
     try {
-      window.sessionStorage.setItem(EDITOR_DRAFT_STORAGE_KEY, JSON.stringify({ selection, heat, title: blendTitle }));
-      setDraftStorageAvailable(draftReadsAvailable.current);
+      storage.current!.write(editorKey, JSON.stringify({ selection, heat, title: blendTitle, intent, previous, originId }));
+      setDraftStorageAvailable(true);
     } catch {
       setDraftStorageAvailable(false);
     }
-  }, [hydrated, selection, heat, blendTitle]);
+  }, [hydrated, selection, heat, blendTitle, intent, previous, originId]);
 
-  const searchMatches = useMemo(() => {
-    const terms = normalizeLabSearch(search).split(/\s+/).filter(Boolean);
-    return ingredients.filter((ingredient) => {
-      const indexed = labSearchIndex(ingredient, familyLabel(ingredient.familia));
-      return terms.every(term => indexed.includes(term));
-    });
-  }, [search]);
+  const searchIngredients = useMemo(() => createLabSearch(ingredients, familyLabel), []);
+  const searchMatches = useMemo(() => searchIngredients(search), [searchIngredients, search]);
   const filteredIngredients = useMemo(() => searchMatches.filter(ingredient => family === "todas" || ingredient.familia === family), [family, searchMatches]);
   const familyHidesMatches = family !== "todas" && searchMatches.length > 0 && filteredIngredients.length === 0;
   // Related ingredients are not synonyms. Only offer to browse the family;
@@ -456,23 +470,37 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   const badDecimal = selectedIds.some(id => !hasGramPrecision(amounts[id]) && (!Number.isNaN(amounts[id]) || selection.typed?.[id]));
   const batchGrams = labGramTotal(Object.values(currentAmounts).filter(grams => Number.isFinite(grams) && grams > 0));
   const excessGrams = batchGrams - LAB_BATCH_MAX_GRAMS;
+  const normalized = !quantitiesValid && !badDecimal ? toBatch(selection) : null;
   const batchStatus = badDecimal ? "Anota una cantidad mayor que cero con hasta dos decimales por ingrediente. Puedes usar coma o punto."
     : excessGrams > 0
     ? `Lote: ${formatGrams(batchGrams)} / ${LAB_BATCH_MAX_GRAMS} g. Reduce ${formatGrams(Math.round(excessGrams * 100) / 100)} g para guardar.`
-    : quantitiesValid ? `Lote: ${formatGrams(batchGrams)} / ${LAB_BATCH_MAX_GRAMS} g. No es la dosis para una porción.`
+    : quantitiesValid ? `Lote: ${formatGrams(batchGrams)} / ${LAB_BATCH_MAX_GRAMS} g. Cada gramo equivale al 1 % de la mezcla.`
     : selectedIds.length === 0 ? "Agrega ingredientes para empezar."
     : selectedIds.length === 1 ? "Agrega al menos otro ingrediente."
     : Object.values(currentAmounts).some(grams => !Number.isFinite(grams) || grams <= 0)
     ? "Anota una cantidad mayor que cero para cada ingrediente."
+    : excessGrams < 0 ? `Lote: ${formatGrams(batchGrams)} / 100 g. Faltan ${formatGrams(Math.round(-excessGrams * 100) / 100)} g para guardar.`
     : "Revisa las cantidades para tu tipo de cocción.";
   const title = blendTitle.trim();
   const aliasValid = title.length >= 3 && title.length <= 80;
-  const draft = quantitiesValid ? { baseId, amounts: currentAmounts, unit: "g", heat, referencePolicy: "manual-v1" } as const : null;
+  const draft = quantitiesValid ? { baseId, amounts: currentAmounts, unit: "g", heat, referencePolicy: "manual-v1", intent } as const : null;
+  const focus = draft && describeIntent(ingredients, currentAmounts, intent);
   const signature = draft && formulaSignature(objective, draft);
   const existingBlend = signature ? sessionBlends.find(blend => blend.protocol.firma === signature) : undefined;
+  const editor = { selection, heat, title: blendTitle, intent };
+  const dirty = selectedIds.length > 0 && (!existingBlend || title !== existingBlend.title);
+  const versions: LabVersion[] = sessionBlends.flatMap(({ id, title, draft }) =>
+    draft?.unit === "g" && draft.heat ? [{ id, title, amounts: draft.amounts, heat: draft.heat, intent: draft.intent }] : []);
+  if (draft && !existingBlend) versions.push({ id: "editor", title: title || "Sin nombre", heat, amounts: currentAmounts, intent });
+  const currentId = existingBlend?.id ?? "editor";
+  const reference = versions.find(v => v.id === originId && v.id !== currentId) ?? versions.find(v => v.id !== currentId);
+  const storageLabel = storage.current?.scope === "session"
+    ? "Solo en esta pestaña hasta cerrarla: el navegador no permite guardar entre visitas."
+    : "En este navegador, sin cuenta. Si borras los datos del sitio, perderás las mezclas y sus notas.";
 
   function toggleIngredient(id: string, fromBench = false) {
     const index = selectedIds.indexOf(id);
+    if (index !== -1 && selectedIds.length === 1) setIntent(undefined);
     if (index !== -1) {
       setRemovedIngredient({ id, index, amount: amounts[id], typed: selection.typed?.[id], fromBench });
       if (fromBench) restoreBenchFocus.current = true;
@@ -493,7 +521,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
   function undoIngredientRemoval() {
     const removed = removedIngredient;
     if (!removed || selectedIds.length >= 12 || selectedIds.includes(removed.id)) return;
-    pendingQuantity.current = removed.id;
+    pendingQuantity.current = removed.fromBench ? "bench:" + removed.id : removed.id;
     setSelection(current => ({
       ids: [...current.ids.slice(0, removed.index), removed.id, ...current.ids.slice(removed.index)],
       amounts: { ...current.amounts, [removed.id]: removed.amount },
@@ -511,15 +539,13 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
     node.scrollIntoView({ behavior: "instant", block });
   }
 
-  function focusQuantity(id: string) {
-    focusEditor(document.getElementById(`lab-grams-${id}`));
-  }
-
   useLayoutEffect(() => {
-    const id = pendingQuantity.current;
-    if (id === null || !selection.ids.includes(id)) return;
+    const target = pendingQuantity.current;
+    if (target === null) return;
+    const id = target.replace(/^bench:/, "");
     pendingQuantity.current = null;
-    const input = document.getElementById(`lab-grams-${id}`);
+    const input = (!target.startsWith("bench:") && document.getElementById(`lab-grams-${id}`))
+      || document.getElementById(`lab-bench-grams-${id}`);
     if (input) {
       input.focus({ preventScroll: true });
       input.scrollIntoView({ behavior: "instant", block: "nearest" });
@@ -537,12 +563,12 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
     if (deletedBlend) focusEditor(deletedBlendUndo.current);
   }, [deletedBlend]);
 
-  function quantityEditor(ingredient: Ingredient) {
+  function quantityEditor(ingredient: Ingredient, catalog = false) {
     const id = ingredient.id;
     const text = selection.typed?.[id] ?? (Number.isFinite(amounts[id]) ? String(amounts[id]) : "");
     return <label className="lab-quantity">
-      <span>Gramos</span>
-      <GramInput id={`lab-grams-${id}`} name={`Gramos de ${ingredient.nombre}`} value={text}
+      <span>{quantitiesValid && !catalog ? `g · ${formatGrams(amounts[id])} %` : "Gramos"}</span>
+      <GramInput id={`lab-${catalog ? "" : "bench-"}grams-${id}`} name={`Gramos de ${ingredient.nombre}${catalog ? " en el catálogo" : ""}`} value={text}
         onChange={raw => {
           setSelection(current => {
             const typed = { ...current.typed };
@@ -571,7 +597,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
     const renamed = { ...blend, title };
     const nextBlends = sessionBlends.map(item => item.id === blend.id ? renamed : item);
     try {
-      window.sessionStorage.setItem(SESSION_BLEND_STORAGE_KEY, JSON.stringify(nextBlends));
+      storage.current!.write(libraryKey, JSON.stringify(nextBlends));
       setError("");
       setSessionBlends(nextBlends);
       setSaveNotice("Alias actualizado. La fórmula de la ficha no cambió.");
@@ -588,7 +614,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
     setSaveNotice("");
     try {
       if (sessionBlends.length >= SESSION_BLEND_LIMIT) {
-        setError(`Esta sesión alcanzó el límite de ${SESSION_BLEND_LIMIT} blends.`);
+        setError(`Ya tienes ${SESSION_BLEND_LIMIT} mezclas. Elimina una para guardar otra.`);
         return;
       }
       // Don't reuse the most recently deleted ID while the user can restore it.
@@ -596,7 +622,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
       const createdProtocol = buildSessionProtocol(id, signature, selectedIngredients, objective, draft);
       const createdBlend = { id, title, protocol: createdProtocol, draft };
       const nextBlends = [...sessionBlends, createdBlend];
-      window.sessionStorage.setItem(SESSION_BLEND_STORAGE_KEY, JSON.stringify(nextBlends));
+      storage.current!.write(libraryKey, JSON.stringify(nextBlends));
       setSessionBlends(nextBlends);
       setProtocol(createdProtocol);
       setProtocolCreated(true);
@@ -614,9 +640,9 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
     if (index < 0) return;
     const nextBlends = sessionBlends.filter((candidate) => candidate.id !== blend.id);
     try {
-      window.sessionStorage.setItem(SESSION_BLEND_STORAGE_KEY, JSON.stringify(nextBlends));
+      storage.current!.write(libraryKey, JSON.stringify(nextBlends));
     } catch {
-      setLibraryError("No se pudo eliminar el blend. Revisa los permisos de almacenamiento del navegador.");
+      setLibraryError("No se pudo eliminar la mezcla. Revisa los permisos de almacenamiento del navegador.");
       return;
     }
     setLibraryError("");
@@ -637,7 +663,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
     }
     const nextBlends = [...sessionBlends.slice(0, index), blend, ...sessionBlends.slice(index)];
     try {
-      window.sessionStorage.setItem(SESSION_BLEND_STORAGE_KEY, JSON.stringify(nextBlends));
+      storage.current!.write(libraryKey, JSON.stringify(nextBlends));
     } catch {
       setLibraryError("No se pudo restaurar la ficha. Revisa los permisos de almacenamiento del navegador.");
       return;
@@ -648,28 +674,86 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
     window.requestAnimationFrame(() => focusEditor(sessionLibraryTitle.current));
   }
 
-  function createVariant(blend: SessionBlend) {
-    if (blend.draft?.unit !== "g" || !blend.draft.heat) return;
+  function loadEditor(next: LabEditorDraft, origin?: string, warning = "", settings?: BalanceOptions) {
+    setPending(undefined);
+    setApplied(settings ? { selection: next.selection, settings } : undefined);
+    setIntent(next.intent);
+    setUndo(undefined);
+    setGuideRevision(current => current + 1);
+    setOriginId(origin);
     setBaseId("manual");
-    setHeat(blend.draft.heat);
-    setSelection({ ids: Object.keys(blend.draft.amounts), amounts: { ...blend.draft.amounts } });
-    setBlendTitle(`${blend.title.slice(0, 69)} · variante`);
+    setHeat(next.heat);
+    setSelection(next.selection);
+    setBlendTitle(next.title);
     setProtocol(null);
     setProtocolCreated(null);
     setRemovedIngredient(null);
     setSaveNotice("");
-    setError(blend.draft.baseId !== "manual" ? "Importaste cantidades de un preset retirado. Revísalas antes de guardar; no se consideran recomendadas." : "");
-    focusEditor(benchTitle.current);
+    setError(warning);
+    setSearch(""); setFamily("todas"); setOpenFamilies([]);
+    window.requestAnimationFrame(() => focusEditor(next.selection.ids.length ? benchTitle.current : searchInput.current, "start"));
   }
+
+  function requestLoad(next: LabEditorDraft, origin?: string, warning?: string, settings?: BalanceOptions) {
+    if (dirty) setPending({ next, origin, warning, settings });
+    else loadEditor(next, origin, warning, settings);
+  }
+
+  function createVariant(blend: SessionBlend) {
+    if (blend.draft?.unit !== "g" || !blend.draft.heat) return;
+    requestLoad({
+      heat: blend.draft.heat, title: `${blend.title.slice(0, 69)} · variante`, intent: blend.draft.intent,
+      selection: { ids: Object.keys(blend.draft.amounts), amounts: { ...blend.draft.amounts } },
+    }, blend.id, blend.draft.baseId !== "manual" ? "Importaste cantidades de un preset retirado. Revísalas antes de guardar; no se consideran recomendadas." : "");
+  }
+
+  function saveTastings(blend: SessionBlend, tastings: LabTasting[]) {
+    const next = sessionBlends.map(item => item.id === blend.id ? { ...item, tastings } : item);
+    try {
+      storage.current!.write(libraryKey, JSON.stringify(next));
+      setSessionBlends(next);
+      return true;
+    } catch { return false; }
+  }
+
+  function applyTool(next: LabSelection, axis?: string, options?: BalanceOptions, levels?: LabIntent["levels"]) {
+    if (options) setApplied({ selection: next, settings: options });
+    setTool(undefined);
+    setUndo({ selection, intent, settings, result: next, label: options ? "Ajuste aplicado" : "Lote ajustado a 100 g" });
+    if (options) {
+      const goal = intent?.axis ?? axis;
+      setIntent(goal || options.banned?.length || options.step ? {
+        food: intent?.food, axis: goal, changedAxis: axis, before: currentAmounts,
+        banned: options.banned, step: options.step, levels,
+      } : undefined);
+    }
+    setSelection(next);
+    setRemovedIngredient(null);
+    setProtocol(null); setProtocolCreated(null); setSaveNotice(""); setError("");
+    if (existingBlend) setOriginId(existingBlend.id);
+    window.requestAnimationFrame(() => focusEditor(benchTitle.current, "start"));
+  }
+
+  // Do not expose the free table under the pointer before the guide (or
+  // the recovered draft) takes its place on the next frame.
+  if (!hydrated) return <div className="ingredient-lab" aria-busy="true"><LabHeading /></div>;
+
+  const heatControl = <label className="lab-guide-food"><span id="lab-heat-label">Tipo de fuego</span>
+    <select aria-labelledby="lab-heat-label" value={heat} onChange={event => {
+      setHeat(event.target.value as LabEditorDraft["heat"]); setProtocol(null); setProtocolCreated(null); setSaveNotice("");
+    }}>
+      <option value="directo">Directo</option><option value="indirecto">Indirecto</option>
+    </select>
+  </label>;
 
   return (
     <div className="ingredient-lab">
       <IngredientInkDefinitions />
       <div className="lab-intro">
-        <div>
-          <p className="section-index">04 — LABORATORIO DE SABOR</p>
-          <h2 id="lab-title">Blend Creator</h2>
-        </div>
+        <LabHeading />
+        <div className="lab-shortcuts">
+        {sessionBlends.length > 0 && <button type="button" className="action-red action-inverse"
+          onClick={() => focusEditor(sessionLibraryTitle.current, "start")}>Mis mezclas ({sessionBlends.length})</button>}
         <details className="lab-manifesto">
           <summary>Acerca del laboratorio</summary>
           <p>
@@ -686,28 +770,53 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
             <span>{loadingHypotheses ? "—" : hypotheses.length}</span>
           </a>
         </details>
+        </div>
       </div>
+
+      <LabGuide key={guideRevision} hasDraft={selectedIds.length > 0} heat={heat} heatControl={heatControl}
+        onApply={(next, options) => requestLoad(next, undefined, undefined, options)}
+        onResume={() => focusEditor(benchTitle.current, "start")}
+        onManual={() => requestLoad({ selection: { ids: [], amounts: {} }, heat, title: "Mi primera mezcla" })}
+        illustration={item => <IngredientIllustration ingredient={item} overview />} />
+      {previous && <div className="lab-backup">
+        <span>Borrador anterior: <strong>{previous.title || "Sin nombre"}</strong></span>
+        <button type="button" className="action-red action-inverse" onClick={() => {
+          setPrevious(dirty ? editor : undefined);
+          loadEditor(previous);
+        }}>Recuperar borrador</button>
+      </div>}
+      {pending && <LabReplaceDialog current={blendTitle} backup={previous?.title} onClose={() => setPending(undefined)}
+        onConfirm={() => { setPrevious(editor); loadEditor(pending.next, pending.origin, pending.warning, pending.settings); }} />}
+      {swapping && <LabSwap editor={editor} backup={dirty ? previous?.title : undefined} onClose={() => setSwapping(false)}
+        onApply={next => {
+          if (dirty) setPrevious(editor);
+          setSwapping(false);
+          loadEditor({ selection: next, heat, intent: intent && { food: intent.food, axis: intent.axis, banned: intent.banned, step, before: currentAmounts },
+            title: `${(title || "Mi mezcla").slice(0, 68)} · variante` }, existingBlend?.id ?? originId);
+        }} />}
+      {tool?.name === "adjust" && quantitiesValid && <LabAdjustPanel expanded selection={selection} intent={intent}
+        initial={{ ...settings, step }} showFilters={tool.filters} onApply={applyTool} onClose={() => setTool(undefined)} />}
+      {tool?.name === "kitchen" && <LabKitchenPanel selection={selection} heat={heat} trial={trial} onTrialChange={setTrial}
+        food={intent?.food} step={step} onClose={() => setTool(undefined)} />}
+      {compare && <LabCompareDialog versions={versions} initial={compare} onClose={() => setCompare(undefined)} />}
+      {journal && <LabJournal title={journal.title} entries={journal.tastings ?? []} intent={journal.draft?.intent}
+        onSave={entries => saveTastings(journal, entries)} onClose={() => setJournalId(undefined)} />}
 
       {cookContextLabel && <div className="lab-cook-context">
         <p>Preparación: <strong>{cookContextLabel}</strong></p>
         {cookContextActions}
       </div>}
       <div className="lab-formula-start">
-        <p className="section-index">01 · Define tu cocción</p>
-        <div className="lab-toolbar">
-          <label><span id="lab-heat-label">Primero, el fuego</span>
-            <select aria-labelledby="lab-heat-label" value={heat} onChange={event => { setHeat(event.target.value as "directo" | "indirecto"); setProtocol(null); setProtocolCreated(null); setSaveNotice(""); }}>
-              <option value="directo">Fuego directo · cocción corta</option><option value="indirecto">Fuego indirecto · cocción prolongada</option>
-            </select>
-          </label>
-        </div>
-        <p>Elige al menos dos ingredientes y anota sus gramos. En «Tu mezcla» también puedes completar los campos vacíos a igual peso. Máximo: {LAB_BATCH_MAX_GRAMS} g por lote.</p>
-        {hydrated && !selectedIds.length && <details className="lab-example">
-          <summary>¿Primera vez? Ver ejemplo de 20 g</summary>
+        <p className="section-index">01 · Mesa libre</p>
+        {selectedIds.length > 0 && <div className="lab-toolbar">{heatControl}</div>}
+        <p>Elige de 2 a 12 ingredientes. Ajusta los gramos en «Tu mezcla» hasta sumar exactamente 100 g. Cada gramo representa el 1 %.</p>
+        {!selectedIds.length && <details className="lab-example">
+          <summary>¿Primera vez? Ver ejemplo de 100 g</summary>
           <p>Prueba con sal de mar, pimienta negra, ajo, cebolla y comino. Adaptación de la lámina 017 con ajo y cebolla granulados. Es un ejercicio editable, no un producto Lumbre.</p>
           {removedIngredient && <p>Al cargar el ejemplo ya no podrás deshacer la última retirada.</p>}
           <button type="button" className="action-red action-paper" onClick={() => {
             setRemovedIngredient(null);
+            setIntent(undefined);
             setSelection({ ids: Object.keys(practiceGrams), amounts: { ...practiceGrams } });
             setBaseId("manual");
             setProtocol(null);
@@ -715,7 +824,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
             setError("");
             setSaveNotice("");
             window.requestAnimationFrame(() => focusEditor(benchTitle.current, "start"));
-          }}>Probar ejemplo de 20 g</button>
+          }}>Probar ejemplo de 100 g</button>
         </details>}
       </div>
       <div className="lab-workspace">
@@ -748,7 +857,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
             <div className="catalog-status" aria-live="polite">
               {loading ? "Consultando la despensa..." : filteredIngredients.length === 1 ? "1 componente encontrado" : `${filteredIngredients.length} componentes encontrados`}
             </div>
-            <button type="button" className="lab-review-button action-red action-paper" onClick={() => focusEditor(benchTitle.current)}>
+            <button type="button" className="lab-review-button action-red action-paper" onClick={() => focusEditor(benchTitle.current, "start")}>
               Ver mi mezcla ({selectedIds.length})
             </button>
           </div>
@@ -771,6 +880,7 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
                 <div className="ingredient-grid">
                   {group.ingredients.map(ingredient => {
                     const isSelected = selectedIds.includes(ingredient.id);
+                    const banned = intent?.banned?.includes(ingredient.id);
                     return (
                       <article className="ingredient-card" key={ingredient.id} data-testid="ingredient-card">
                         <button
@@ -792,13 +902,13 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
                             type="button"
                             className={isSelected ? "lab-secondary-action" : "action-red action-paper"}
                             aria-pressed={isSelected}
-                            disabled={!isSelected && selectedIds.length === 12}
+                            disabled={!isSelected && (banned || selectedIds.length === 12)}
                             onClick={() => toggleIngredient(ingredient.id)}
                           >
-                            {isSelected ? "Retirar" : "Agregar"}
+                            {isSelected ? "Retirar" : banned ? "Excluido" : "Agregar"}
                           </button>
                         </div>
-                        {isSelected && inlineQuantityIds.has(ingredient.id) && quantityEditor(ingredient)}
+                        {isSelected && inlineQuantityIds.has(ingredient.id) && quantityEditor(ingredient, true)}
                         {showInlineIngredientUndo && removedIngredient?.id === ingredient.id && <div className="lab-undo-row">
                           <p role="status">Ingrediente retirado.</p>
                           <button type="button" className="lab-secondary-action" disabled={selectedIds.length >= 12} onClick={undoIngredientRemoval}>Deshacer retirada</button>
@@ -825,91 +935,121 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
         </div>
 
         <aside className="experiment-bench" aria-labelledby="bench-title">
-          <p className="section-index">03 · Revisa y guarda</p>
-          <h3 id="bench-title" ref={benchTitle} tabIndex={-1}>Tu mezcla</h3>
-          <button type="button" className="lab-review-button action-red action-neutral" onClick={() => focusEditor(searchInput.current)}>Volver a ingredientes</button>
-          <p aria-live="polite">{selectedIds.length} {selectedIds.length === 1 ? "ingrediente" : "ingredientes"} · Fuego {heat}</p>
-          {removedIngredient && !showInlineIngredientUndo && <div className="lab-undo-row">
-            <p role="status">Retiraste {ingredients.find(item => item.id === removedIngredient.id)?.nombre}.</p>
-            <button type="button" className="lab-secondary-action" ref={removedIngredientUndo} disabled={selectedIds.length >= 12} onClick={undoIngredientRemoval}>Deshacer retirada</button>
-          </div>}
+          <div className="lab-bench-review" role="group" aria-label="Revisión de ingredientes" tabIndex={0}>
+            <p className="section-index">03 · Revisa y guarda</p>
+            <h3 id="bench-title" ref={benchTitle} tabIndex={-1}>Tu mezcla</h3>
+            <p aria-live="polite">{quantitiesValid && <strong>100&nbsp;g · </strong>}{selectedIds.length} {selectedIds.length === 1 ? "ingrediente" : "ingredientes"} · <span>Fuego&nbsp;{heat}</span></p>
+            {quantitiesValid && <div className="lab-bench-actions" role="group" aria-label="Herramientas de tu mezcla">
+              <button type="button" className="action-red action-ink" onClick={() => setTool({ name: "adjust" })}>Ajustar sabor</button>
+              <button type="button" className="action-red action-neutral" onClick={() => setTool({ name: "kitchen" })}>Cómo usarla</button>
+              <button type="button" className="action-red action-neutral" onClick={() => setTool({ name: "adjust", filters: true })}>Restricciones</button>
+            </div>}
+            {focus && <div className="lab-focus-readout" aria-live="polite">
+              <strong>{focus.summary}</strong>
+              {focus.changed && <span>{focus.detail}</span>}
+            </div>}
+            {undo && undo.result === selection && <div className="lab-undo-row">
+              <p role="status">{undo.label} · {formatGrams(batchGrams)} g</p>
+              <button type="button" className="lab-secondary-action" onClick={() => {
+                setApplied(undo.settings ? { selection: undo.selection, settings: undo.settings } : undefined);
+                setSelection(undo.selection); setIntent(undo.intent); setUndo(undefined);
+                setProtocol(null); setProtocolCreated(null); setSaveNotice("");
+                focusEditor(benchTitle.current, "start");
+              }}>Deshacer cambio</button>
+            </div>}
+            {removedIngredient && !showInlineIngredientUndo && <div className="lab-undo-row">
+              <p role="status">Retiraste {ingredients.find(item => item.id === removedIngredient.id)?.nombre}.</p>
+              <button type="button" className="lab-secondary-action" ref={removedIngredientUndo} disabled={selectedIds.length >= 12} onClick={undoIngredientRemoval}>Deshacer retirada</button>
+            </div>}
 
-          <ol className="selected-ingredients" aria-label="Componentes seleccionados">
-            {selectedIngredients.map((ingredient, index) => (
-              <li key={ingredient.id}>
-                <span>{index + 1}</span>
-                <div><strong>{ingredient.nombre}</strong><small>{familyLabel(ingredient.familia)}</small>
-                  {inlineQuantityIds.has(ingredient.id)
-                    ? <button type="button" className="lab-edit-quantity action-red action-neutral" aria-label={`Editar gramos de ${ingredient.nombre}`} onClick={() => focusQuantity(ingredient.id)}>
-                        {Number.isFinite(amounts[ingredient.id]) ? `${formatGrams(amounts[ingredient.id])} g · Editar` : selection.typed?.[ingredient.id] ? "Corregir gramos" : "Anotar gramos"}
-                      </button>
-                    : quantityEditor(ingredient)}
-                </div>
-                <button type="button" className="lab-secondary-action" onClick={() => toggleIngredient(ingredient.id, true)} aria-label={`Retirar ${ingredient.nombre}`}>×</button>
-              </li>
-            ))}
-          </ol>
+            <ol className="selected-ingredients" aria-label="Componentes seleccionados">
+              {selectedIngredients.map((ingredient, index) => (
+                <li key={ingredient.id}>
+                  <span>{index + 1}</span>
+                  <div><strong>{ingredient.nombre}</strong><small>{familyLabel(ingredient.familia)}</small>
+                    {quantityEditor(ingredient)}
+                  </div>
+                  <button type="button" className="lab-secondary-action" onClick={() => toggleIngredient(ingredient.id, true)} aria-label={`Retirar ${ingredient.nombre}`}>×</button>
+                </li>
+              ))}
+            </ol>
 
-          <LabStarter selection={selection} items={selectedIngredients} onApply={next => {
-            setSelection(current => ({ ...current, amounts: next }));
-            setProtocol(null);
-            setProtocolCreated(null);
-            setSaveNotice("");
-            focusEditor(benchTitle.current);
-          }} />
-          <p aria-live="polite">{batchStatus}</p>
-          {heat === "directo" && selectedIngredients.some(item => item.familia === "Endulzante") && <p>La mezcla contiene endulzante: vigila el dorado durante la cocción directa.</p>}
-          {selectedIngredients.length >= 2 && <LabRadar items={selectedIngredients} amounts={quantitiesValid ? currentAmounts : {}} />}
-          {quantitiesValid && !selectedIngredients.some(item => item.familia === "Sal") && <p>Mezcla sin sal añadida: registra por separado si salas el alimento.</p>}
-          <label className="experiment-objective">
-            <span>Nombre de tu blend</span>
-            <input
-              type="text"
-              minLength={3}
-              maxLength={80}
-              value={blendTitle}
-              aria-describedby="lab-alias-help"
-              aria-invalid={!aliasValid || undefined}
-              placeholder="Ej. Corteza dulce de la casa"
-              onChange={(event) => { setBlendTitle(event.target.value); setProtocol(null); setProtocolCreated(null); setSaveNotice(""); }}
-            />
-          </label>
-          <small className="lab-alias-help" id="lab-alias-help">Escribe al menos 3 caracteres.</small>
-          {existingBlend ? <div className="lab-duplicate-actions">
-            <p role="status">Esta mezcla ya está guardada como «{existingBlend.title}». Puedes abrirla o cambiar su nombre. Para guardar una variante aparte, cambia los ingredientes, los gramos o el fuego.</p>
-            <button ref={savedBlendAction} type="button" className="action-red action-ink" onClick={event => openSavedBlend(existingBlend, event.currentTarget)}>Abrir ficha guardada</button>
-            {aliasValid && title !== existingBlend.title && <button type="button" className="action-red action-neutral" onClick={() => renameSavedBlend(existingBlend)}>Renombrar ficha guardada</button>}
-          </div> : <button
-            className="button create-protocol action-red action-ink"
-            type="button"
-            disabled={!hydrated || !quantitiesValid || creating || !aliasValid}
-            onClick={createProtocol}
-          >
-            {creating
-              ? "Documentando..."
-              : "Guardar en esta sesión"}
-          </button>}
-          {error && <p className="lab-error" role="alert">{error}</p>}
-          {saveNotice && <p role="status">{saveNotice}</p>}
-          <small className="read-only-note">
-            {selection.ids.length > 0 && (!existingBlend || title !== existingBlend.title) && <strong>Borrador sin guardar. </strong>}
-            {draftStorageAvailable ? "El borrador y las fichas se conservan al recargar esta pestaña, durante la sesión. Editar el borrador no cambia una ficha guardada." : "El navegador no permite conservar el borrador en esta pestaña. Si recargas, podrías perder estos cambios."}
-          </small>
-          {selectedIds.length === 12 && <small className="bench-limit">La mesa admite un máximo de 12 componentes.</small>}
-
-          <details className="lab-bench-notes">
-            <summary>Cómo se guardan las cantidades</summary>
-            <p>Agregar un ingrediente deja sus gramos vacíos; retirar uno actualiza el total sin redistribuir los demás. No hace falta completar {LAB_BATCH_MAX_GRAMS} g ni incluir una familia en particular. La mezcla queda pendiente de prueba.</p>
-          </details>
-
-          {protocol && (
-            <div className="protocol-result" role="region" aria-live="polite" aria-labelledby="protocol-title">
-              <span>{protocol.id} · {statusLabel(protocol.estado)}</span>
-              <h4 id="protocol-title">
-                {protocolCreated ? "Blend guardado en esta sesión" : "Blend ya guardado en esta sesión"}
-              </h4>
+            {normalized && <div className="lab-starter">
+              <strong>{batchStatus}</strong>
+              <p>Reparte 100 g en la misma proporción, redondeando a 0.01 g. Podrás deshacer el cambio.</p>
+              <button type="button" className="action-red action-ink" onClick={() => applyTool(normalized)}>Ajustar a 100 g</button>
+            </div>}
+            <LabStarter selection={selection} items={selectedIngredients} onApply={next => {
+              setSelection(current => ({ ...current, amounts: next }));
+              setProtocol(null);
+              setProtocolCreated(null);
+              setSaveNotice("");
+              window.requestAnimationFrame(() => focusEditor(benchTitle.current, "start"));
+            }} />
+            {heat === "directo" && selectedIngredients.some(item => item.familia === "Endulzante") && <p>La mezcla contiene endulzante: vigila el dorado durante la cocción directa.</p>}
+            <div className="lab-tool-actions">
+              <button type="button" className="lab-review-button action-red action-neutral" onClick={() => focusEditor(searchInput.current)}>Volver a ingredientes</button>
+              {quantitiesValid && <button type="button" className="action-red action-neutral" onClick={() => setSwapping(true)}>Cambiar un ingrediente</button>}
+              {quantitiesValid && reference && <button type="button" className="action-red action-neutral"
+                onClick={() => setCompare([reference.id, currentId])}>Comparar mezclas</button>}
             </div>
-          )}
+            {quantitiesValid && !selectedIngredients.some(item => item.familia === "Sal") && <p>Mezcla sin sal añadida: registra por separado si salas el alimento.</p>}
+            <div className="lab-bench-info">
+              <small className="read-only-note">
+                {dirty && <strong>Borrador sin guardar. </strong>}
+                {draftStorageAvailable ? storageLabel : "El navegador no permite conservar el borrador en esta pestaña. Si recargas, podrías perder estos cambios."}
+              </small>
+              {selectedIds.length === 12 && <small className="bench-limit">La mesa admite un máximo de 12 componentes.</small>}
+
+              <details className="lab-bench-notes">
+                <summary>Cómo se guardan las cantidades</summary>
+                <p>Agregar un ingrediente deja sus gramos vacíos; retirar uno actualiza el total sin redistribuir los demás. Completa 100 g para guardar. No es obligatorio incluir una familia en particular. La mezcla queda pendiente de prueba.</p>
+                {existingBlend && <p>Para guardar una variante aparte, cambia los ingredientes, los gramos o el fuego.</p>}
+              </details>
+
+              {protocol && (
+                <div className="protocol-result" role="region" aria-live="polite" aria-labelledby="protocol-title">
+                  <span>{protocol.id} · Ficha local</span>
+                  <h4 id="protocol-title">
+                    {protocolCreated ? "Mezcla guardada" : "Mezcla ya guardada"}
+                  </h4>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="lab-bench-save">
+            <p aria-live="polite">{batchStatus}</p>
+            <label className="experiment-objective">
+              <span>Nombre de tu mezcla</span>
+              <input
+                type="text"
+                minLength={3}
+                maxLength={80}
+                value={blendTitle}
+                aria-describedby="lab-alias-help"
+                aria-invalid={!aliasValid || undefined}
+                placeholder="Ej. Corteza dulce de la casa"
+                onChange={(event) => { setBlendTitle(event.target.value); setProtocol(null); setProtocolCreated(null); setSaveNotice(""); }}
+              />
+            </label>
+            <small className="lab-alias-help" id="lab-alias-help">Escribe al menos 3 caracteres.</small>
+            {existingBlend ? <div className="lab-duplicate-actions">
+              <p role="status">Esta mezcla ya está guardada como «{existingBlend.title}».</p>
+              <button ref={savedBlendAction} type="button" className="action-red action-ink" onClick={event => openSavedBlend(existingBlend, event.currentTarget)}>Abrir ficha guardada</button>
+              {aliasValid && title !== existingBlend.title && <button type="button" className="action-red action-neutral" onClick={() => renameSavedBlend(existingBlend)}>Renombrar ficha guardada</button>}
+            </div> : <button
+              className="button create-protocol action-red action-ink"
+              type="button"
+              disabled={!hydrated || !quantitiesValid || creating || !aliasValid}
+              onClick={createProtocol}
+            >
+              {creating
+                ? "Documentando..."
+                : "Guardar mezcla"}
+            </button>}
+            {error && <p className="lab-error" role="alert">{error}</p>}
+            {saveNotice && <p role="status">{saveNotice}</p>}
+          </div>
         </aside>
       </div>
 
@@ -917,19 +1057,24 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
         <section className="session-blend-library" aria-labelledby="session-blends-title">
           <div className="registry-heading">
             <div>
-              <h3 id="session-blends-title" ref={sessionLibraryTitle} tabIndex={-1}>Blends de esta sesión</h3>
+              <h3 id="session-blends-title" ref={sessionLibraryTitle} tabIndex={-1}>Mis mezclas</h3>
             </div>
-            <span aria-live="polite">{sessionBlends.length} / {SESSION_BLEND_LIMIT} blends</span>
+            <span aria-live="polite">{sessionBlends.length} / {SESSION_BLEND_LIMIT} mezclas</span>
           </div>
+          {sessionBlends.length > 0 && <div className="lab-library-tools">
+            <p>{storage.current?.scope === "unavailable" ? "Almacenamiento no disponible." : storageLabel}</p>
+            {versions.length >= 2 && <button type="button" className="action-red action-paper"
+              onClick={() => setCompare([versions[0].id, versions[1].id])}>Comparar mezclas</button>}
+          </div>}
           {deletedBlend && <div className="lab-undo-row">
-            <p role="status">Eliminaste «{deletedBlend.blend.title}» de las fichas de esta sesión.</p>
+            <p role="status">Eliminaste «{deletedBlend.blend.title}» y sus notas.</p>
             <button type="button" className="lab-secondary-action" ref={deletedBlendUndo} disabled={sessionBlends.length >= SESSION_BLEND_LIMIT} onClick={undoBlendDeletion}>Deshacer eliminación</button>
           </div>}
           {libraryError && <p className="lab-error" role="alert">{libraryError}</p>}
           {sessionBlends.length === 0 ? (
             <div className="registry-empty">
-              <strong>Aún no hay blends guardados.</strong>
-              <p>Las fórmulas que guardes aquí son privadas de esta sesión y no se publican.</p>
+              <strong>Aún no hay mezclas guardadas.</strong>
+              <p>Guarda tu primera mezcla para crear variantes y anotar cómo te quedó.</p>
             </div>
           ) : (
             <div className="session-blend-grid" data-testid="session-blends">
@@ -948,7 +1093,8 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
                     <button type="button" className="action-red action-paper" onClick={event => inspectHypothesis(blend.protocol, event.currentTarget)}>
                       Abrir ficha
                     </button>
-                    <button type="button" className="lab-secondary-action" onClick={() => removeSessionBlend(blend)} aria-label={`Eliminar blend ${blend.title}`}>
+                    <button type="button" className="action-red action-inverse" onClick={() => setJournalId(blend.id)}>Bitácora ({blend.tastings?.length ?? 0})</button>
+                    <button type="button" className="lab-secondary-action" onClick={() => removeSessionBlend(blend)} aria-label={`Eliminar mezcla ${blend.title}`}>
                       Eliminar
                     </button>
                   </div>
@@ -1041,8 +1187,8 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
               <div><dt>Experimentos</dt><dd>{inspectedIngredient.experimentos.length}</dd></div>
             </dl>
             <p className="pending-note">Próximo paso: ejecutar una prueba controlada y documentar dosificación, temperatura, aroma, color y costra.</p>
-            <button className={selectedIds.includes(inspectedIngredient.id) ? "lab-secondary-action" : "action-red action-ink"} type="button" onClick={() => { toggleIngredient(inspectedIngredient.id); setInspectedIngredient(null); }} disabled={!selectedIds.includes(inspectedIngredient.id) && selectedIds.length === 12}>
-              {selectedIds.includes(inspectedIngredient.id) ? "Retirar de la fórmula" : "Agregar a la fórmula"}
+            <button className={selectedIds.includes(inspectedIngredient.id) ? "lab-secondary-action" : "action-red action-ink"} type="button" onClick={() => { toggleIngredient(inspectedIngredient.id); setInspectedIngredient(null); }} disabled={!selectedIds.includes(inspectedIngredient.id) && (intent?.banned?.includes(inspectedIngredient.id) || selectedIds.length === 12)}>
+              {selectedIds.includes(inspectedIngredient.id) ? "Retirar de la fórmula" : intent?.banned?.includes(inspectedIngredient.id) ? "Excluido en Restricciones" : "Agregar a la fórmula"}
             </button>
           </section>
         </ModalBackdrop>
@@ -1065,157 +1211,147 @@ export default function IngredientLab({ cookContextLabel, cookContextActions, on
             className="modal hypothesis-sheet hypothesis-print-region"
             data-testid="hypothesis-print-preview"
           >
-            <button
-              className="modal-close"
-              type="button"
-              onClick={() => setInspectedHypothesis(null)}
-              aria-label="Cerrar ficha técnica"
-            >
-              ×
-            </button>
-            <div className="hypothesis-sheet-toolbar" aria-label="Acciones de la ficha técnica">
+            <div className="hypothesis-sheet-toolbar" role="group" aria-label="Acciones de la ficha técnica">
               <span>Vista previa · formato A4</span>
               <button type="button" className="action-red action-neutral" onClick={() => window.print()}>
                 <PrintIcon /> Imprimir ficha
               </button>
+              <button
+                className="modal-close"
+                type="button"
+                onClick={() => setInspectedHypothesis(null)}
+                aria-label="Cerrar ficha técnica"
+                autoFocus
+              >
+                ×
+              </button>
             </div>
-            <header className="hypothesis-print-header">
-              <div>
-                <SheetMark preview />
-                <span>Laboratorio de fuego<br />Ficha técnica de experimentación</span>
-              </div>
-              <dl>
-                <div><dt>Documento</dt><dd>{inspectedHypothesis.id}</dd></div>
-                {sheetBlend && <div><dt>Alias</dt><dd>{sheetBlend.title}</dd></div>}
-                <div><dt>Estado</dt><dd>{statusLabel(inspectedHypothesis.estado)}</dd></div>
-              </dl>
-            </header>
-            <p className="section-index">FICHA TÉCNICA · {statusLabel(inspectedHypothesis.estado)}</p>
-            <h2 id="hypothesis-sheet-title">{sheetBlend?.title ?? inspectedHypothesis.id}</h2>
-            <span className="hypothesis-sheet-objective">{objectiveLabel(inspectedHypothesis.objetivo)}</span>
-            {sheetDraft?.unit === "g" && <section className="lab-sheet-quantities" aria-labelledby="sheet-quantities-title">
-              <h3 id="sheet-quantities-title">Cantidades para preparar tu mezcla</h3>
-              <p>Fórmula guardada: reproduce las cantidades registradas, no una recomendación validada.</p>
-              <table>
-                <thead><tr><th scope="col">Ingrediente</th><th scope="col">Cantidad</th></tr></thead>
-                <tbody>{inspectedHypothesis.componentes.map(component => <tr key={component.id}>
-                  <th scope="row">{component.nombre}</th>
-                  <td>{formatGrams(sheetDraft.amounts[component.id])} g</td>
-                </tr>)}</tbody>
-                <tfoot><tr><th scope="row">Total del lote</th><td>{formatGrams(sheetTotal)} g</td></tr></tfoot>
-              </table>
-              <small>Máximo {LAB_BATCH_MAX_GRAMS} g por lote. Estas cantidades son para preparar el sazonador, no la dosis que debes aplicar a una porción de alimento.</small>
-            </section>}
-            {matchingProducts.length > 0 && <section className="lab-product-recommendations" aria-labelledby="lab-matches-title">
-              <h3 id="lab-matches-title">Tu mezcla se acerca a estos blends Lumbre</h3>
-              <p>Te recomendamos conocer estos rubs de producción: comparten al menos el 80% de los ingredientes de la comparación.</p>
-              {matchingProducts.map(match => <article key={match.product.id}>
-                <h4>{match.product.name}</h4>
-                <p><strong>{Math.round(match.score * 100)}% de similitud por ingredientes</strong> · {match.product.details.productCode} · {match.product.details.netContent}</p>
-                <p>En común: {match.product.details.components.filter(item => match.shared.includes(item.id)).map(item => item.nombre).join(", ")}.</p>
-                {match.missing.length > 0 && <p>El producto también incluye: {match.product.details.components.filter(item => match.missing.includes(item.id)).map(item => item.nombre).join(", ")}.</p>}
-                {match.extra.length > 0 && <p>Tu mezcla añade: {inspectedHypothesis.componentes.filter(item => match.extra.includes(item.id)).map(item => item.nombre).join(", ")}.</p>}
-                <button className="lab-product-link action-red action-outline" type="button" onClick={() => setRecommendedProduct(match.product)}>Ver ficha de {match.product.details.productCode}</button>
-              </article>)}
-              <small>Comparamos ingredientes idénticos del catálogo: coincidencias divididas entre todos los ingredientes distintos de ambas mezclas. Los ingredientes añadidos y los faltantes reducen la similitud. No conocemos las proporciones de producción: este porcentaje no equivale a sabor, dosificación ni fórmula iguales; distintas sales o chiles no se consideran idénticos.</small>
-            </section>}
-            {inspectedHypothesis.producto && (
-              <section className="production-record">
-                <Image
-                  src={inspectedHypothesis.producto.imagen}
-                  alt={`Fotografía de ${inspectedHypothesis.producto.nombre}`}
-                  width={320}
-                  height={320}
-                  unoptimized
-                />
+            <div className="hypothesis-sheet-body" role="region" aria-labelledby="hypothesis-sheet-title" tabIndex={0}>
+              <header className="hypothesis-print-header">
                 <div>
-                  <span>PRODUCTO EN PRODUCCIÓN</span>
-                  <h3>{inspectedHypothesis.producto.nombre}</h3>
-                  <p>{inspectedHypothesis.producto.descripcion}</p>
-                  <small>Contenido neto: {inspectedHypothesis.producto.contenido_neto}</small>
+                  <SheetMark preview />
+                  <span>Laboratorio<br />Ficha técnica de experimentación</span>
                 </div>
-              </section>
-            )}
-            {sheetDraft && sheetDraft.unit !== "g" && <section className="lab-sheet-quantities">
-              <h3>Cantidades guardadas</h3>
-              <p>Registro anterior en cucharaditas rasas de 5 ml; no convertido a gramos.</p>
-              <ul>{inspectedHypothesis.componentes.map(component => <li key={component.id}>{component.nombre}: {sheetDraft.amounts[component.id]} cdta.</li>)}</ul>
-            </section>}
-            <p>{visibleText(inspectedHypothesis.hipotesis)}</p>
-            {sessionBlends.find(blend => blend.id === inspectedHypothesis.id)?.draft?.unit === "g" && <LabRadar items={ingredients.filter(item => inspectedHypothesis.componentes.some(component => component.id === item.id))} amounts={sessionBlends.find(blend => blend.id === inspectedHypothesis.id)!.draft!.amounts} />}
-            {inspectedHypothesis.formula && !inspectedHypothesis.recomendacion && (
-              <section className={`formula-evidence formula-${inspectedHypothesis.formula.level}`}>
-                <span>{evidenceLabel(inspectedHypothesis.formula.level)}</span>
-                <h3>{formulaNameLabel(inspectedHypothesis.formula.formula_name)}</h3>
                 <dl>
+                  <div><dt>Documento</dt><dd>{inspectedHypothesis.id}</dd></div>
+                  {sheetBlend && <div><dt>Alias</dt><dd>{sheetBlend.title}</dd></div>}
+                  <div><dt>Estado</dt><dd>{sheetBlend ? "Guardada en este navegador" : statusLabel(inspectedHypothesis.estado)}</dd></div>
+                </dl>
+              </header>
+              <p className="section-index">FICHA TÉCNICA · {sheetBlend ? "Mezcla personal" : statusLabel(inspectedHypothesis.estado)}</p>
+              <h2 id="hypothesis-sheet-title">{sheetBlend?.title ?? inspectedHypothesis.id}</h2>
+              <span className="hypothesis-sheet-objective">{objectiveLabel(inspectedHypothesis.objetivo)}</span>
+              {sheetDraft?.unit === "g" && <section className="lab-sheet-quantities" aria-labelledby="sheet-quantities-title">
+                <h3 id="sheet-quantities-title">Cantidades para preparar tu mezcla</h3>
+                <p>Fórmula guardada: reproduce las cantidades registradas, no una recomendación validada.</p>
+                <table>
+                  <thead><tr><th scope="col">Ingrediente</th><th scope="col">Cantidad</th></tr></thead>
+                  <tbody>{inspectedHypothesis.componentes.map(component => <tr key={component.id}>
+                    <th scope="row">{component.nombre}</th>
+                    <td>{formatGrams(sheetDraft.amounts[component.id])} g</td>
+                  </tr>)}</tbody>
+                  <tfoot><tr><th scope="row">Total del lote</th><td>{formatGrams(sheetTotal)} g</td></tr></tfoot>
+                </table>
+                <small>{sheetTotal === 100 ? "Lote de 100 g · 1 g = 1 %." : "Registro anterior, conservado sin convertir."} Estas cantidades son para preparar el sazonador, no la dosis que debes aplicar a una porción de alimento.</small>
+              </section>}
+              {matchingProducts.length > 0 && <section className="lab-product-recommendations" aria-labelledby="lab-matches-title">
+                <h3 id="lab-matches-title">Tu mezcla se acerca a estos blends Lumbre</h3>
+                <p>Te recomendamos conocer estos rubs de producción: comparten al menos el 80% de los ingredientes de la comparación.</p>
+                {matchingProducts.map(match => <article key={match.product.id}>
+                  <h4>{match.product.name}</h4>
+                  <p><strong>{Math.round(match.score * 100)}% de similitud por ingredientes</strong> · {match.product.details.productCode} · {match.product.details.netContent}</p>
+                  <p>En común: {match.product.details.components.filter(item => match.shared.includes(item.id)).map(item => item.nombre).join(", ")}.</p>
+                  {match.missing.length > 0 && <p>El producto también incluye: {match.product.details.components.filter(item => match.missing.includes(item.id)).map(item => item.nombre).join(", ")}.</p>}
+                  {match.extra.length > 0 && <p>Tu mezcla añade: {inspectedHypothesis.componentes.filter(item => match.extra.includes(item.id)).map(item => item.nombre).join(", ")}.</p>}
+                  <button className="lab-product-link action-red action-outline" type="button" onClick={() => setRecommendedProduct(match.product)}>Ver ficha de {match.product.details.productCode}</button>
+                </article>)}
+                <small>Comparamos ingredientes idénticos del catálogo: coincidencias divididas entre todos los ingredientes distintos de ambas mezclas. Los ingredientes añadidos y los faltantes reducen la similitud. No conocemos las proporciones de producción: este porcentaje no equivale a sabor, dosificación ni fórmula iguales; distintas sales o chiles no se consideran idénticos.</small>
+              </section>}
+              {inspectedHypothesis.producto && (
+                <section className="production-record">
+                  <Image
+                    src={inspectedHypothesis.producto.imagen}
+                    alt={`Fotografía de ${inspectedHypothesis.producto.nombre}`}
+                    width={320}
+                    height={320}
+                    unoptimized
+                  />
                   <div>
-                    <dt>Roles cubiertos</dt>
-                    <dd>{inspectedHypothesis.formula.matched_roles.map(visibleText).join(" · ") || "Ninguno"}</dd>
+                    <span>PRODUCTO EN PRODUCCIÓN</span>
+                    <h3>{inspectedHypothesis.producto.nombre}</h3>
+                    <p>{inspectedHypothesis.producto.descripcion}</p>
+                    <small>Contenido neto: {inspectedHypothesis.producto.contenido_neto}</small>
                   </div>
-                  {inspectedHypothesis.formula.missing_roles.length > 0 && (
+                </section>
+              )}
+              {sheetDraft && sheetDraft.unit !== "g" && <section className="lab-sheet-quantities">
+                <h3>Cantidades guardadas</h3>
+                <p>Registro anterior en cucharaditas rasas de 5 ml; no convertido a gramos.</p>
+                <ul>{inspectedHypothesis.componentes.map(component => <li key={component.id}>{component.nombre}: {sheetDraft.amounts[component.id]} cdta.</li>)}</ul>
+              </section>}
+              <p>{visibleText(inspectedHypothesis.hipotesis)}</p>
+              <LabRadar items={ingredients.filter(item => inspectedHypothesis.componentes.some(component => component.id === item.id))}
+                amounts={sheetDraft?.unit === "g" ? sheetDraft.amounts : undefined} intent={sheetDraft?.intent} />
+              {inspectedHypothesis.formula && !inspectedHypothesis.recomendacion && (
+                <section className={`formula-evidence formula-${inspectedHypothesis.formula.level}`}>
+                  <span>{evidenceLabel(inspectedHypothesis.formula.level)}</span>
+                  <h3>{formulaNameLabel(inspectedHypothesis.formula.formula_name)}</h3>
+                  <dl>
                     <div>
-                      <dt>Roles faltantes</dt>
-                      <dd>{inspectedHypothesis.formula.missing_roles.map(visibleText).join(" · ")}</dd>
+                      <dt>Roles cubiertos</dt>
+                      <dd>{inspectedHypothesis.formula.matched_roles.map(visibleText).join(" · ") || "Ninguno"}</dd>
+                    </div>
+                    {inspectedHypothesis.formula.missing_roles.length > 0 && (
+                      <div>
+                        <dt>Roles faltantes</dt>
+                        <dd>{inspectedHypothesis.formula.missing_roles.map(visibleText).join(" · ")}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  {inspectedHypothesis.formula.additional_profiles.length > 0 && (
+                    <div className="additional-profiles">
+                      <h4>Aportes fuera de la fórmula estándar</h4>
+                      {inspectedHypothesis.formula.additional_profiles.map((profile) => (
+                        <p key={profile.role}>
+                          <strong>{visibleText(profile.role)}:</strong> {profile.ingredients.join(", ")} — {visibleText(profile.contribution)}.
+                        </p>
+                      ))}
                     </div>
                   )}
-                </dl>
-                {inspectedHypothesis.formula.additional_profiles.length > 0 && (
-                  <div className="additional-profiles">
-                    <h4>Aportes fuera de la fórmula estándar</h4>
-                    {inspectedHypothesis.formula.additional_profiles.map((profile) => (
-                      <p key={profile.role}>
-                        <strong>{visibleText(profile.role)}:</strong> {profile.ingredients.join(", ")} — {visibleText(profile.contribution)}.
-                      </p>
+                </section>
+              )}
+              <h3>{inspectedHypothesis.producto ? "Ingredientes declarados" : "Componentes de la fórmula"}</h3>
+              <ol className="hypothesis-components">
+                {inspectedHypothesis.componentes.map((component) => (
+                  <li key={component.id}>
+                    <strong>{component.nombre}</strong>
+                    <span>{familyLabel(component.familia)} · {component.id}</span>
+                  </li>
+                ))}
+              </ol>
+              <h3>{inspectedHypothesis.producto ? "Alcance del registro" : "Método propuesto"}</h3>
+              <ol className="hypothesis-method">
+                {inspectedHypothesis.metodo.map((step) => <li key={step}>{visibleText(step)}</li>)}
+              </ol>
+              {inspectedHypothesis.formula && !inspectedHypothesis.recomendacion && inspectedHypothesis.formula.sources.length > 0 && (
+                <section className="formula-sources">
+                  <h3>Referencias de la fórmula</h3>
+                  <ul>
+                    {inspectedHypothesis.formula.sources.map((source, index) => (
+                      <li key={source.url}>
+                        <a href={source.url} target="_blank" rel="noreferrer">Referencia externa {index + 1}</a>
+                      </li>
                     ))}
-                  </div>
-                )}
-              </section>
-            )}
-            {inspectedHypothesis.perfil_esperado && inspectedHypothesis.perfil_esperado.length > 0 && (
-              <section className="expected-profile">
-                <h3>Perfil sensorial esperado</h3>
-                <div>
-                  {inspectedHypothesis.perfil_esperado.map((profile) => (
-                    <article key={profile.attribute}>
-                      <span>{visibleText(profile.attribute)}</span>
-                      <strong>{profile.intensity} / 5</strong>
-                      <small>{profile.ingredients.join(", ") || "Aporte distribuido"}</small>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            )}
-            <h3>{inspectedHypothesis.producto ? "Ingredientes declarados" : "Componentes de la fórmula"}</h3>
-            <ol className="hypothesis-components">
-              {inspectedHypothesis.componentes.map((component) => (
-                <li key={component.id}>
-                  <strong>{component.nombre}</strong>
-                  <span>{familyLabel(component.familia)} · {component.id}</span>
-                </li>
-              ))}
-            </ol>
-            <h3>{inspectedHypothesis.producto ? "Alcance del registro" : "Método propuesto"}</h3>
-            <ol className="hypothesis-method">
-              {inspectedHypothesis.metodo.map((step) => <li key={step}>{visibleText(step)}</li>)}
-            </ol>
-            {inspectedHypothesis.formula && !inspectedHypothesis.recomendacion && inspectedHypothesis.formula.sources.length > 0 && (
-              <section className="formula-sources">
-                <h3>Referencias de la fórmula</h3>
-                <ul>
-                  {inspectedHypothesis.formula.sources.map((source, index) => (
-                    <li key={source.url}>
-                      <a href={source.url} target="_blank" rel="noreferrer">Referencia externa {index + 1}</a>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            <small>
-              Registrada el {new Intl.DateTimeFormat("es-MX", {
-                dateStyle: "long",
-                timeStyle: "short",
-              }).format(new Date(inspectedHypothesis.creado_en))}
-            </small>
+                  </ul>
+                </section>
+              )}
+              <small>
+                Registrada el {new Intl.DateTimeFormat("es-MX", {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                }).format(new Date(inspectedHypothesis.creado_en))}
+              </small>
+            </div>
           </section>
         </ModalBackdrop>
       )}

@@ -9,7 +9,7 @@ from .design_commerce import PRODUCTS, open_product, product, text
 
 
 TOOLS = (("Recetario", "recetas"), ("Calculador de carne", "carne"),
-         ("Calculador de combustible", "planificador"), ("Blend Creator", "laboratorio"))
+         ("Calculador de combustible", "planificador"), ("Laboratorio", "laboratorio"))
 
 
 def variant(v):

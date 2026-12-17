@@ -35,7 +35,7 @@ def test_home_leads_with_products_and_keeps_tools_reachable(portal, test_log):
     with test_log.step("Validate actionable entry points without membership or account UI"):
         navigation = "Herramientas de Lumbre" if portal.viewport_size["width"] <= 850 else "Navegación principal"
         tools = portal.get_by_role("navigation", name=navigation, exact=True)
-        for name, target in (("Blend Creator", "#laboratorio"), ("Calculador de combustible", "#planificador"), ("Recetario", "#recetas")):
+        for name, target in (("Laboratorio", "#laboratorio"), ("Calculador de combustible", "#planificador"), ("Recetario", "#recetas")):
             link = tools.get_by_role("link", name=name, exact=True)
             expect(link).to_be_visible()
             expect(link).to_have_attribute("href", target)

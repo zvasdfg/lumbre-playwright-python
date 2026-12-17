@@ -1,13 +1,23 @@
 // Editorial inference from declared ingredients, not measured formulation data.
 // Sources: data/ingredientes/{ingredient ID}.json and production-products.ts.
-export const tasteNames = ["Dulce", "Salado", "Ácido", "Amargo", "Umami"] as const;
-export const contributionLabels = ["Sin protagonismo previsto", "Aporte secundario", "Aporte destacado"] as const;
-type Contribution = 0 | 1 | 2;
+// Only bring the production ingredients into the deferred product sheet,
+// not the full laboratory and all its experiments.
+import garlic from "../data/ingredientes/ajo_granulado.json" with { type: "json" };
+import sugar from "../data/ingredientes/azucar_morena.json" with { type: "json" };
+import pasilla from "../data/ingredientes/chile_pasilla.json" with { type: "json" };
+import cumin from "../data/ingredientes/comino.json" with { type: "json" };
+import pepper from "../data/ingredientes/pimienta_negra.json" with { type: "json" };
+import salt from "../data/ingredientes/sal_mar_gruesa.json" with { type: "json" };
+import shiitake from "../data/ingredientes/shiitake_seco.json" with { type: "json" };
+import sumac from "../data/ingredientes/sumac.json" with { type: "json" };
+
+export const productIngredients = new Map([garlic, sugar, pasilla, cumin, pepper, salt, shiitake, sumac]
+  .map(item => [item.id, item.perfil_sensorial]));
+
 type ProductProfile = {
   expected: string;
   pairings: Array<{ food: string; reason: string }>;
   cooking: string;
-  tastes: [Contribution, Contribution, Contribution, Contribution, Contribution];
   rationale: string;
 };
 export const productProfiles: Record<string, ProductProfile> = {
@@ -19,7 +29,6 @@ export const productProfiles: Record<string, ProductProfile> = {
       { food: "Papa, calabacita y coliflor", reason: "El ajo y la pimienta aportan contraste aromático a vegetales de sabor suave." },
     ],
     cooking: "Aplica una capa ligera y evita quemar el ajo con exposición prolongada a la llama. Ajusta la sal del resto de la preparación.",
-    tastes: [1, 2, 0, 1, 1],
     rationale: "La sal aporta el eje salado. El catálogo atribuye dulzor y umami secundarios al ajo, y un posible fondo amargo a ajo y pimienta. No se declara un ingrediente ácido protagonista.",
   },
   "LMB-F-002": {
@@ -30,7 +39,6 @@ export const productProfiles: Record<string, ProductProfile> = {
       { food: "Portobello, berenjena y coliflor", reason: "El hongo puede sumar profundidad a preparaciones vegetales asadas." },
     ],
     cooking: "Distribuye una capa fina; el polvo de hongo puede quemarse con llama directa. No agregues sal adicional antes de considerar la que ya contiene el sazonador.",
-    tastes: [1, 2, 0, 1, 2],
     rationale: "Salado por la sal de mar y potencial umami por el shiitake seco. Dulzor y amargor se representan como secundarios, según los perfiles de los componentes; no son resultados de una degustación.",
   },
   "LMB-F-003": {
@@ -41,7 +49,6 @@ export const productProfiles: Record<string, ProductProfile> = {
       { food: "Camote, zanahoria y coliflor", reason: "El pasilla contrasta con vegetales dulces y da carácter a los más neutros." },
     ],
     cooking: "Favorece calor indirecto y vigila la superficie: el azúcar y el chile pueden quemarse y generar amargor. No se infieren tiempos ni dosificaciones de la etiqueta.",
-    tastes: [2, 2, 1, 1, 1],
     rationale: "El azúcar y la sal son fuentes explícitas de dulce y salado. El catálogo describe aportes secundarios de acidez y amargor en pasilla, y de umami en ajo y chile; su percepción en el producto no está validada.",
   },
   "LMB-F-004": {
@@ -52,7 +59,6 @@ export const productProfiles: Record<string, ProductProfile> = {
       { food: "Berenjena, coliflor y calabacita", reason: "La acidez y las notas terrosas pueden contrastar con la superficie dorada de los vegetales." },
     ],
     cooking: "Prueba una capa ligera y ajusta antes de añadir limón u otra fuente de acidez. Evita quemar las especias con llama directa sostenida.",
-    tastes: [1, 2, 2, 1, 1],
     rationale: "La sal y el sumac aportan las señales más claras de salado y ácido. El catálogo permite anticipar matices secundarios dulces, amargos y umami, sin conocer su intensidad final.",
   },
 };

@@ -164,7 +164,7 @@ def test_portal_action_color_contract(portal, app_url, test_log, browser_name):
             lab.add(ingredient)
         for ingredient, grams in lab_sample_amounts(ids).items():
             lab.set_grams(ingredient, grams)
-        save = page.get_by_role("button", name="Guardar en esta sesión", exact=True)
+        save = page.get_by_role("button", name="Guardar mezcla", exact=True)
         assert_action(save, INK_FILL)
         lab.save("QA acciones de mezcla")
         sheet = page.get_by_role("dialog", name="QA acciones de mezcla", exact=True)

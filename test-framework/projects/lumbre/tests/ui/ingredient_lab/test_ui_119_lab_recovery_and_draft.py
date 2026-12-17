@@ -7,14 +7,14 @@ pytestmark = [pytest.mark.ui, pytest.mark.portal, pytest.mark.regression, pytest
 @pytest.mark.case("UI-119", "Lab search aliases, filter recovery, drafts and undo")
 def test_lab_recovery_and_draft(lab, test_log):
     page = lab.page
-    area = page.get_by_role("region", name="Blend Creator", exact=True)
+    area = page.get_by_role("region", name="Laboratorio", exact=True)
     search = area.get_by_role("searchbox", name="Buscar componente", exact=True)
     family = area.get_by_label("Familia", exact=True)
     cards = area.get_by_test_id("ingredient-card")
-    alias = area.get_by_label("Nombre de tu blend", exact=True)
-    heat = area.get_by_label("Primero, el fuego", exact=True)
+    alias = area.get_by_label("Nombre de tu mezcla", exact=True)
+    heat = area.get_by_label("Tipo de fuego", exact=True)
     archived = area.get_by_test_id("session-blends").locator("article")
-    save = area.get_by_role("button", name="Guardar en esta sesión", exact=True)
+    save = area.get_by_role("button", name="Guardar mezcla", exact=True)
 
     with test_log.step("Search with or without accents and reset only the obstructing filter"):
         get_ids = """items => items.map(card =>
@@ -29,6 +29,8 @@ def test_lab_recovery_and_draft(lab, test_log):
             expect(lab.card(ingredient)).to_have_count(1)
             assert cards.evaluate_all(get_ids) == results
         for query, ingredient in (
+            ("cáscara de limón", "cascara_limon"),
+            ("flor de sal", "flor_sal"),
             ("chile de árbol", "chile_arbol"),
             ("PIMENTON ahumado", "paprika_ahumada"),
             ("ajo en grano", "ajo_granulado"),
@@ -39,6 +41,10 @@ def test_lab_recovery_and_draft(lab, test_log):
             search.fill(query)
             expect(cards).to_have_count(1)
             expect(lab.card(ingredient)).to_be_visible()
+        search.fill("ajo")
+        expect(cards).to_have_count(2)
+        expect(lab.card("ajo_granulado")).to_be_visible()
+        expect(lab.card("ajo_negro")).to_be_visible()
         search.fill("pimientas")
         expect(cards).to_have_count(6)
         for query in ("piloncillo", "mascabado", "azúcar mascabado"):
@@ -70,7 +76,7 @@ def test_lab_recovery_and_draft(lab, test_log):
     with test_log.step("Show how to correct an invalid alias; save one reference blend"):
         lab.add("sal_kosher")
         lab.add("pimienta_negra")
-        lab.set_grams("sal_kosher", 45)
+        lab.set_grams("sal_kosher", 81)
         lab.set_grams("pimienta_negra", 19)
         alias.fill("AB")
         expect(alias).to_have_attribute("aria-invalid", "true")
@@ -85,6 +91,12 @@ def test_lab_recovery_and_draft(lab, test_log):
         heat.select_option("indirecto")
         lab.set_grams("pimienta_negra", 23)
         expect(page.get_by_text("Borrador sin guardar.", exact=True)).to_be_visible()
+        draft = page.evaluate(
+            "JSON.parse(localStorage.getItem('lumbre.ingredient-lab.editor-draft.v1'))"
+        )
+        assert draft["title"] == "Borrador de tarde"
+        assert draft["heat"] == "indirecto"
+        assert draft["selection"]["amounts"]["pimienta_negra"] == 23
         page.reload()
         lab.open()
         expect(alias).to_have_value("Borrador de tarde")
@@ -105,12 +117,12 @@ def test_lab_recovery_and_draft(lab, test_log):
         expect(grams).to_have_value("23")
         expect(grams).to_be_focused()
 
-        page.get_by_role("button", name="Eliminar blend Ficha original", exact=True).click()
+        page.get_by_role("button", name="Eliminar mezcla Ficha original", exact=True).click()
         undo_document = page.get_by_role("button", name="Deshacer eliminación", exact=True)
         expect(undo_document).to_be_focused()
         expect(archived).to_have_count(0)
         undo_document.click()
-        library = page.get_by_role("heading", name="Blends de esta sesión", exact=True)
+        library = page.get_by_role("heading", name="Mis mezclas", exact=True)
         expect(library).to_be_focused()
         expect(archived).to_contain_text(document_id)
         expect(archived).to_contain_text("Ficha original")

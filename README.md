@@ -33,30 +33,79 @@ las auditorías oficiales y el resultado del despliegue de cada revisión están
 
 | Módulo | Qué permite |
 | --- | --- |
-| Inicio y Método | Provisiones primero, navegación con teclado y menú móvil. Los cuatro principios de Método llevan al cálculo de combustible, a la distribución de brasas, al color del humo y a Blend Creator. |
+| Inicio y Método | Provisiones primero, navegación con teclado y menú móvil. Los cuatro principios de Método llevan al cálculo de combustible, a la distribución de brasas, al color del humo y al Laboratorio. |
 | Calculador de fuego | Método, temperatura, tiempo y combustible para una tanda. Si la preparación no es viable en el equipo elegido, ofrece alternativas sin cambiarlo automáticamente. |
 | Planificador avanzado | Opción separada para editar etapas, soportes, horas y unidades °C/°F; conserva tus planes locales y fichas imprimibles. |
-| Laboratorio | 60 ingredientes por familias, búsqueda por nombres comunes, fichas y selección de 2–12 componentes; lote máximo de 150 g y radar dinámico de los cinco sabores en boca. |
-| Blends del usuario | Alias y documento SES; guardar en la sesión, reabrir, crear variantes, eliminar e imprimir cantidades en gramos. Recomendaciones LMB-F solo desde 80 % de coincidencia de ingredientes, no de proporciones. |
+| Laboratorio | Dos balances vinculados por alimento, o mesa libre con 60 ingredientes. Selección de 2–12 componentes, lote fijo de 100 g, estimación de uso y comparación A/B. |
+| Mis mezclas | Hasta 20 fichas SES en este navegador, con variantes, bitácora de pruebas e impresión de gramos. Recomendaciones LMB-F solo desde 80 % de coincidencia de ingredientes, no de proporciones. |
 | Recetario | 14 fichas nuevas para las mismas preparaciones de Carne y Fuego. Filtro por proteína, búsqueda, guarniciones, fuentes, sazonadores Lumbre y PDF. El catálogo anterior queda en el repositorio, fuera del portal estático. |
 | Calculador de carne | «Voy a comprar» calcula el peso crudo para un grupo. «Ya tengo la carne» convierte el peso disponible en porciones cocidas completas. Ambos distinguen el hueso, permiten ajustar porciones y comparten guarniciones, preparación y método con Recetario y Fuego. |
 | Almanaque | Portada y 132 láminas con lectura en texto, búsqueda por número, título o tema, navegación con teclado, zoom, enlaces directos y notas de seguridad. |
 | Provisiones | Cuatro rubs LMB-F con ficha, ingredientes declarados, radar orientativo, sugerencias de uso y enlace al producto correspondiente en Tiendanube. La disponibilidad final se consulta en la tienda. |
 | Resiliencia | Módulos diferidos con recuperación explícita, diálogos con foco contenido y restaurado, manejo de almacenamiento corrupto/denegado y PDF autocontenido. |
 
-**Laboratorio:** se aceptan coma o punto y hasta dos decimales por ingrediente.
+**Laboratorio:** la guía parte de siete ejemplos por alimento, sin presets de sabor.
+Las barras modifican una sola propuesta ilustrada. «Calcular dosis» permite probar
+la cantidad de aplicación sin cargarla en la mesa. «Usar esta mezcla» pasa a la
+mesa los pesos, la precisión, los candados y las restricciones de esa propuesta.
+«Tipo de fuego» conserva la elección
+de la mesa y no altera los indicadores de la mezcla seca. Son ejemplos editables, no dosis ni
+formulaciones de producto. «Crear desde cero» lleva al buscador. Los campos
+de la mesa y el catálogo se sincronizan; se aceptan coma o punto y hasta dos decimales por ingrediente.
 El total se suma en centésimas de gramo. Las milésimas se señalan para corregir
 antes de guardar, sin redondearlas ni sustituirlas por la cantidad base.
 Agregar o retirar un ingrediente conserva los gramos de los demás.
-Con la mesa vacía se puede probar una adaptación de 20 g de la lámina
+El perfil recuerda el rasgo elegido aunque se renombre la ficha. Muestra el
+efecto de cambiar proporciones, no una predicción del plato ya cocinado.
+La guía y «Ajustar sabor» comparten diez barras en dos pentágonos fijos de 0 a 5.
+La mesa no duplica los controles. En móvil se alternan Sabores y Picor y aromas.
+5 es el extremo alcanzable del ajuste desde su base, no una predicción de sabor.
+El nivel y el indicador por peso se leen juntos; la ficha y el comparador usan
+los promedios por peso. Los candados preservan el indicador, no los gramos. Fijar
+un rasgo sin cambiar la proporción no mueve las demás barras. Se ajusta con mouse,
+dedo o flechas (Mayús para un paso fino, hasta el siguiente valor pesable).
+Si el objetivo no se puede alcanzar
+con las restricciones activas, se indica el valor obtenido y el motivo.
+«Mi báscula» usa pasos de 1, 0.1 o 0.01 g. La guía empieza en gramos enteros.
+«Solo mis ingredientes» impide añadidos, «Sin sal» excluye sales y aportes
+salados y «Sin picante» excluye todo picor del catálogo. «Restricciones» también
+permite excluir por nombre, incluso antes de que se sugiera un ingrediente. Los
+vetos individuales se conservan en el borrador y sus variantes guardadas. Si faltan componentes
+se propone una base suave o se pide liberar la restricción. La tabla compara
+ingredientes nuevos, retirados y pesos. La propuesta no modifica la mesa
+hasta «Aplicar ajuste». Se puede restablecer o deshacer antes de otra edición.
+Solo se guardan lotes de **100 g**: 1 g representa el 1 % en peso. Los borradores
+pueden estar incompletos. «Ajustar a 100 g» distribuye proporcionalmente
+los pesos positivos a centésimas, sin modificar la ficha de origen.
+«Cómo usarla» separa lote y aplicación: por alimento y peso crudo sin hueso
+ofrece una orientación inicial o una prueba en una porción cuando falta base
+para estimar. Para filete fresco sin espinas se parte de un máximo de 10 g de
+mezcla y 5 g de sal incluida por kilo; para camarón crudo pelado, 5 y 2.5 g
+respectivamente. Son límites de prueba de Lumbre, no dosis validadas: se toma
+el menor límite y se redondea hacia abajo a la división de la báscula. Fuentes
+y criterios en `portal/static/lab-kitchen.ts` y en «¿Cómo se calculó?».
+Para otros mariscos, cocidos o salmueras no se extrapola esa proporción.
+«Repetir mi prueba» extrapola una proporción ya probada sin
+redimensionar la mezcla. Los datos de aplicación se reinician al cambiar la
+mezcla o el fuego o recargar la página.
+Con la mesa vacía se puede probar una adaptación de 100 g de la lámina
 didáctica 017, con ajo y cebolla granulados en vez de polvos. En una mezcla
 propia, un control opcional previsualiza el total antes de completar solo los
 campos vacíos a igual peso. Ninguna opción usa fórmulas comerciales. Los
 registros anteriores válidos siguen legibles, sin recomendar sus cantidades.
-El radar pondera los perfiles por los gramos introducidos y escala el mayor
-de los cinco sabores al máximo del gráfico. No representa una cata ni porcentajes
-de fabricación. La coincidencia comercial usa ingredientes compartidos divididos
+«Cambiar un ingrediente» permite probar una sustitución al mismo peso antes de
+aceptarla. El comparador muestra deltas B − A por ingrediente y rasgo (0–5);
+no compara áreas del radar. Picante, ahumado, herbal, cítrico y terroso se
+agrupan aparte de los cinco sabores. El perfil personal pondera por gramos. Las
+fichas públicas y los registros sin pesos presentan dos gráficas cualitativas
+por ingredientes, sin deducir cantidades ni inventar una cata. La coincidencia comercial usa ingredientes compartidos divididos
 entre la unión de ingredientes (Jaccard), no gramos ni equivalencia sensorial.
+
+La biblioteca, las notas (hasta 20 por mezcla), el borrador y un respaldo
+se conservan en el navegador, sin sincronización con un servidor. Se recuperan
+registros previos de sesión si no existe una copia local. Si el almacenamiento
+local está bloqueado se intenta usar la pestaña y se avisa del límite. Una
+pestaña desactualizada no sobrescribe cambios más recientes de otra.
 
 El planificador contempla parrilla abierta, kettle, kamado, ahumador vertical,
 offset, gas y pellets. Exige confirmar capacidades cuando corresponda; no todos
@@ -86,7 +135,7 @@ el foco a la sección de destino.
 ## Portada orientada a compra — decisión UX del 2 de noviembre de 2026
 
 **Recorridos conectados:** conserva Tienda primero y agrega accesos directos a
-Recetario, Calculador de carne, Calculador de combustible y Blend Creator.
+Recetario, Calculador de carne, Calculador de combustible y Laboratorio.
 Ver [alcance y criterios](docs/CONNECTED_COOKING.md).
 
 Inicio (`/` y `/#inicio`) abre con una bienvenida breve: «Sazonadores para cocinar
@@ -151,10 +200,10 @@ Precio unitario vigente solicitado por el propietario el **2 de diciembre de 202
 Tiendanube debe mantener el mismo precio de venta. $109 MXN ya no es una oferta
 vigente: sus apariciones en evidencias históricas no fijan el precio actual.
 No se cambia inventario ni se aplica un precio promocional por esta actualización.
-El contenido neto comercial y el lote máximo del Laboratorio son de 150 g.
+El producto comercial sigue en 150 g; el Laboratorio trabaja con lotes de 100 g.
 Las mezclas guardadas conservan sus cantidades, incluidas las anteriores de hasta 200 g:
 se pueden consultar sin borrarlas ni reescalarlas; para guardar una variante nueva
-deben ajustarse al máximo vigente de 150 g. No se modifica el peso empacado usado para calcular envíos.
+deben ajustarse a 100 g. No se modifica el peso empacado usado para calcular envíos.
 Los enlaces de compra en `portal/static/store-links.ts` usan las URL canónicas
 de 150 g de Tiendanube. Las cuatro URL anteriores de 200 g tienen redirecciones
 301 hacia las de 150 g, verificadas en Tiendanube el 2 de diciembre de 2026.
@@ -325,7 +374,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 | Job | Qué ejecuta | Dónde / destino |
 | --- | --- | --- |
 | static-build | Auditoría del árbol público, workspace aislado, npm ci, tipos, recetas, modelos, auditorías npm y build | Ubuntu 24.04; sin publicar |
-| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 314 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
+| Isolated browser validation | framework_unit or (portal and not matrix and not specialized), 332 ejecuciones, -n 2 | Contenedor Playwright, Chromium; servidor local 3001 |
 | Serial browser and PDF validation | portal and specialized, ocho grupos, sin xdist | Otro contenedor/servidor local, archivos PDF seriales |
 | Component configuration matrix | portal and matrix más planner_matrix, ingredients_matrix, recipes_matrix o almanac_matrix; 373 ejecuciones | Cuatro jobs separados, mismo artefacto; Chromium local |
 | Keyboard and recovery | portal and cross_browser | Dos jobs: Firefox y WebKit, mismo artefacto local |
@@ -334,7 +383,7 @@ el deploy solo ocurre en main y nunca desde una PR.
 
 El build se produce **una sola vez**. Todos los jobs descargan ese mismo artifact;
 no validan versiones reconstruidas distintas. El grupo general, el serial y las
-matrices suman 695 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
+matrices suman 713 ejecuciones sin solaparse. Compatibilidad repite un subconjunto
 en otros motores; no son más funcionalidades independientes.
 
 Workflow separado: [.github/workflows/store-ui.yml](.github/workflows/store-ui.yml),
@@ -344,7 +393,7 @@ automáticamente en cada deploy ni habilita transacciones.
 ## Cobertura y límites
 
 La [colección de pruebas](test-framework/projects/lumbre/README.md) contiene
-695 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
+713 casos local/framework y 24 store opcionales. Incluye 48 combinaciones de
 planificador, 60 ingredientes, 14 recetas, 132 láminas del almanaque a dos tamaños y ocho
 escenarios de fichas PDF, además de las listas y recetas personalizadas.
 Modelos puros incluyen 8,640 configuraciones y 1,770 pares.

@@ -1,0 +1,21 @@
+.product-balances { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; margin-block: 16px; }
+.product-balances h4 { margin: 0; padding-top: 8px; border-top: 1px solid currentColor; font-size: 15px; font-weight: 700; }
+.product-balances ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
+.product-balances li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.product-balances li span { text-align: end; overflow-wrap: anywhere; }
+.taste-radar { display: block; width: 100%; max-width: 324px; height: auto; margin: 8px auto 12px; }
+.taste-radar .radar-grid { fill: none; stroke: #aaa; stroke-width: 1; }
+.taste-radar text { fill: var(--ink); font-size: 16px; font-weight: 700; }
+.taste-radar .radar-profile { fill: #a844302e; stroke: var(--ember); stroke-width: 2.5; stroke-linejoin: round; }
+.taste-radar .radar-point { fill: var(--ember); }
+@media screen and (max-width: 690px) {
+  .product-balances { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .taste-chart, .product-balances { break-inside: avoid; }
+  .product-balances { margin-block: 2mm; gap: 6mm; }
+  .product-balances h4 { font-size: 10pt; padding-top: 1mm; }
+  .product-balances .taste-radar { width: 54mm; margin: 1mm auto; }
+  .product-balances ul { gap: .5mm; }
+  .product-balances li { font-size: 9pt; line-height: 1.35; }
+}

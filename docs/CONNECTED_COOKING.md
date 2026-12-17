@@ -59,8 +59,17 @@ mientras dura la visita. No se transfieren datos de cálculo a Tiendanube.
 El planificador avanzado (`#planificador-avanzado`) conserva el editor y sus
 planes guardados. Cuando se abre desde la estimación rápida, lleva el equipo,
 el combustible y el método compatibles para una tanda. Si ya hay un borrador,
-se pide confirmar antes de cargar esos ajustes. Blend Creator queda como
-herramienta independiente y no cambia al seleccionar un platillo.
+se pide confirmar antes de cargar esos ajustes. El Laboratorio (`#laboratorio`,
+«Diseña tu sazonador.») sigue siendo independiente: elegir un platillo no
+modifica la mezcla. El acceso a las hipótesis conserva el ancla `#hipotesis`.
+
+La guía y la mesa usan un único tipo de fuego. Los diez indicadores corresponden
+a la mezcla seca; el fuego cambia las indicaciones para probarla, no su perfil.
+El rendimiento de «Cómo usarla» se calcula exclusivamente con pesos de una
+prueba propia: alimento cubierto = peso del lote × alimento de prueba / mezcla
+empleada. Para repetirla se escala la mezcla empleada en razón del nuevo peso
+del alimento. Se usa el peso previo a la cocción, sin contar la porción de
+control. No se infieren dosis de las fichas de ingredientes ni de productos.
 
 Los números de ficha identifican entradas del portal, no expedientes de
 producción. Las estimaciones de uso no sustituyen pruebas de cocina ni validación

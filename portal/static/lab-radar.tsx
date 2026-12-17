@@ -1,23 +1,107 @@
-import { useId } from "react";
-import { weightedProfile, relativeProfile, type LabIngredient } from "./lab-formula";
-export default function LabRadar({ items, amounts }: { items: LabIngredient[]; amounts: Record<string, number> }) {
-  const id = useId();
-  const profile = relativeProfile(weightedProfile(items, amounts));
-  const names = ["Salado", "Dulce", "Ácido", "Amargo", "Umami"];
-  const point = (i: number, radius: number) => [200 + Math.cos(-Math.PI / 2 + i * Math.PI * 2 / 5) * radius, 180 + Math.sin(-Math.PI / 2 + i * Math.PI * 2 / 5) * radius];
-  const polygon = (values: number[]) => values.map((value, i) => point(i, value * 120).join(",")).join(" ");
-  const complete = profile.every(row => row.value !== null);
-  return <section className="lab-radar">
-    <h4>Balance relativo de tu mezcla</h4>
-    <p>Cinco sabores ponderados por los gramos de cada ingrediente.</p>
-    <svg viewBox="0 0 400 360" role="img" aria-labelledby={id}>
-      <title id={id}>Radar relativo al sabor dominante de esta mezcla: {profile.map((row, i) => `${names[i]} ${row.value === null ? "sin datos completos" : Math.round(row.value * 100) + "% del máximo"}`).join(", ")}</title>
-      {[.2, .4, .6, .8, 1].map(level => <polygon key={level} points={polygon(Array(5).fill(level))} fill="none" stroke="#a49f93" strokeWidth=".7" />)}
-      {names.map((name, i) => { const edge = point(i, 120), label = point(i, 158); return <g key={name}><line x1="200" y1="180" x2={edge[0]} y2={edge[1]} stroke="#a49f93" strokeWidth=".7" /><text x={label[0]} y={label[1]} textAnchor="middle" dominantBaseline="middle" fill="currentColor" fontSize="14">{name}</text></g>; })}
-      {complete && <polygon points={polygon(profile.map(row => row.value!))} fill="#ba302733" stroke="#ba3027" strokeWidth="2" />}
-      {profile.map((row, i) => { const p = point(i, (row.value ?? 0) * 120); return row.value === null ? null : <circle key={row.axis} cx={p[0]} cy={p[1]} r="3" fill="#ba3027" />; })}
-    </svg>
-    <p><strong>En relación con el sabor dominante:</strong> {profile.map((row, i) => `${names[i]}: ${row.value === null ? "dato incompleto" : Math.round(row.value * 100) + "%"}`).join(" · ")}</p>
-    <small>El sabor dominante marca el borde (100%). La escala es relativa a esta mezcla, no son porcentajes de ingredientes ni intensidades comparables con otras. No mide aromas ni picor. Es una estimación pendiente de validación sensorial; no predice el sabor tras cocinar.{!complete && " Referencia parcial: faltan datos y no se cierra el radar."}{complete && profile.every(row => row.value === 0) && " Todos los valores son cero: no hay un sabor dominante calculado."}</small>
+import LabLiveRadar from "./lab-live-radar";
+import IngredientBalances from "./ingredient-balances";
+import { ingredients } from "../data/ingredients";
+import { tasteAxes, type LabIngredient, type LabIntent } from "./lab-formula";
+import { compareLabMixes, describeIntent, sensoryProfile, tastingGuide } from "./lab-sensory";
+import "./lab-sensory.css";
+
+const score = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
+const grams = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 20 });
+const groups = ["Sabores", "Picor y aromas"];
+
+function TraitBar({ value }: { value: number | null }) {
+  if (value === null) return <>Sin dato</>;
+  return <span className="lab-trait-value">
+    <span className="lab-trait-track" aria-hidden="true"><span style={{ width: `${value * 20}%` }} /></span>
+    {score.format(value)}
+  </span>;
+}
+
+export default function LabRadar({ items, amounts, intent }: { items: LabIngredient[]; amounts?: Record<string, number>; intent?: LabIntent }) {
+  if (!amounts) return <section className="taste-chart lab-sensory">
+    <h3>Perfil por ingredientes</h3>
+    <p>Este registro no tiene pesos en gramos. Las gráficas muestran qué puede aportar cada ingrediente, sin suponer proporciones ni convertir cucharaditas a gramos.</p>
+    <IngredientBalances profiles={items.map(item => item.perfil_sensorial)} />
+    <small>El borde indica que al menos un ingrediente destaca en ese rasgo, no la intensidad de la mezcla.</small>
+  </section>;
+  const focus = describeIntent(ingredients, amounts, intent);
+  const rows = sensoryProfile(items, amounts);
+  const tastes = rows.slice(0, tasteAxes.length);
+  return <section className="lab-radar lab-sensory">
+    <h4>Perfil sensorial orientativo</h4>
+    <p className="lab-sensory-guide">{focus ? <><strong>{focus.summary}</strong> {focus.detail}</> : tastingGuide(rows)}</p>
+    <p>Ambas gráficas usan la escala de 0 a 5 del catálogo. Estos valores se calculan por peso y no predicen el sabor tras cocinar.</p>
+    <div className="lab-sensory-groups">
+      {[tastes, rows.slice(tasteAxes.length)].map((group, i) => <div key={groups[i]}>
+        <h5>{groups[i]}</h5>
+        <LabLiveRadar rows={group} original={group} activeAxis={intent?.axis} group={groups[i]} />
+        <dl>{group.map(row => <div key={row.axis} data-axis={row.axis} className={row.axis === intent?.axis ? "lab-target-trait" : undefined}>
+          <dt>{row.label}</dt><dd><TraitBar value={row.score} /></dd>
+        </div>)}</dl>
+      </div>)}
+    </div>
+  </section>;
+}
+
+type ComparisonSide = { title: string; amounts: Record<string, number>; heat: string; intent?: LabIntent };
+
+function Difference({ value }: { value: number | null }) {
+  if (value === null) return <>Sin dato</>;
+  return value === 0 ? <>0</> : <strong>{value > 0 ? "+" : "−"}{grams.format(Math.abs(value))}</strong>;
+}
+
+function ComparisonHeader({ label }: { label: string }) {
+  return <thead><tr>
+    <th scope="col">{label}</th><th scope="col">A</th><th scope="col">B</th><th scope="col">B − A</th>
+  </tr></thead>;
+}
+
+export function LabComparison({ a, b }: { a: ComparisonSide; b: ComparisonSide }) {
+  const comparison = compareLabMixes(ingredients, a.amounts, b.amounts);
+  if (!comparison) return <p role="alert">Para comparar, elige dos fichas con ingredientes y gramos completos.</p>;
+  const { weights, profile, total, summary } = comparison;
+  const changeGroups = [profile.slice(0, tasteAxes.length), profile.slice(tasteAxes.length)]
+    .map((rows, i) => ({
+      label: groups[i], rows: rows.sort((x, y) => Math.abs(y.delta ?? 0) - Math.abs(x.delta ?? 0)),
+    })).sort((x, y) => Math.abs(y.rows[0].delta ?? 0) - Math.abs(x.rows[0].delta ?? 0));
+  const goal = changeGroups[0].rows[0];
+  return <section className="lab-comparison" aria-label="Diferencias entre A y B">
+    <div className="lab-comparison-sides">
+      {[a, b].map((side, i) => <div key={i}>
+        <strong>{i === 0 ? "A" : "B"} · {side.title}</strong>
+        <span>{grams.format(i === 0 ? total.a : total.b)} g · Fuego {side.heat}</span>
+      </div>)}
+    </div>
+    <p className="lab-comparison-summary" role="status">
+      {!!goal.delta && goal.a !== null && goal.b !== null && <>{goal.label}: {score.format(goal.a)} → {score.format(goal.b)}/5. </>}
+      {summary}
+    </p>
+    <p>Compara cada rasgo de 0 a 5. El cambio se lee de A a B: + indica que sube y − que baja.</p>
+    <div className="lab-comparison-traits">
+      {changeGroups.map(({ rows, label }) => <table key={label}>
+        <caption>{label}</caption>
+        <ComparisonHeader label="Rasgo" />
+        <tbody>{rows.map(row => <tr key={row.axis} data-axis={row.axis}>
+          <th scope="row">{row.label}</th>
+          <td><TraitBar value={row.a} /></td><td><TraitBar value={row.b} /></td>
+          <td><Difference value={row.delta} /></td>
+        </tr>)}</tbody>
+      </table>)}
+    </div>
+    <p>Son promedios del catálogo según la proporción de cada ingrediente, redondeados a dos decimales. El fuego no entra en el cálculo. No predicen el resultado al cocinar.</p>
+    <table className="lab-comparison-grams">
+      <caption>Ingredientes en gramos</caption>
+      <ComparisonHeader label="Ingrediente" />
+      <tbody>{weights.map(row => <tr key={row.id} data-ingredient-id={row.id}>
+        <th scope="row">{row.nombre}</th>
+        <td>{grams.format(row.a)}</td><td>{grams.format(row.b)}</td>
+        <td><Difference value={row.delta} /></td>
+      </tr>)}</tbody>
+      <tfoot><tr>
+        <th scope="row">Total (g)</th>
+        <td>{grams.format(total.a)}</td><td>{grams.format(total.b)}</td>
+        <td><Difference value={total.delta} /></td>
+      </tr></tfoot>
+    </table>
   </section>;
 }

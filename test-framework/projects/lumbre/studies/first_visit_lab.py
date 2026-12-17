@@ -1,4 +1,4 @@
-"""Local, synthetic first-visit journeys for the Blend Creator and Almanaque."""
+"""Local, synthetic first-visit journeys for Laboratorio and Almanaque."""
 
 import re
 
@@ -21,7 +21,7 @@ async def blend(visit):
     ingredient_ids = _BLEND_INGREDIENTS[visit.profile["sku"]]
     await visit.go("laboratorio")
     lab = page.locator("#laboratorio")
-    fire = lab.get_by_label("Primero, el fuego", exact=True)
+    fire = lab.get_by_label("Tipo de fuego", exact=True)
     await fire.wait_for()
     visit.observe("Fuego inicial del laboratorio", await fire.input_value())
     search = lab.get_by_role("searchbox", name="Buscar componente", exact=True)
@@ -53,7 +53,7 @@ async def blend(visit):
         else:
             await visit.step(f"Añade {name} desde el catálogo", card.get_by_role("button", name="Agregar", exact=True).click())
         grams = 1 + (number * 7 + offset * 13) % 40
-        await visit.step(f"Anota gramos de prueba para {name}", lab.get_by_label(f"Gramos de {name}", exact=True).fill(str(grams)))
+        await visit.step(f"Anota gramos de prueba para {name}", card.get_by_label(f"Gramos de {name} en el catálogo", exact=True).fill(str(grams)))
         if used_search:
             await visit.step("Vuelve a mostrar el catálogo", search.fill(""))
     if opened_families:
@@ -62,8 +62,8 @@ async def blend(visit):
 
     await visit.step("Revisa la mezcla desde el catálogo", lab.get_by_role("button", name="Ver mi mezcla (2)", exact=True).click())
     alias = f"Prueba local {identifier}"
-    await visit.step("Da un nombre a la mezcla de prueba", lab.get_by_label("Nombre de tu blend", exact=True).fill(alias))
-    await visit.step("Guarda la mezcla en esta sesión", lab.get_by_role("button", name="Guardar en esta sesión", exact=True).click())
+    await visit.step("Da un nombre a la mezcla de prueba", lab.get_by_label("Nombre de tu mezcla", exact=True).fill(alias))
+    await visit.step("Guarda la mezcla en el navegador", lab.get_by_role("button", name="Guardar mezcla", exact=True).click())
     sheet = page.get_by_test_id("hypothesis-print-preview")
     await sheet.get_by_role("heading", name=alias, exact=True).wait_for()
     assert await sheet.locator(".lab-sheet-quantities tbody tr").count() == 2

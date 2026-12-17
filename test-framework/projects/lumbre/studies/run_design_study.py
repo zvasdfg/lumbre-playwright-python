@@ -22,7 +22,7 @@ GROUPS = {
     "navigation": "Navegación y accesibilidad",
     "commerce": "Tienda, Recetario e impresión",
     "planning": "Carne y planificación del fuego",
-    "lab": "Blend Creator y Almanaque",
+    "lab": "Laboratorio y Almanaque",
 }
 
 

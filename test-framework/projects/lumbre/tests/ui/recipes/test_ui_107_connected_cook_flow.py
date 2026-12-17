@@ -52,4 +52,4 @@ def test_connected_cook_flow(portal):
     expect(recipe.locator(".recipe-ingredients li").first).to_contain_text("5.4 kg")
     expect(recipe.locator(".recipe-sheet-meta")).to_contain_text("4–5 h")
     expect(recipe.get_by_role("button", name="Imprimir mi receta", exact=True)).to_be_visible()
-    expect(recipe.get_by_role("button", name="Abrir Blend Creator", exact=True)).to_have_count(0)
+    expect(recipe.get_by_role("button", name=re.compile(r"^Abrir (?:el )?Laboratorio$", re.I))).to_have_count(0)

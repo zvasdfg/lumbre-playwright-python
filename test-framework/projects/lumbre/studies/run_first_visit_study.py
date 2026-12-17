@@ -21,7 +21,7 @@ from .first_visit_profiles import build_profiles
 
 LABELS = {
     "tienda": "Tienda", "recetas": "Recetario", "carne": "Calculador de carne",
-    "planificador": "Calculador de combustible", "laboratorio": "Blend Creator", "metodo": "Método",
+    "planificador": "Calculador de combustible", "laboratorio": "Laboratorio", "metodo": "Método",
 }
 ROUTES = {
     "recipe": ("Buscar receta", "recetas", first_visit_food.recipe),

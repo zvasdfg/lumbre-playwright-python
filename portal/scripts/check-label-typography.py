@@ -57,7 +57,7 @@ with sync_playwright() as p:
             if next_page.is_disabled():
                 break
             next_page.click()
-        tools.get_by_role("link", name="Blend Creator", exact=True).click()
+        tools.get_by_role("link", name="Laboratorio", exact=True).click()
         expect(page.locator(".family-group-heading").first).to_be_visible()
         ingredient_count = 0
         for group in page.locator("details.ingredient-family-group").all():
@@ -78,8 +78,8 @@ with sync_playwright() as p:
                 family.locator("summary").click()
             card.get_by_role("button", name="Agregar", exact=True).click()
             page.locator(f"#lab-grams-{ingredient}").fill("20")
-        page.get_by_label("Nombre de tu blend", exact=True).fill("Auditoría tipográfica")
-        page.get_by_role("button", name="Guardar en esta sesión", exact=True).click()
+        page.get_by_label("Nombre de tu mezcla", exact=True).fill("Auditoría tipográfica")
+        page.get_by_role("button", name="Guardar mezcla", exact=True).click()
         audit("custom experiment sheet", printable=True)
         page.get_by_role("button", name="Cerrar ficha técnica", exact=True).click()
         editor.get_by_label("Nombre del plan", exact=True).fill("Auditoría de fuego")

@@ -12,7 +12,7 @@ STORE_TOOLS = (
     ("Recetario", "recetas"),
     ("Calculador de carne", "carne"),
     ("Calculador de combustible", "planificador"),
-    ("Blend Creator", "laboratorio"),
+    ("Laboratorio", "laboratorio"),
 )
 
 
@@ -102,6 +102,7 @@ def test_portal_wayfinding(page, app_url, width, height, browser_name, new_conte
     for links in (navigation.locator(ANCHORS), page.locator("footer").locator(ANCHORS)):
         hashes = links.evaluate_all("links => links.map(link => link.hash)")
         assert hashes == [f"#{s}" for s in WAYPOINTS]
+    expect(page.locator('footer a[href="#laboratorio"]')).to_have_accessible_name("Laboratorio")
     expect_active_section(navigation, "tienda")
 
     for i, section in enumerate(WAYPOINTS):
@@ -168,7 +169,7 @@ def test_portal_wayfinding(page, app_url, width, height, browser_name, new_conte
         expect_waypoint(cold, cold_nav, "metodo", focus=True)
 
         # A second layout pass above the destination must not switch the active
-        # link back to Blend Creator. Disable native anchoring to isolate our own.
+        # link back to Laboratorio. Disable native anchoring to isolate our own.
         cold.evaluate("""async () => {
             document.documentElement.style.overflowAnchor = 'none';
             const lab = document.getElementById('laboratorio');

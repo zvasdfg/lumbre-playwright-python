@@ -61,10 +61,19 @@ with sync_playwright() as playwright:
             buy_link.focus()
             expect(buy_link).to_have_css("color", "rgb(255, 255, 255)")
             expect(sheet.get_by_role("heading", name="¿Con qué combinarlo?", exact=True)).to_be_visible()
-            expect(sheet.locator(".taste-chart li")).to_have_count(5)
-            expect(sheet.locator("svg.taste-radar")).to_be_visible()
-            expect(sheet.locator(".radar-point")).to_have_count(5)
-            expect(sheet.locator(".taste-radar text")).to_have_text(["Dulce", "Salado", "Ácido", "Amargo", "Umami"])
+            expect(sheet.locator("svg.taste-radar")).to_have_count(2)
+            for group, label, axes in (
+                ("Sabores", "sabor", ["Salado", "Dulce", "Ácido", "Amargo", "Umami"]),
+                ("Picor y aromas", "picor y aromas", ["Picante", "Ahumado", "Herbal", "Cítrico", "Terroso"]),
+            ):
+                radar = sheet.locator(f'svg.taste-radar[data-group="{group}"]')
+                expect(radar).to_be_visible()
+                expect(radar).to_have_attribute("aria-hidden", "true")
+                expect(radar.locator(".radar-point")).to_have_count(5)
+                expect(radar.locator("text[data-axis]")).to_have_text(axes)
+                alternative = sheet.get_by_role("list", name=f"Aportes de {label} estimados", exact=True)
+                expect(alternative.locator("li strong")).to_have_text(axes)
+                expect(alternative).not_to_contain_text("Sin dato")
             expect(sheet).to_contain_text("no una medición del producto")
             expect(sheet.locator(".product-pairings li")).to_have_count(3)
             expect(sheet.get_by_role("button", name="Imprimir ficha", exact=True)).to_be_visible()
@@ -74,7 +83,7 @@ with sync_playwright() as playwright:
                 page.pdf(path=f"/tmp/lumbre-print-product-{index + 1}.pdf", prefer_css_page_size=True, print_background=True)
             assert sheet.evaluate("e => e.scrollWidth <= e.clientWidth"), "Sheet overflow"
             if index == 0:
-                sheet.locator("svg.taste-radar").scroll_into_view_if_needed()
+                sheet.locator(".product-balances").scroll_into_view_if_needed()
                 page.screenshot(path=str(Path("/tmp") / f"lumbre-product-sheet-{width}.png"))
                 page.keyboard.press("Escape")
             else:
@@ -82,7 +91,7 @@ with sync_playwright() as playwright:
             expect(sheet).to_have_count(0)
             expect(trigger).to_be_focused()
             if index == 0:
-                tools.get_by_role("link", name="Blend Creator", exact=True).click()
+                tools.get_by_role("link", name="Laboratorio", exact=True).click()
                 expect(page.get_by_test_id("hypothesis-registry")).to_be_visible()
             registry_card = page.get_by_test_id("hypothesis-registry").locator(".hypothesis-card").nth(index)
             registry_card.get_by_role("button", name="Abrir ficha", exact=True).click()
@@ -135,7 +144,7 @@ with sync_playwright() as playwright:
         expect(advanced.locator('select[name="equipment"]')).to_have_value("offset")
 
         # The laboratory is downloaded when visited, not at initial page load.
-        tools.get_by_role("link", name="Blend Creator", exact=True).click()
+        tools.get_by_role("link", name="Laboratorio", exact=True).click()
         expect(page.get_by_label("Fórmula de partida", exact=True)).to_have_count(0)
         for ingredient in ("sal_kosher", "pimienta_negra", "ajo_granulado", "cebolla_granulada"):
             card = page.get_by_test_id("ingredient-card").filter(
@@ -146,9 +155,10 @@ with sync_playwright() as playwright:
                 group.locator("summary").click()
             card.get_by_role("button", name="Agregar", exact=True).click()
             name = card.locator("h3").text_content()
-            quantity = page.get_by_label(f"Gramos de {name}", exact=True)
+            quantity = card.get_by_role("spinbutton", name=f"Gramos de {name} en el catálogo", exact=True)
             expect(quantity).to_have_value("")
             quantity.fill("30")
+            expect(page.locator(".selected-ingredients").get_by_label(f"Gramos de {name}", exact=True)).to_have_value("30")
         expect(page.get_by_label("Gramos de sal kosher", exact=True)).to_have_value("30")
         expect(page.get_by_label("Gramos de pimienta negra", exact=True)).to_have_value("30")
         expect(page.get_by_label("Gramos de ajo granulado", exact=True)).to_have_value("30")
@@ -159,10 +169,16 @@ with sync_playwright() as playwright:
         expect(page.get_by_label("Gramos de cebolla granulada", exact=True)).to_have_value("")
         page.get_by_label("Gramos de cebolla granulada", exact=True).fill("30")
         page.get_by_label("Gramos de ajo granulado", exact=True).fill("0.5")
-        page.get_by_label("Primero, el fuego", exact=True).select_option("indirecto")
+        page.get_by_label("Tipo de fuego", exact=True).select_option("indirecto")
         expect(page.get_by_label("Gramos de ajo granulado", exact=True)).to_have_value("0.5")
-        page.get_by_label("Nombre de tu blend", exact=True).fill("SPG local")
-        page.get_by_role("button", name="Guardar en esta sesión", exact=True).click()
+        page.get_by_label("Nombre de tu mezcla", exact=True).fill("SPG local")
+        save = page.get_by_role("button", name="Guardar mezcla", exact=True)
+        expect(save).to_be_disabled()
+        expect(page.locator(".lab-bench-save")).to_contain_text("Faltan 9.5 g")
+        page.get_by_label("Gramos de cebolla granulada", exact=True).fill("39.5")
+        expect(page.locator(".lab-bench-save")).to_contain_text("Lote: 100 / 100 g.")
+        expect(page.get_by_role("button", name="Escalar mezcla", exact=True)).to_have_count(0)
+        save.click()
         expect(page.get_by_test_id("hypothesis-print-preview")).to_be_visible()
         experiment = page.get_by_test_id("hypothesis-print-preview")
         expect(experiment.locator("#hypothesis-sheet-title")).to_have_text("SPG local")
@@ -174,11 +190,15 @@ with sync_playwright() as playwright:
         expect(experiment.get_by_role("heading", name="Cantidades para preparar tu mezcla")).to_be_visible()
         expect(experiment.locator(".lab-sheet-quantities tbody tr")).to_have_count(4)
         expect(experiment.locator(".lab-sheet-quantities thead th")).to_have_count(2)
-        expect(experiment.locator(".lab-sheet-quantities")).not_to_contain_text("%")
+        expect(experiment.locator(".lab-sheet-quantities table")).not_to_contain_text("%")
+        expect(experiment.locator(".lab-sheet-quantities small")).to_contain_text("1 g = 1 %")
         expect(experiment.locator(".lab-sheet-quantities tbody tr").filter(has_text="ajo granulado")).to_contain_text("0.5 g")
-        expect(experiment.locator(".lab-sheet-quantities tfoot")).to_contain_text("90.5 g")
+        expect(experiment.locator(".lab-sheet-quantities tfoot")).to_contain_text("100 g")
         check_print_action(page, experiment)
-        experiment.evaluate("e => e.scrollTop = e.scrollHeight")
+        reading_area = experiment.locator(".hypothesis-sheet-body")
+        reading_area.evaluate("e => e.scrollTop = e.scrollHeight")
+        assert reading_area.evaluate("e => e.scrollTop > 0"), "Preview did not scroll"
+        expect(experiment.get_by_role("button", name="Cerrar ficha técnica", exact=True)).to_be_in_viewport(ratio=1)
         check_print_action(page, experiment)
         if width == 1440:
             page.pdf(path="/tmp/lumbre-print-experiment.pdf", prefer_css_page_size=True, print_background=True)

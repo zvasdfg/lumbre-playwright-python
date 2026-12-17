@@ -285,10 +285,10 @@ async def bottom_state(v):
     await v.step("Desplazar la página hacia el pie", p.locator("footer").scroll_into_view_if_needed())
     await expect(p.locator("footer")).to_be_in_viewport()
     anchors = await p.locator("footer nav a").evaluate_all("a=>a.map(x=>x.getAttribute('href'))")
-    await v.step("Abrir Blend Creator desde el pie con Enter", p.locator('footer a[href="#laboratorio"]').press("Enter"))
+    await v.step("Abrir el Laboratorio desde el pie con Enter", p.locator('footer a[href="#laboratorio"]').press("Enter"))
     await p.wait_for_url("**/#laboratorio")
-    await expect(p.get_by_label("Primero, el fuego")).to_be_visible()
-    v.observe("Entrada a módulo diferido desde abajo", f"Pie: {anchors}. Blend Creator terminó de cargar y presentó sus controles.")
+    await expect(p.get_by_label("Tipo de fuego")).to_be_visible()
+    v.observe("Entrada a módulo diferido desde abajo", f"Pie: {anchors}. Laboratorio terminó de cargar y presentó sus controles.")
     v.recommend("Desde el pie me interesa que el salto abra la herramienta, no un rompecabezas de cargas.", "Conservar espacio de carga y anunciar fallas en el destino, sin desplazar a la persona a otra sección.")
 
 
