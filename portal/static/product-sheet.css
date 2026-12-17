@@ -41,7 +41,9 @@
 .recipe-ingredients ul, .recipe-sources ul { list-style: disc; }
 .recipe-method ol { list-style: decimal; }
 .recipe-ingredients li, .recipe-method li, .recipe-sources li { color: #383e35; font-size: 14px; line-height: 1.7; margin-bottom: 10px; }
-.recipe-blend-link { display: flex; width: fit-content; margin-top: 8px; }
+.recipe-blend-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.recipe-lab-mix { overflow-wrap: anywhere; }
+.recipe-lab-mix p { margin: 4px 0; }
 .recipe-blend-code { white-space: nowrap; }
 .recipe-method li::marker { color: #742719; font-weight: 800; }
 .recipe-addons-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -73,6 +75,7 @@
   }
 }
 @media screen and (max-width: 620px) {
+  .recipe-blend-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .recipe-sheet-body .connected-actions { grid-template-columns: 1fr; gap: 8px; }
   .recipe-sheet-body .connected-context { padding-block: 14px; }
   .recipe-sheet-body { row-gap: 12px; }

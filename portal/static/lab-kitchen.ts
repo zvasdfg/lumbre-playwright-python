@@ -62,8 +62,16 @@ export function firstUseLimits(dish: string, shellfish?: KitchenTrial["shellfish
   return null;
 }
 
+type KitchenIngredient = LabIngredient & { nombre?: string; dosificacion?: { maximo?: string } };
+
+// A numeric estimate still requires the food weight and, for seafood, confirmation
+// that this is raw peeled shrimp. Only use this to label the entry to the guide.
+export function hasFirstUseDose(selection: LabSelection, catalog: readonly KitchenIngredient[], dish: string) {
+  return firstUse(selection, catalog, dish, null, false, 1, "camaron").reason === "weight";
+}
+
 export function firstUse(
-  selection: LabSelection, catalog: readonly LabIngredient[], dish: string, targetGrams: number | null,
+  selection: LabSelection, catalog: readonly KitchenIngredient[], dish: string, targetGrams: number | null,
   salted: boolean, step = 1, shellfish?: KitchenTrial["shellfish"],
 ) {
   if (!completeBatch(selection)) return { reason: "incomplete" } as const;
@@ -71,20 +79,31 @@ export function firstUse(
   const limits = firstUseLimits(dish, shellfish);
   if (!limits) return { reason: dish === "mariscos" ? "shellfish" : "other" } as const;
 
+  // Compare the maximum centigrams per kg with the centigrams in this lot.
+  // The editorial ranges may only reduce an otherwise applicable estimate.
+  const caps = [{ name: "mezcla total", maximum: limits.blendPerKg * 100, mass: LAB_BATCH_MAX_GRAMS * 100 }];
   let salt = 0, pungent = 0;
   for (const id of selection.ids) {
     const item = catalog.find(row => row.id === id);
     if (!item) return { reason: "unknown" } as const;
     const { salado, picante } = item.perfil_sensorial;
-    if (item.familia === "Sal") salt += Math.round(selection.amounts[id] * 100);
+    const mass = Math.round(selection.amounts[id] * 100);
+    if (item.familia === "Sal") salt += mass;
     else if (salado !== 0 || typeof picante !== "number" || !Number.isFinite(picante) || picante < 0 || picante > 5) {
       return { reason: "unknown" } as const;
     } else if (item.familia === "Especia_calida" || (item.familia === "Chile" && picante >= 4)) {
       return { reason: "strong" } as const;
-    } else if (picante >= 3) pungent += selection.amounts[id];
+    } else if (picante >= 3) pungent += mass;
+
+    if (typeof item.dosificacion?.maximo !== "string") return { reason: "unknown" } as const;
+    const raw = item.dosificacion.maximo.trim();
+    if (raw.endsWith(" de acabado")) return { reason: "finish" } as const;
+    const maximum = Math.round(parseLabGrams(raw.match(/^([\d.,]+) g\/kg$/)?.[1] ?? "") * 100);
+    if (!Number.isSafeInteger(maximum) || maximum <= 0) return { reason: "unknown" } as const;
+    caps.push({ name: item.nombre ?? item.id, maximum, mass });
   }
   if (!salt) return { reason: "unsalted" } as const;
-  if (pungent > LAB_BATCH_MAX_GRAMS / 4) return { reason: "strong" } as const;
+  if (pungent > LAB_BATCH_MAX_GRAMS * 100 / 4) return { reason: "strong" } as const;
   if (!targetGrams || !Number.isFinite(targetGrams) || targetGrams <= 0 || targetGrams > maxTrialGrams) {
     return { reason: "weight" } as const;
   }
@@ -92,9 +111,11 @@ export function firstUse(
   // A low salt share must never inflate the spice portion indefinitely.
   const target = Math.round(targetGrams * 100);
   const tick = step === 0.1 ? 10 : step === 0.01 ? 1 : 100;
-  const ticksBySalt = Math.floor(target * LAB_BATCH_MAX_GRAMS * 100 * limits.saltPerKg / (1000 * salt * tick));
-  const ticksByBlend = Math.floor(target * limits.blendPerKg / (1000 * tick));
-  const grams = Math.min(ticksBySalt, ticksByBlend) * tick / 100;
+  caps.push({ name: "sal total", maximum: limits.saltPerKg * 100, mass: salt });
+  const cap = caps.reduce((a, b) => b.maximum * a.mass < a.maximum * b.mass ? b : a);
+  const ticks = Math.floor(target * LAB_BATCH_MAX_GRAMS * cap.maximum / (1000 * cap.mass * tick));
+  const grams = ticks * tick / 100;
   if (!grams) return { reason: "scale" } as const;
-  return { reason: "estimate", grams, saltGrams: grams * salt / (LAB_BATCH_MAX_GRAMS * 100) } as const;
+  return { reason: "estimate", grams, saltGrams: grams * salt / (LAB_BATCH_MAX_GRAMS * 100),
+    limit: { name: cap.name, gramsPerKg: cap.maximum / 100 } } as const;
 }

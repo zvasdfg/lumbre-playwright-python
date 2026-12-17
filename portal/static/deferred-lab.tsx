@@ -48,6 +48,7 @@ export default function DeferredLab(props: IngredientLabProps) {
   const [active, setActive] = useState(() => labHashes.has(window.location.hash));
   useEffect(() => {
     if (active) return;
+    if (props.presetRequest) { setActive(true); return; }
     const onHash = () => { if (labHashes.has(window.location.hash)) setActive(true); };
     window.addEventListener("hashchange", onHash);
     const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
@@ -56,7 +57,7 @@ export default function DeferredLab(props: IngredientLabProps) {
     if (observer && host.current) observer.observe(host.current);
     if (!observer) setActive(true);
     return () => { observer?.disconnect(); window.removeEventListener("hashchange", onHash); };
-  }, [active]);
+  }, [active, props.presetRequest]);
   return <section id="laboratorio" ref={host} aria-label="Laboratorio" tabIndex={-1}><LoadBoundary>
     {active ? <Suspense fallback={<Placeholder />}><LoadedLab {...props} /></Suspense> : <Placeholder />}
   </LoadBoundary></section>;

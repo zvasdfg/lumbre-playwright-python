@@ -1,0 +1,332 @@
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { ingredients, type Ingredient } from "../data/ingredients";
+import { familyLabel } from "./ingredient-family-presentation";
+import { createLabSearch, sensoryAxes, validAmounts, type LabIntent, type LabSelection } from "./lab-formula";
+import { excludedIngredient, type BalanceOptions } from "./lab-adjust";
+import { foods } from "./lab-bases";
+import { labPreset, labPresets } from "./lab-presets";
+import { recipeDraft } from "./lab-preset-editor";
+import { sensoryProfile } from "./lab-sensory";
+import { toBatch } from "./lab-scale";
+import { addToMix, designMix, initialGoals, removeFromMix, type Goals } from "./lab-design";
+import LabGoals from "./lab-goals";
+import LabImpact from "./lab-impact";
+import { hasFirstUseDose } from "./lab-kitchen";
+import LabScalePanel from "./lab-scale-panel";
+import ModalBackdrop from "./modal-backdrop";
+import "./lab-designer.css";
+
+const catalog = new Map(ingredients.map(item => [item.id, item]));
+const search = createLabSearch(ingredients, familyLabel);
+const empty: LabSelection = { ids: [], amounts: {} };
+const grams = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
+type Snapshot = { selection: LabSelection; intent?: LabIntent };
+type Props = Snapshot & {
+  step: number; heat: "directo" | "indirecto"; heatControl: ReactNode; save: ReactNode;
+  illustration: (item: Ingredient) => ReactNode; plate: (item: Ingredient) => ReactNode;
+  onChange: (next: LabSelection, intent?: LabIntent) => void;
+  onClear: () => void; onDose: () => void;
+  hydrated: boolean; presetError: string;
+  onPreset: (id: number) => void; onRecipe: (trigger: HTMLElement) => void;
+};
+
+function filtered(source: LabSelection, options: BalanceOptions) {
+  const ids = source.ids.filter(id => !excludedIngredient(catalog.get(id)!, options));
+  if (!ids.length) return empty;
+  if (ids.length === 1) return { ids, amounts: { [ids[0]]: 100 } };
+  return toBatch({ ids, amounts: source.amounts }, options.step);
+}
+
+export default function LabDesigner({ selection, intent, step, heat, heatControl, save, illustration, plate, onChange, onClear, onDose,
+  hydrated, presetError, onPreset, onRecipe }: Props) {
+  const food = foods.find(f => f.value === intent?.food) ?? foods[0];
+  const preset = labPreset(intent?.recipeId);
+  const baseline = useMemo(() => preset && sensoryProfile(
+    ingredients.filter(item => item.id in preset.amounts), preset.amounts), [preset]);
+  const { banned, onlySelected, noHeat, noSalt } = intent ?? {};
+  const options = useMemo(() => ({ step, banned, onlySelected, noHeat, noSalt, recipeId: preset?.recipeId }),
+    [step, banned, onlySelected, noHeat, noSalt, preset]);
+  const { ids, amounts } = selection;
+  const ready = validAmounts(ids, amounts, "g");
+  const legacy = ids.length > 1 && !ready;
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [inspected, setInspected] = useState<Ingredient>();
+  const [notice, setNotice] = useState("");
+  const [restoreError, setRestoreError] = useState("");
+  const [undo, setUndo] = useState<Snapshot>();
+  const gesture = useRef<{ axis: string; base: Snapshot } | null>(null);
+  const plots = useRef<HTMLDivElement>(null);
+  const output = useRef<HTMLDivElement>(null);
+  function jump(node: HTMLElement | null) {
+    node?.focus({ preventScroll: true });
+    node?.scrollIntoView({ block: "start" });
+  }
+  const results = useMemo(() => search(query), [query]);
+  const goals = intent?.targets ?? initialGoals(ingredients, ready ? selection : empty);
+  // Older drafts stored ten numeric targets but no neutral state.
+  const priorities = intent?.priorities ?? (intent?.targets ? sensoryAxes : []);
+  const hasTarget = priorities.length > 0;
+  const canEstimate = ready && hasFirstUseDose(selection, ingredients, food.value);
+  const actual = useMemo(() => ready ? sensoryProfile(ids.map(id => catalog.get(id)!), amounts) : [], [selection, ready]);
+  const result = useMemo(() => designMix(ingredients, legacy ? empty : selection, goals,
+    { ...options, priorities, heat, keepWeights: true }, food.value),
+    [selection, goals, options, priorities, heat, food.value, legacy]);
+  const proposals = result.suggestions.filter(s => !ids.includes(s.id) && !excludedIngredient(catalog.get(s.id)!, options));
+  // Preview a complete batch without mutating the user's tray. Only explicit
+  // acceptance makes it a draft. No automatic counterpoint once a pair exists.
+  const starter = useMemo(() => {
+    if (ids.length || onlySelected || !priorities.some(key => goals[key] > 0)) return;
+    const first = result.suggestions.find(s => s.kind === "target")?.next;
+    if (!first) return;
+    const params = { ...options, priorities, heat, keepWeights: true };
+    const pair = designMix(ingredients, first, goals, params, food.value).suggestions[0]?.next;
+    if (!pair) return;
+    const extra = designMix(ingredients, pair, goals, params, food.value).suggestions;
+    const error = (batch: LabSelection) => sensoryProfile(batch.ids.map(id => catalog.get(id)!), batch.amounts)
+      .reduce((sum, r) => sum + (priorities.includes(r.axis) ? Math.abs((r.score ?? 0) - goals[r.axis]) : 0), 0);
+    const best = extra.filter(s => s.kind === "target").reduce((best, s) =>
+      error(s.next) < error(best) - .1 ? s.next : best, pair);
+    return { batch: best, readings: sensoryProfile(best.ids.map(id => catalog.get(id)!), best.amounts)
+      .filter(row => priorities.includes(row.axis)) };
+  }, [ids.length, onlySelected, priorities, goals, result, options, heat, food.value]);
+  const current: LabIntent = { ...options, priorities, axis: intent?.axis, targets: goals, food: food.value };
+  const sample = filtered({ ids: Object.keys(food.amounts), amounts: food.amounts }, options);
+
+  function commit(next: LabSelection, preferences: LabIntent, message = "") {
+    gesture.current = null;
+    setUndo({ selection, intent });
+    setRestoreError("");
+    setNotice(message);
+    onChange(next, preferences);
+  }
+
+  function restore() {
+    if (!preset) return;
+    const result = recipeDraft(preset, ingredients, options, ids, heat);
+    if ("error" in result) return setRestoreError(result.error);
+    commit(result.draft.selection, result.draft.intent!,
+      result.omitted.length ? "Base restaurada sin " + result.omitted.join(", ") + "." : "Base original restaurada.");
+  }
+
+  function move(axis: string, value: number | null) {
+    const nextGoals = { ...goals, [axis]: value ?? 0 };
+    const active = sensoryAxes.filter(k => k === axis ? value !== null : priorities.includes(k));
+    if (value === null || !priorities.includes(axis)) gesture.current = null;
+    // Always solve from the start of the gesture. Intermediate pointer events
+    // must not compound rounding, reselect a spice or overwrite another goal.
+    if (gesture.current?.axis !== axis) {
+      const base = { selection, intent };
+      gesture.current = { axis, base };
+      setUndo(base);
+    }
+    const base = gesture.current.base.selection;
+    const next = ready ? designMix(ingredients, base, nextGoals, { ...options, priorities: active, onlySelected: true }, food.value).mix : selection;
+    const sameSet = next.ids.length === ids.length && ids.every(id => next.ids.includes(id));
+    setNotice("");
+    setRestoreError("");
+    onChange(sameSet && validAmounts(next.ids, next.amounts, "g") ? next : selection,
+      { ...current, axis: value === null ? active.at(-1) : axis, priorities: active, targets: nextGoals });
+  }
+
+  function configure(next: BalanceOptions) {
+    const revised = filtered(selection, next);
+    if (!revised) return setNotice("Adapta el borrador a 100 g antes de cambiar las restricciones.");
+    const removed = ids.filter(id => !revised.ids.includes(id)).map(id => catalog.get(id)!.nombre);
+    const targets = { ...goals };
+    if (next.noSalt) targets.salado = 0;
+    if (next.noHeat) targets.picante = 0;
+    const kept = priorities.filter(k => !(k === "salado" && next.noSalt || k === "picante" && next.noHeat));
+    commit(revised, { ...current, ...next, targets, priorities: kept,
+      axis: current.axis && kept.includes(current.axis) ? current.axis : kept.at(-1) }, removed.length ? "Se excluyó: " + removed.join(", ") + "." : "");
+  }
+
+  function add(id: string, proposal?: LabSelection) {
+    const next = proposal ?? addToMix(ingredients, selection, id, options);
+    if (!next || excludedIngredient(catalog.get(id)!, options) || ids.includes(id) || ids.length >= 12) return;
+    setQuery("");
+    const fitted = !proposal && hasTarget
+      ? designMix(ingredients, next, goals, { ...options, priorities, onlySelected: true }, food.value).mix : next;
+    commit(fitted, current, "Añadiste " + catalog.get(id)!.nombre + ".");
+  }
+
+  function remove(id: string) {
+    const next = ids.length === 1 ? empty : removeFromMix(selection, id, step);
+    if (next) commit(next, current, "Retiraste " + catalog.get(id)!.nombre + ".");
+  }
+
+  function adapt() {
+    const repaired = Object.fromEntries(ids.map(id => [id, amounts[id] > 0 && amounts[id] <= 200 ? amounts[id] : 1]));
+    const next = toBatch({ ids, amounts: repaired }, step);
+    if (next) commit(next, current, "Borrador adaptado. La ficha original no cambió.");
+  }
+
+  const canAdd = (item: Ingredient) => !legacy && !ids.includes(item.id) && ids.length < 12 && !excludedIngredient(item, options);
+  const art = (item: Ingredient) => <button type="button" className="design-art"
+    aria-label={"Ver ficha de " + item.nombre} onClick={() => setInspected(item)}>
+    <span aria-hidden="true">{illustration(item)}</span>
+  </button>;
+
+  const excluded = preset ? Object.keys(preset.amounts).filter(id => excludedIngredient(catalog.get(id)!, options)) : [];
+  return <section className="lab-designer" aria-label="Diseñador de sazonadores" data-preset-id={preset?.recipeId}>
+    <div className="design-controls">
+      <label className="design-preset">Receta de partida
+        <select value={preset?.recipeId ?? ""} disabled={!hydrated}
+          onChange={event => event.target.value ? onPreset(Number(event.target.value)) : onClear()}>
+          <option value="">Crear desde cero</option>
+          {labPresets.map(item => <option key={item.recipeId} value={item.recipeId}>{item.title}</option>)}
+        </select>
+      </label>
+      {!preset && <label>¿Qué vas a cocinar?
+        <select value={food.value} onChange={event => {
+          commit(selection, { ...current, food: event.target.value });
+        }}>{foods.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}</select>
+      </label>}
+      {heatControl}
+      {preset ? <button type="button" className="action-red action-inverse"
+        onClick={event => onRecipe(event.currentTarget)}>Volver a la receta</button>
+      : !ids.length && !hasTarget ? <button type="button" className="action-red action-inverse"
+        disabled={onlySelected || !sample || sample.ids.length < 2} onClick={() => {
+          if (!sample) return;
+          // Removing a vetoed ingredient can push the remaining example
+          // above its design range. Fit it before deriving displayed goals.
+          const fitted = designMix(ingredients, sample, initialGoals(ingredients, sample),
+            { ...options, priorities: sensoryAxes, onlySelected: true }, food.value).mix;
+          const targets = initialGoals(ingredients, fitted);
+          commit(fitted, { ...current, axis: food.axis, targets, priorities: sensoryAxes.filter(k => targets[k] > 0) },
+            "Ejemplo de " + food.label.toLowerCase() + ". Personaliza las barras o quita ingredientes.");
+        }}>Usar ejemplo</button> : <button type="button" className="action-red action-inverse" onClick={onClear}>Empezar de nuevo</button>}
+      {!preset && !ids.length && !hasTarget && (onlySelected || !sample || sample.ids.length < 2) &&
+        <small>Las restricciones no permiten usar este ejemplo. Busca ingredientes o ajusta las restricciones.</small>}
+    </div>
+    {presetError && <p className="design-preset-error" role="alert">{presetError}</p>}
+    <div className="design-canvas">
+      {preset && <div className="design-base">
+        <div><strong>{preset.profile}</strong>
+          <small>Base experimental de 100 g · No es la fórmula comercial.</small>
+          {restoreError && <small role="alert">{restoreError}</small>}
+          {excluded.length > 0 && <small>Se excluyó: {excluded.map(id => catalog.get(id)!.nombre).join(", ")}.</small>}
+        </div>
+        <button type="button" className="action-red action-neutral" onClick={restore}>Restaurar original</button>
+      </div>}
+      <div className="design-settings lab-mixer">
+        <LabScalePanel selectedIds={ids} options={options} onChange={configure} />
+      </div>
+      <div className="design-layout">
+        <div className="design-plots" ref={plots} tabIndex={-1}
+          onPointerUp={() => { gesture.current = null; }}
+          onPointerCancel={() => { gesture.current = null; }}
+          onKeyUp={() => { gesture.current = null; }}
+          onBlur={() => { gesture.current = null; }}>
+          <LabGoals goals={goals} actual={actual} baseline={baseline} priorities={priorities} onChange={move}
+            selection={selection} options={options} lastAxis={intent?.axis} />
+          <button type="button" className="design-hop design-link" onClick={() => jump(output.current)}>
+            {ready ? preset && hasTarget && proposals.length ? "Ver cantidades y sugerencias" : "Ver cantidades" : hasTarget && proposals.length ? "Ver sugerencias" : "Elegir ingredientes"} ↓
+          </button>
+        </div>
+        <div className="design-output" ref={output} tabIndex={-1}>
+          <div className="design-output-head"><h3>Tu sazonador</h3>
+            {undo && <button type="button" className="design-link" onClick={() => {
+              gesture.current = null; setRestoreError(""); onChange(undo.selection, undo.intent); setUndo(undefined); setNotice("Cambio deshecho.");
+            }}>Deshacer</button>}
+          </div>
+          {legacy && <div className="design-warning">
+            <p>Este borrador aún no suma 100 g. Puedes adaptar las proporciones sin modificar la ficha guardada. Los campos sin peso válido parten de 1 g.</p>
+            <button type="button" className="action-red action-ink" onClick={adapt}>Adaptar a 100 g</button>
+          </div>}
+          {starter && <section className="design-starter" aria-label="Propuesta de 100 g">
+            <h4>Propuesta · 100 g</h4>
+            {starter.batch.ids.map(id => <div key={id}>
+              <span>{catalog.get(id)!.nombre}</span><strong>{grams.format(starter.batch.amounts[id])} g</strong>
+            </div>)}
+            <p>Estimación: {starter.readings.map(row => row.label + " " + row.score + "/5").join(" · ")}</p>
+            <button type="button" className="action-red action-ink"
+              onClick={() => commit(starter.batch, current, "Propuesta aceptada. Sigue ajustando las barras.")}>Usar esta propuesta</button>
+          </section>}
+          {!ids.length && !starter && <p className="design-empty">{onlySelected
+            ? "Usa «Buscar ingrediente» para elegir los que tienes. No sugeriremos otros ingredientes."
+            : hasTarget
+            ? "Elige al menos dos ingredientes. Solo añadiremos los que aceptes."
+            : "Elige una receta de partida o mueve una barra para ver sugerencias."}</p>}
+          {ids.length > 0 && <table className="design-recipe" aria-label="Ingredientes elegidos">
+            <tbody>{ids.map(id => {
+              const item = catalog.get(id)!;
+              return <tr key={id} data-ingredient-id={id}>
+                <th scope="row"><span>{art(item)}{item.nombre}</span></th>
+                <td data-grams={ready ? amounts[id] : undefined}>{ids.length === 1 ? "—" : Number.isFinite(amounts[id]) ? grams.format(amounts[id]) + " g" : "—"}</td>
+                <td><button type="button" className="design-remove" disabled={legacy} aria-label={"Retirar " + item.nombre} onClick={() => remove(id)}>×</button></td>
+              </tr>;
+            })}</tbody>
+            {ready && <tfoot><tr><th scope="row">Total del lote</th><td>100 g</td><td /></tr></tfoot>}
+          </table>}
+          {ids.length === 1 && <p>Elige otro ingrediente para repartir los 100 g.</p>}
+          {ready && <div className="design-dose">
+            <button className="action-red action-neutral" type="button" onClick={onDose}>Calcular dosis</button>
+            <small>{canEstimate
+              ? "100 g es el lote. Calcula cuánto usar según el peso del alimento."
+              : "Sin dosis automática. Te guiamos para probar una porción con tu báscula."}</small>
+          </div>}
+          <div role="status" className="design-note">{notice}</div>
+          {!legacy && (hasTarget || ids.length > 0) && <>
+            {result.note && <p className="design-warning">{result.note}
+              {ready && priorities.includes("terroso") && goals.terroso === 0 && goals.ahumado > 0 && <strong> Terroso en la mezcla: {actual.find(a => a.axis === "terroso")?.score ?? "sin dato"}/5.</strong>}
+            </p>}
+            {!onlySelected && ids.length < 12 && <div className="design-suggestions">
+              <h4>{starter ? 'O elige uno por uno' : 'Sugerencias'}</h4>
+              {proposals.map(({ id, reason, next, kind }) => {
+                const item = catalog.get(id)!;
+                return <div className="design-suggestion" data-ingredient-id={id} key={id}>
+                  {art(item)}
+                  <div><strong>{item.nombre}{next.ids.length > 1 ? " · " + grams.format(next.amounts[id]) + " g" : ""}</strong>
+                    <p>{kind === "balance" ? "Para equilibrar: " : ""}{reason}</p>
+                  </div>
+                  <button className="action-red action-neutral" type="button" aria-label={"Añadir " + item.nombre}
+                    aria-describedby={next.ids.length > 1 ? "impact-" + id : undefined}
+                    onClick={() => add(id, next)}>Añadir</button>
+                  <LabImpact current={selection} next={next} goals={goals} active={priorities} />
+                </div>;
+              })}
+              {!proposals.length && <p>No hay otra sugerencia compatible. Puedes cambiar las restricciones o buscar un ingrediente.</p>}
+            </div>}
+          </>}
+          {ids.length === 12 && <p role="status">Límite de 12 ingredientes. Retira uno para añadir otro.</p>}
+          <details className="design-search" onToggle={event => setSearchOpen(event.currentTarget.open)}>
+            <summary>Buscar ingrediente</summary>
+            <input aria-label="Buscar ingrediente" placeholder="Ej. paprika, ajo, pimienta" type="search" value={query}
+              onChange={event => setQuery(event.target.value)} />
+            {!results.length && <p role="status">{/mascabado|mascavado|piloncillo/i.test(query)
+              ? "No hay mascabado. Prueba buscar azúcar morena como alternativa."
+              : "Sin coincidencias. Prueba otro nombre."}</p>}
+            <div className="design-list">
+              {searchOpen && results.map(item => <div className="design-option" data-ingredient-id={item.id} key={item.id}>
+                {art(item)}
+                <span>{item.nombre}</span>
+                <button type="button" className="action-red action-neutral" disabled={!canAdd(item)}
+                  aria-label={"Agregar " + item.nombre} onClick={() => add(item.id)}>
+                  {ids.includes(item.id) ? "En uso" : excludedIngredient(item, options) ? "Excluido" : "Agregar"}
+                </button>
+              </div>)}
+            </div>
+          </details>
+          {ready && <div className="design-save">{save}</div>}
+          <button type="button" className="design-hop design-link" onClick={() => jump(plots.current)}>Volver a las barras ↑</button>
+        </div>
+      </div>
+    </div>
+    {inspected && <ModalBackdrop className="modal-backdrop" labelledBy="ingredient-title" onClose={() => setInspected(undefined)}>
+      <section className="modal ingredient-sheet">
+        <button className="modal-close" type="button" onClick={() => setInspected(undefined)} aria-label="Cerrar ficha">×</button>
+        <div className="ingredient-sheet-intro">
+          <h2 id="ingredient-title">{inspected.nombre}</h2>
+          <span className="ingredient-family">{familyLabel(inspected.familia)}</span>
+        </div>
+        {plate(inspected)}
+        <p>{inspected.descripcion}</p>
+        <button type="button" className="action-red action-ink" disabled={!canAdd(inspected) && !ids.includes(inspected.id)}
+          onClick={() => { ids.includes(inspected.id) ? remove(inspected.id) : add(inspected.id); setInspected(undefined); }}>
+          {ids.includes(inspected.id) ? "Retirar de la fórmula" : "Agregar a la fórmula"}
+        </button>
+      </section>
+    </ModalBackdrop>}
+  </section>;
+}

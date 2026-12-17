@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "./image";
 import { PRODUCT_SHEET_PARAM, productStoreUrl } from "./store-links";
 import "./store-links.css";
@@ -9,6 +9,8 @@ import { DEFAULT_QUICK_COOK_ID, QUICK_COOK_GROUPS, QUICK_COOKS, getQuickCook, ty
 import { getRecipeIllustration } from "../data/recipe-illustrations";
 import { recipeVariantForSearch, searchRecipes, type RecipeVariant } from "./recipe-search";
 import type { SheetPosition } from "./printable-sheet";
+import type { RecipeMix } from "./recipe-sheet";
+import type { IngredientLabProps } from "./ingredient-lab";
 const RecipeSheet = lazy(() => importWithRecovery("recipe-sheet", () => import("./recipe-sheet")));
 import { productionProducts } from "../data/production-products";
 import { productCardSrcSet } from "../data/card-images";
@@ -24,7 +26,8 @@ import { isPortalHash, PORTAL_SECTIONS, usePortalNavigation } from "./portal-nav
 import "./connected-cooking.css";
 const ProductSheet = lazy(() => importWithRecovery("product-sheet", () => import("./product-sheet")));
 type RecipeFilter = "todas" | QuickCook["group"];
-type Sheet = { kind: "product"; product: typeof productionProducts[number] } | { kind: "recipe"; recipe: QuickCook; variant?: RecipeVariant };
+type Sheet = { kind: "product"; product: typeof productionProducts[number] }
+  | { kind: "recipe"; recipe: QuickCook; variant?: RecipeVariant; lab?: { mix?: RecipeMix } };
 type SheetFrame = Sheet & { restore?: SheetPosition };
 const sheetKey = (sheet: Sheet) => sheet.kind === "product" ? `product:${sheet.product.details.productCode}` : `recipe:${sheet.recipe.recipeId}`;
 const storefrontUses: Record<string, string> = { "LMB-F-001": "Carnes y vegetales", "LMB-F-002": "Cortes y hamburguesas", "LMB-F-003": "Costillas y espaldilla", "LMB-F-004": "Pollo y pavo" };
@@ -73,6 +76,9 @@ export default function StaticPortal() {
   const [recipePage, setRecipePage] = useState(1);
   const browsingRecipePage = useRef(1);
   const [selection, setSelection] = useState<CookSelection>({ id: DEFAULT_QUICK_COOK_ID });
+  const [presetRequest, setPresetRequest] = useState<IngredientLabProps["presetRequest"]>();
+  const presetSequence = useRef(0);
+  const clearPresetRequest = useCallback(() => setPresetRequest(undefined), []);
   const [linkedFireConfiguration, setLinkedFireConfiguration] = useState<Configuration>();
   // Until someone sets a group size, the selected recipe's reference batch is the plan.
   const [guestOverride, setGuests] = useState<string | null>(null);
@@ -159,7 +165,8 @@ export default function StaticPortal() {
   function commitSheets(next: SheetFrame[]) {
     const current = next.at(-1);
     // Use the actual destination, including an earlier recipe restored from a product.
-    if (current?.kind === "recipe") chooseCook(current.recipe.id, current.variant);
+    // Looking up a recipe from a blend must not replace an unrelated meat/fuel plan.
+    if (current?.kind === "recipe" && !current.lab) chooseCook(current.recipe.id, current.variant);
     const url = new URL(window.location.href);
     if (current?.kind === "product") url.searchParams.set(PRODUCT_SHEET_PARAM, current.product.details.productCode);
     else url.searchParams.delete(PRODUCT_SHEET_PARAM);
@@ -198,6 +205,22 @@ export default function StaticPortal() {
     openRecipe(recipeId, undefined, undefined, selection.variant);
   }
 
+  function personalizeSeasoning() {
+    if (sheet?.kind !== "recipe") return;
+    setPresetRequest({ recipeId: sheet.recipe.recipeId, requestId: ++presetSequence.current,
+      heat: sheet.variant === "horno" ? "indirecto" : undefined });
+    commitSheets([]);
+    goToSection("laboratorio");
+  }
+
+  function openPresetRecipe(recipeId: number, mix?: RecipeMix, trigger?: HTMLElement) {
+    const recipe = QUICK_COOKS.find(item => item.recipeId === recipeId);
+    if (!recipe) return;
+    // Keep the personal formula in this dialog stack only, never in the URL.
+    showSheet({ kind: "recipe", recipe, lab: { mix },
+      variant: recipe.id === selection.id ? selection.variant : undefined }, undefined, trigger);
+  }
+
   function openRecipe(recipeId: number, productScrollTop?: number, trigger?: HTMLElement, variant?: RecipeVariant) {
     const recipe = QUICK_COOKS.find(item => item.recipeId === recipeId);
     if (!recipe) return;
@@ -215,6 +238,7 @@ export default function StaticPortal() {
   }
 
   function openCookTool(target: "carne" | "planificador") {
+    if (sheet?.kind === "recipe" && sheet.lab) chooseCook(sheet.recipe.id, sheet.variant);
     commitSheets([]);
     goToSection(target);
   }
@@ -436,7 +460,8 @@ export default function StaticPortal() {
         </details>
       </section>
 
-      <IngredientLab onOpenCookRecipe={openRecipe} />
+      <IngredientLab onOpenCookRecipe={openRecipe} presetRequest={presetRequest}
+        onPresetHandled={clearPresetRequest} onOpenPresetRecipe={openPresetRecipe} />
 
       <section className="knowledge-section" id="metodo" aria-labelledby="knowledge-title">
         <div className="knowledge-heading">
@@ -486,6 +511,7 @@ export default function StaticPortal() {
           onBack={sheetParent ? backToSheet : undefined} />}
         {sheet?.kind === "recipe" && <RecipeSheet key={sheetKey(sheet)} cook={sheet.recipe} variant={sheet.variant} restore={sheet.restore}
           returnFocus={sheetTrigger.current}
+          lab={sheet.lab} onPersonalize={personalizeSeasoning}
           personal={customPlan && purchase && list && activeCase.id === sheet.recipe.id ? { plan: purchase, list } : undefined}
           onOpenMeat={() => openCookTool("carne")} onOpenFuel={() => openCookTool("planificador")}
           onClose={sheetParent ? backToSheet : () => commitSheets([])} onBack={sheetParent ? backToSheet : undefined} onOpenBlend={openProduct} />}

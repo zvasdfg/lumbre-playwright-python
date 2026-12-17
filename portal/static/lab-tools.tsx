@@ -1,13 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
-import { ingredients } from "../data/ingredients";
 import { LabComparison } from "./lab-radar";
 import { tastingLimit, type LabTasting } from "./lab-storage";
-import type { LabEditorDraft, LabSelection, LabIntent } from "./lab-formula";
+import type { LabIntent } from "./lab-formula";
 import { tastingQuestion } from "./lab-sensory";
 import ModalBackdrop from "./modal-backdrop";
 
 export type LabVersion = { id: string; title: string; heat: string; amounts: Record<string, number>; intent?: LabIntent };
-const byName = [...ingredients].sort((a,b) => a.nombre.localeCompare(b.nombre, "es"));
 
 export function LabDialog({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
   const label = useId();
@@ -48,59 +46,11 @@ export function LabCompareDialog({ versions, initial, onClose }: {
           if (value === pair[1-index]) setPair([pair[1],pair[0]]);
           else setPair(index === 0 ? [value,b.id] : [a.id,value]);
         }}>
-          {versions.map(v => <option key={v.id} value={v.id}>{v.id === "editor" ? "En la mesa" : v.id} · {v.title}</option>)}
+            {versions.map(v => <option key={v.id} value={v.id}>{v.id === "editor" ? "En edición" : v.id} · {v.title}</option>)}
         </select>
       </label>)}
     </div>
     <LabComparison a={a} b={b} />
-  </LabDialog>;
-}
-
-// Preview the substitution without changing the draft. Keep the original mass
-// and selection order and never silently merge with an existing ingredient.
-export function LabSwap({ editor, backup, onApply, onClose }: {
-  editor: LabEditorDraft; backup?: string; onApply: (next: LabSelection) => void; onClose: () => void;
-}) {
-  const { ids, amounts, typed } = editor.selection;
-  const [source, setSource] = useState(ids.find(id => id.startsWith("paprika_")) ?? ids[0]);
-  const [target, setTarget] = useState("");
-  const original = ingredients.find(item => item.id === source)!;
-  const available = byName.filter(item => !ids.includes(item.id) && !editor.intent?.banned?.includes(item.id));
-  const family = available.filter(item => item.familia === original.familia);
-  const replacement = available.find(item => item.id === target);
-  const next: LabSelection = {
-    ids: ids.map(id => id === source ? target : id),
-    amounts: Object.fromEntries(ids.map(id => [id === source ? target : id, amounts[id]])),
-    typed: Object.fromEntries(Object.entries(typed ?? {}).filter(([id]) => id !== source)),
-  };
-  return <LabDialog title="Cambiar un ingrediente" onClose={onClose} actions={replacement && <>
-    {backup !== undefined && <span>La versión A sustituirá el respaldo «{backup || "Sin nombre"}».</span>}
-    <button type="button" className="action-red action-neutral" onClick={onClose}>Conservar A</button>
-    <button type="button" className="action-red action-ink" onClick={() => onApply(next)}>Usar versión B</button>
-  </>}>
-    <div className="lab-tool-controls">
-      <label>Ingrediente actual
-        <select value={source} onChange={event => { setSource(event.target.value); setTarget(""); }}>
-          {ids.map(id => <option key={id} value={id}>{ingredients.find(item => item.id === id)!.nombre}</option>)}
-        </select>
-      </label>
-      <label>Sustituir por
-        <select value={target} onChange={event => setTarget(event.target.value)}>
-          <option value="">Elige un ingrediente</option>
-          {family.length > 0 && <optgroup label="De la misma familia">
-            {family.map(item => <option value={item.id} key={item.id}>{item.nombre}</option>)}
-          </optgroup>}
-          <optgroup label="Otras familias">
-            {available.filter(item => item.familia !== original.familia).map(item => <option value={item.id} key={item.id}>{item.nombre}</option>)}
-          </optgroup>
-        </select>
-      </label>
-    </div>
-    <p>Mismo peso para comparar: {amounts[source]} g. Ajusta la cantidad antes de cocinar si hace falta.</p>
-    {replacement && <>
-      <LabComparison a={{ title: original.nombre, heat: editor.heat, amounts, intent: editor.intent }}
-        b={{ title: replacement.nombre, heat: editor.heat, amounts: next.amounts }} />
-    </>}
   </LabDialog>;
 }
 

@@ -4,7 +4,11 @@ import "./lab-live-radar.css";
 
 type Profile = ReturnType<typeof sensoryProfile>;
 type Scores = Profile[number]["score"][];
-type Props = { rows: Profile; original: Profile; activeAxis?: string; group: string; relative?: boolean };
+type Props = {
+  baseline?: Profile;
+  onAdjust?: (axis: string, value: number) => void;
+  blocked?: (axis: string) => boolean;
+  rows: Profile; original: Profile; activeAxis?: string; group: string; relative?: boolean; goals?: boolean };
 
 const cx = 162, cy = 126, radius = 95;
 const levels = [1, 2, 3, 4, 5];
@@ -62,7 +66,10 @@ function Trace({ scores, active, reference = false }: { scores: Scores; active: 
       : points.map((p, i) => {
         // Unknown is not zero: only join adjacent measured points.
         const next = points[(i + 1) % points.length];
-        return p && next && <line key={i} x1={p[0]} y1={p[1]} x2={next[0]} y2={next[1]} />;
+        if (!p) return null;
+        if (next) return <line key={i} x1={p[0]} y1={p[1]} x2={next[0]} y2={next[1]} />;
+        return !reference && !points[(i + points.length - 1) % points.length]
+          ? <line key={i} x1={cx} y1={cy} x2={p[0]} y2={p[1]} /> : null;
       })}
     {!reference && points.map((p, i) => p && i !== active &&
       <circle key={i} cx={p[0]} cy={p[1]} r="2.7" />)}
@@ -70,20 +77,50 @@ function Trace({ scores, active, reference = false }: { scores: Scores; active: 
   </g>;
 }
 
-export default function LabLiveRadar({ rows, original, activeAxis, group, relative }: Props) {
+export default function LabLiveRadar({ rows, original, activeAxis, group, relative, goals, onAdjust, blocked, baseline }: Props) {
   const id = useId();
+  const centerDrag = useRef<number | null>(null);
+  function adjust(event: React.PointerEvent<SVGLineElement | SVGCircleElement>, index?: number) {
+    const matrix = event.currentTarget.ownerSVGElement?.getScreenCTM();
+    if (!matrix || !onAdjust) return;
+    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    if (index === undefined) {
+      // A drag starting at zero has no direction yet. Once it leaves
+      // the dead zone, lock to the nearest spoke until pointer release.
+      if (centerDrag.current === null) {
+        const dx = local.x - cx, dy = local.y - cy;
+        if (Math.hypot(dx, dy) < 6) return;
+        const dots = spokes.map(s => s.x * dx + s.y * dy);
+        centerDrag.current = dots.indexOf(Math.max(...dots));
+      }
+      index = centerDrag.current;
+    }
+    if (blocked?.(rows[index].axis)) return;
+    const spoke = spokes[index];
+    const fraction = ((local.x - cx) * spoke.x + (local.y - cy) * spoke.y) / (radius * radius);
+    onAdjust(rows[index].axis, Math.max(0, Math.min(50, Math.round(fraction * 50))) / 10);
+  }
   const active = rows.findIndex(row => row.axis === activeAxis);
-  // The rings always mark whole steps. Only the editor uses the feasible
-  // level; printed and stored profiles retain the absolute weighted score.
-  const values = [...original, ...rows].map(row => row.score);
+  // The rings always mark whole steps. A goal is independent of the
+  // ingredient-weighted score; an empty tray has no reference trace.
+  // In recipe mode the comparison is always with the unedited base, not
+  // the last step. The requested value is a marker, not a third polygon.
+  const values = (baseline ? [...baseline, ...original] : [...original, ...rows]).map(row => row.score);
+  const requested = active < 0 ? null : rows[active].score;
+  const marker = baseline && requested !== null ? point(active, requested / 5) : null;
   const limit = 5;
   const scores = useLiveScores(values.map(value => value === null ? null : value / limit));
   const selection = active >= 0 ? ` · ${rows[active].label} seleccionado` : "";
-  const description = rows.map(({ label, score }, i) =>
-    original === rows ? `${label}: ${score ?? "sin dato"}` : `${label}: original ${original[i].score ?? "sin dato"}, propuesta ${score ?? "sin dato"}`).join(". ");
+  const hasReference = !!baseline || original !== rows && original.some(row => row.score !== null);
+  const description = rows.map(({ label, score }, i) => {
+    if (goals) return `${label}: ${score === null ? "sin preferencia" : "objetivo " + score}` +
+      (baseline ? ", base original " + baseline[i].score : "") +
+      (hasReference ? `, mezcla por peso ${original[i].score ?? "sin dato"}` : "");
+    return original === rows ? `${label}: ${score ?? "sin dato"}` : `${label}: original ${original[i].score ?? "sin dato"}, propuesta ${score ?? "sin dato"}`;
+  }).join(". ");
   return <svg className="lab-live-radar" viewBox="0 0 324 234" width="324" height="234"
     data-group={group} data-limit={limit} role="img" aria-describedby={id + "-values"}
-    aria-label={`${group} · ${relative ? 'Nivel de ajuste' : 'Perfil sensorial'} de 0 a 5${selection}`}>
+    aria-label={`${group} · ${goals ? "Objetivo" : relative ? "Nivel de ajuste" : "Perfil sensorial"} de 0 a 5${selection}`}>
     <desc id={id + "-values"}>{description}</desc>
     {rings.map((points, i) => <polygon key={i} className="live-ring" points={points} />)}
     {rows.map(({ axis, label }, i) => {
@@ -94,8 +131,42 @@ export default function LabLiveRadar({ rows, original, activeAxis, group, relati
           textAnchor="middle" dominantBaseline="central">{label}</text>
       </g>;
     })}
-    <text className="live-scale" x="316" y="13" textAnchor="end" dominantBaseline="central">{relative ? "Nivel" : "Perfil"} 0–{limit}</text>
-    {original !== rows && <Trace scores={scores.slice(0, rows.length)} active={active} reference />}
+    <text className="live-scale" x="316" y="13" textAnchor="end" dominantBaseline="central">{goals ? "Escala" : relative ? "Nivel" : "Perfil"} 0–{limit}</text>
+    {hasReference && !baseline && <Trace scores={scores.slice(0, rows.length)} active={active} reference />}
     <Trace scores={scores.slice(rows.length)} active={active} />
+    {baseline && <g className="live-baseline">
+      <Trace scores={scores.slice(0, rows.length)} active={-1} reference />
+    </g>}
+    {marker && <circle className="live-goal" cx={marker[0]} cy={marker[1]} r="6" />}
+    {onAdjust && <circle className="live-handle" cx={cx} cy={cy} r={21} fill="transparent"
+      aria-hidden="true" onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        centerDrag.current = null;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }} onPointerMove={event => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) adjust(event);
+      }} onPointerUp={event => {
+        // Fast touch drags can coalesce the final move. Sample the release
+        // position before the editor closes the gesture and commits undo.
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) adjust(event);
+      }} />}
+    {onAdjust && rows.map(({ axis }, i) => {
+      if (blocked?.(axis)) return null;
+      const { x, y } = spokes[i];
+      return <line key={axis} className="live-handle" data-spoke={axis} aria-hidden="true"
+        x1={cx + x * .2} y1={cy + y * .2} x2={cx + x} y2={cy + y}
+        stroke="transparent" strokeWidth="30" pointerEvents="stroke"
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          adjust(event, i);
+        }}
+        onPointerMove={event => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) adjust(event, i);
+        }}
+        onPointerUp={event => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) adjust(event, i);
+        }} />;
+    })}
   </svg>;
 }

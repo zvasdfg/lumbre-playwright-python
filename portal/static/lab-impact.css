@@ -1,0 +1,32 @@
+.lab-impact {
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.lab-impact .impact-lines {
+  border-left: 2px solid var(--line);
+  padding: 2px 0 2px 10px;
+  display: grid;
+  gap: 4px;
+}
+.lab-impact .impact-lines > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  text-wrap: pretty;
+}
+.lab-impact .impact-lines > div span:last-child { white-space: nowrap; }
+.lab-impact .impact-lines > div:first-child { color: var(--ink); }
+.lab-impact .impact-lines > div.impact-caution { color: var(--ember); }
+.lab-impact summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 12px 0 8px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

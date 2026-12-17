@@ -9,6 +9,8 @@
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   stroke-linejoin: round;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .lab-live-radar .live-ring,
 .lab-live-radar .live-axis line {
@@ -28,12 +30,16 @@
   fill: var(--text-muted);
   letter-spacing: normal;
 }
+.lab-live-radar .live-handle { cursor: grab; touch-action: none; }
+.lab-live-radar .live-handle:active { cursor: grabbing; }
 .lab-live-radar .live-reference {
   fill: none;
   stroke: var(--granite, #666);
   stroke-width: 1.8;
   stroke-dasharray: 4 3;
 }
+.lab-live-radar .live-baseline .live-reference { stroke: #161616; stroke-width: 1.65; stroke-dasharray: 4 4; }
+.lab-live-radar .live-goal { fill: none; stroke: var(--ember); stroke-width: 2; pointer-events: none; }
 .lab-live-radar .live-reference circle { stroke-dasharray: none; }
 .lab-live-radar .live-proposal {
   fill: var(--ember);

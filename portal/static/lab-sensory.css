@@ -56,6 +56,18 @@
 .lab-trait-track > span { display: block; border-top: 5px solid var(--ink); }
 .lab-sensory-groups > div { min-width: 0; break-inside: avoid; }
 .lab-sensory.lab-radar svg { max-width: 310px; margin: 4px auto 8px; }
+.lab-sheet-goals { width: 100%; border-collapse: collapse; font-size: inherit; }
+.lab-sheet-goals :is(th, td) { padding: 3px 2px; text-align: right; }
+.lab-sheet-goals th:first-child { padding-left: 0; text-align: left; }
+.lab-sheet-goals tbody th { font-weight: 400; }
+.lab-sheet-goals tbody tr { border-bottom: 1px solid var(--line); }
+.lab-sheet-goals thead th:nth-child(2) { color: var(--ember); border-bottom: 2px solid currentColor; }
+.lab-sheet-goals thead th:last-child { border-bottom: 2px dashed var(--granite, #666); }
+.lab-sheet-goals[data-has-base=true] thead th:nth-child(2) { color: var(--ink); border-bottom: 2px dashed; }
+.lab-sheet-goals[data-has-base=true] thead th:last-child { color: var(--ember); border-bottom: 2px solid; }
+@media (max-width: 400px) {
+  .lab-sheet-goals[data-has-base=true] { font-size: 12px; }
+}
 .lab-comparison-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .lab-comparison-sides > div { padding-top: 6px; border-top: 3px solid var(--ink); }
 .lab-comparison-sides > div + div, .lab-comparison td:nth-child(3) .lab-trait-track > span { border-color: var(--ember); }

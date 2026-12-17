@@ -1,0 +1,113 @@
+#design-start { scroll-margin-top: var(--portal-header-offset, 84px); }
+.lab-designer {
+  border: 1px solid var(--paper);
+  margin-bottom: 32px;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.design-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: end;
+  padding: 16px 20px;
+}
+.design-controls label { flex: 1 1 190px; display: grid; gap: 6px; font-weight: 700; }
+.design-controls select {
+  min-width: 0; width: 100%; height: 44px; padding: 0 10px;
+  color: white; background: #202020; border: 1px solid #aaa; font: inherit; font-size: 16px;
+}
+.design-controls .design-preset { flex: 1.4 1 238px; min-width: 0; }
+.design-preset-error { margin: 0 16px 16px; color: white; }
+.design-base {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 6px 12px; padding: 8px 0 12px; border-bottom: 1px solid var(--line);
+}
+.design-base strong { display: block; font-size: 16px; }
+.design-base small { display: block; color: var(--text-muted); font-size: 13px; margin-top: 2px; }
+.design-base .action-red { min-height: 44px; }
+.design-canvas { background: white; color: var(--ink); padding: 6px 20px 20px; }
+.ingredient-lab .design-canvas :is(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+.design-plots, .design-output { scroll-margin-top: calc(var(--portal-header-offset, 82px) + 8px); }
+.design-hop { display: none; }
+@media (max-width: 979px) {
+  .design-hop { display: block; text-align: center; width: 100%; margin: 8px 0 0; }
+}
+.design-settings { margin-bottom: 16px; }
+.design-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.design-plots, .design-output { min-width: 0; }
+.design-output { border-top: 1px solid var(--ink); padding-top: 16px; }
+.design-output-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 8px; }
+.design-output h3 { margin: 0; font-size: 24px; line-height: 1.1; font-weight: 500; letter-spacing: -.05em; }
+.design-output h4 { margin: 16px 0 4px; color: var(--ember); font-size: 16px; }
+.design-output p { margin: 6px 0 10px; color: var(--text-muted); font-size: 14px; line-height: 1.45; }
+.design-output .design-warning { padding: 8px 12px; border-left: 2px solid var(--ember); color: var(--ink); background: #faf6f4; }
+.design-link, .design-remove, .design-art {
+  background: none; border: 0; padding: 0; color: var(--ink); min-height: 44px; cursor: pointer; font: inherit;
+}
+.design-link { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.design-remove { width: 44px; font-size: 22px; }
+.design-remove:hover, .design-link:hover { color: var(--ember); }
+.design-recipe { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.design-recipe tr { border-top: 1px solid var(--line); }
+.design-recipe th { font-size: 14px; text-align: left; }
+.design-recipe th > span { display: flex; gap: 6px; align-items: center; }
+.design-recipe td { text-align: right; width: 1%; white-space: nowrap; }
+.design-recipe tfoot tr { border-top-color: var(--ink); }
+.design-recipe tfoot :is(th, td) { padding: 8px 0; font-weight: 700; }
+.design-art { display: grid; align-items: center; flex: none; width: 46px; }
+.design-art > span { display: block; width: 46px; height: 52px; overflow: hidden; }
+.design-art .ingredient-observation-image { height: 100%; width: auto; max-width: none; aspect-ratio: 3 / 2; }
+.design-suggestion, .design-option {
+  display: grid; align-items: center; gap: 6px 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 10px 0; border-top: 1px solid var(--line);
+}
+.design-starter { border: 1px solid var(--line); padding: 12px; margin: 8px 0; }
+.design-starter h4 { margin: 0 0 8px; }
+.design-starter > div { display: flex; justify-content: space-between; gap: 8px; padding-block: 3px; }
+.design-starter strong { white-space: nowrap; }
+.design-starter button { width: 100%; }
+.design-suggestion p { margin: 4px 0 0; font-size: 13px; }
+.design-suggestion .action-red, .design-option .action-red { padding: 6px 9px; min-width: 0; }
+.design-search { margin: 12px 0; border-block: 1px solid var(--line); }
+.design-search summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; font-weight: 700; }
+.design-search summary::after { content: "+"; font-size: 20px; }
+.design-search[open] summary::after { content: "−"; }
+.design-search summary::-webkit-details-marker { display: none; }
+.design-search input, .design-save input {
+  background: #fff; color: var(--ink); border: 1px solid var(--ink); min-width: 0;
+  width: 100%; min-height: 44px; font: inherit; font-size: 16px; padding: 8px;
+}
+.design-list { max-height: 265px; overflow-y: auto; }
+.design-save, .design-save .lab-duplicate-actions { display: grid; gap: 10px; margin-top: 12px; }
+.design-dose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 14px; }
+.design-dose small { flex: 1 1 150px; color: var(--text-muted); font-size: 13px; }
+.design-save small, .design-note { font-size: 13px; color: var(--text-muted); }
+.design-save .experiment-objective { display: grid; margin: 0; gap: 4px; color: var(--ink); }
+.design-save .experiment-objective span { color: var(--ink); font-size: 14px; font-weight: 700; }
+.design-save .action-red { width: 100%; }
+@media (min-width: 980px) {
+  .design-layout { grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr); }
+  .design-output { border-top: 0; padding-top: 0; border-left: 1px solid var(--line); padding-left: 20px; }
+}
+@media (max-width: 640px) {
+  .design-controls { display: grid; grid-template-columns: 1fr 1fr; padding: 12px; gap: 12px; }
+  .design-controls label { font-size: 13px; min-width: 0; }
+  .design-controls .design-preset, .design-controls .action-red { grid-column: 1 / -1; }
+  .lab-designer[data-preset-id] .design-controls .action-red { grid-column: auto; }
+  .lab-designer[data-preset-id] .design-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+  .lab-designer[data-preset-id] .design-controls .action-red { padding-inline: 5px; font-size: 13px; line-height: 1.2; }
+  .design-base .action-red { width: 100%; }
+  .design-canvas { padding: 4px 12px 14px; }
+}
+@media (max-width: 400px) {
+  .design-controls { grid-template-columns: minmax(0, 1fr); }
+  .design-recipe th, .design-recipe td { font-size: 13px; }
+  .design-suggestion { grid-template-columns: auto minmax(0, 1fr); }
+  .design-suggestion .action-red { grid-column: 2; }
+}

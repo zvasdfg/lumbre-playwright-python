@@ -1,4 +1,6 @@
-// Public laboratory: user-controlled grams only. Never ship internal formulation ratios.
+import { labPreset } from "./lab-presets.ts";
+
+// Public laboratory: only user-approved ingredients. Never ship internal formulation ratios.
 export const LAB_BATCH_MAX_GRAMS = 100;
 // Keep the entered string until the number is complete. A native number field
 // can discard a comma before React receives the event, turning 0,25 into 25.
@@ -22,7 +24,9 @@ export function labGramTotal(grams: number[]) {
 export type LabPoint = { score: number; level: number };
 export type LabLevels = Record<string, LabPoint>;
 export type LabIntent = {
-  axis?: string; levels?: LabLevels; banned?: string[]; step?: number; food?: string;
+  recipeId?: number; axis?: string; levels?: LabLevels; banned?: string[]; step?: number; food?: string;
+  priorities?: string[];
+  targets?: Record<string, number>; noHeat?: boolean; noSalt?: boolean; onlySelected?: boolean;
   before?: Record<string, number>; changedAxis?: string;
 };
 export type LabDraft = { baseId: string; amounts: Record<string, number>; unit?: "g"; heat?: "directo" | "indirecto"; referencePolicy?: "user-v1" | "manual-v1"; intent?: LabIntent };
@@ -62,10 +66,24 @@ export function readLabIntent(value: unknown, catalogIds: ReadonlySet<string>): 
   const raw = (value as LabIntent).banned;
   const banned = Array.isArray(raw) ? [...new Set(raw.filter(id => catalogIds.has(id)))] : [];
   const goal: LabIntent = {};
+  const preset = labPreset((value as LabIntent).recipeId);
+  if (preset) goal.recipeId = preset.recipeId;
   if (banned.length) goal.banned = banned;
   const { step } = value as LabIntent;
   if (step === 1 || step === .1 || step === .01) goal.step = step;
-  if (!axis || !sensoryAxes.includes(axis)) return banned.length || goal.step ? goal : undefined;
+  const { targets, noHeat, noSalt, onlySelected } = value as LabIntent;
+  if (targets && sensoryAxes.every(key => Number.isFinite(targets[key]) && targets[key] >= 0 && targets[key] <= 5)) {
+    goal.targets = Object.fromEntries(sensoryAxes.map(key => [key, targets[key]]));
+  }
+  const { priorities } = value as LabIntent;
+  if (goal.targets && Array.isArray(priorities)) {
+    goal.priorities = sensoryAxes.filter(key => priorities.includes(key));
+  }
+  if (noHeat === true) goal.noHeat = true;
+  if (noSalt === true) goal.noSalt = true;
+  if (onlySelected === true) goal.onlySelected = true;
+  if (food && ["res", "pollo", "cerdo", "pescado", "mariscos", "cordero", "vegetales"].includes(food)) goal.food = food;
+  if (!axis || !sensoryAxes.includes(axis)) return Object.keys(goal).length ? goal : undefined;
   goal.axis = axis;
   const { levels } = value as LabIntent;
   if (levels && typeof levels === "object") {
@@ -75,7 +93,6 @@ export function readLabIntent(value: unknown, catalogIds: ReadonlySet<string>): 
       (point.score === 0) === (point.level === 0));
     if (entries.length) goal.levels = Object.fromEntries(entries.map(([key, { score, level }]) => [key, { score, level }]));
   }
-  if (food && ["res", "pollo", "cerdo", "pescado", "mariscos", "cordero", "vegetales"].includes(food)) goal.food = food;
   if (!before || typeof before !== "object") return goal;
   const ids = Object.keys(before);
   if (!ids.every(id => catalogIds.has(id)) || !validStoredAmounts(ids, before, "g")) return goal;
@@ -96,7 +113,7 @@ export function normalizeLabSearch(text: string) {
 // Search vocabulary only: aliases never participate in product matching.
 const labSearchAliases: Record<string, string> = {
   chile_arbol: "chile de árbol",
-  paprika_ahumada: "pimentón ahumado",
+  paprika_ahumada: "pimentón ahumado humo",
   paprika_dulce: "pimentón dulce",
   ajo_granulado: "ajo en grano",
   shiitake_seco: "hongos shiitake shitake secos",
@@ -138,30 +155,6 @@ export function createLabSearch<T extends { id: string; nombre: string; familia:
   };
 }
 
-// Equal mass is a comparison baseline, not a recipe or a dose per kg.
-// An incomplete entry or an invalid decimal must not be replaced as a blank.
-export function labStarterPreview({ ids, amounts, typed }: LabSelection) {
-  const blank = ids.filter(id => Number.isNaN(amounts[id]) && !typed?.[id]);
-  if (ids.length < 2 || !blank.length) return null;
-  const filled = ids.filter(id => !blank.includes(id)).map(id => amounts[id]);
-  if (filled.some(g => !hasGramPrecision(g) || g <= 0)) {
-    return { error: "Corrige los gramos anotados antes de completar los campos vacíos." };
-  }
-  const remaining = LAB_BATCH_MAX_GRAMS * 100 - Math.round(labGramTotal(filled) * 100);
-  if (remaining < blank.length) return { error: "Reduce los gramos anotados para dejar espacio a los ingredientes restantes." };
-  const proposed = { ...amounts };
-  blank.forEach((id, i) => {
-    proposed[id] = (Math.floor(remaining / blank.length) + Number(i < remaining % blank.length)) / 100;
-  });
-  return { amounts: proposed, total: LAB_BATCH_MAX_GRAMS, count: blank.length };
-}
-
-export function dominantTraits(item: LabIngredient) {
-  return Object.entries(item.perfil_sensorial)
-    .filter(([, value]) => value === 5)
-    .map(([axis]) => axis === "acido" ? "ácido" : axis === "citrico" ? "cítrico" : axis);
-}
-
 // Unlike an archived formula, an editor draft may have one ingredient, blank
 // weights or out-of-range numbers. Recover those entries so they can be fixed.
 export function recoverLabEditorDraft(stored: unknown, catalogIds: ReadonlySet<string>): LabEditorDraft | undefined {
@@ -194,13 +187,6 @@ export function recoverLabEditorDraft(stored: unknown, catalogIds: ReadonlySet<s
   };
 }
 
-export function toggleLabSelection(current: LabSelection, id: string, catalog: LabIngredient[], _style: string): LabSelection {
-  if (!catalog.some(item => item.id === id) || (!current.ids.includes(id) && current.ids.length >= 12)) return current;
-  const ids = current.ids.includes(id) ? current.ids.filter(value => value !== id) : [...current.ids, id];
-  const typed = Object.fromEntries(Object.entries(current.typed ?? {}).filter(([key]) => ids.includes(key)));
-  return { ids, amounts: Object.fromEntries(ids.map(key => [key, key === id ? NaN : current.amounts[key]])),
-    ...(Object.keys(typed).length ? { typed } : {}) };
-}
 export function weightedProfile(items: LabIngredient[], amounts: Record<string, number>, axes: readonly string[] = tasteAxes) {
   const total = items.reduce((sum, item) => sum + (Number.isFinite(amounts[item.id]) && amounts[item.id] > 0 ? amounts[item.id] : 0), 0);
   return axes.map(axis => {
@@ -212,16 +198,3 @@ export function weightedProfile(items: LabIngredient[], amounts: Record<string, 
     return { axis, value: total > 0 && covered === total ? weighted / total : null, coverage: total ? covered / total : 0 };
   });
 }
-export const familyGuidance: Record<string, string> = {
-  Sal: "Empieza por la sal. Si el alimento ya está salado, puedes retirarla de la mezcla.",
-  Pimienta: "Revisa la pimienta de tu base; puedes cambiarla por otra variedad.",
-  Allium: "Ajo y cebolla: conserva la base o elige una variación.",
-  Endulzante: "El dulzor es opcional. La base sencilla no lo necesita.",
-  Chile: "Elige el carácter del chile; no todos aportan el mismo picor.",
-  Hierba: "Añade un acento herbal si lo buscas; no necesitas completar esta familia.",
-  Semilla_aromatica: "Comino, cilantro, mostaza y otras semillas. Explora un acento a la vez.",
-  Citrico: "Un giro cítrico opcional, no un requisito de la fórmula.",
-  Especia_calida: "Canela, clavo, jengibre y más. Prueba un solo cambio para poder compararlo.",
-  Umami: "Hongos o levadura nutricional: una variación opcional para explorar.",
-  Tostado: "Café y cacao: registra cómo cambian el resultado después de cocinar.",
-};

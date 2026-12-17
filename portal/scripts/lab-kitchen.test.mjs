@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { emptyTrial, firstUse, kitchenEstimate } from "../static/lab-kitchen.ts";
+import { emptyTrial, firstUse, hasFirstUseDose, kitchenEstimate } from "../static/lab-kitchen.ts";
 
 const catalog = [
   "sal_kosher", "flor_sal", "sal_mar_gruesa", "sal_colima", "ajo_granulado", "paprika_ahumada",
   "pimienta_negra", "pimienta_blanca", "chile_arbol", "nuez_moscada", "semilla_apio",
+  "romero", "cascara_limon", "tomillo",
 ].map(id => JSON.parse(readFileSync(new URL(`../data/ingredientes/${id}.json`, import.meta.url), "utf8")));
 const mix = amounts => ({ ids: Object.keys(amounts), amounts });
 const selection = mix({ sal_kosher: 50, ajo_granulado: 25, paprika_ahumada: 25 });
@@ -15,9 +16,9 @@ test("first use needs no prior tasting and only counts actual salt ingredients b
   const before = structuredClone(selection);
   for (const food of ["res", "pollo", "cerdo", "cordero"]) {
     assert.deepEqual(firstUse(selection, catalog, food, 1000, false),
-      { reason: "estimate", grams: 10, saltGrams: 5 });
+      { reason: "estimate", grams: 10, saltGrams: 5, limit: { name: "mezcla total", gramsPerKg: 10 } });
   }
-  const salts = mix({ sal_kosher: 16, flor_sal: 16, sal_mar_gruesa: 16, sal_colima: 16, ajo_granulado: 36 });
+  const salts = mix({ sal_kosher: 32, sal_mar_gruesa: 16, sal_colima: 16, ajo_granulado: 36 });
   assert.equal(firstUse(salts, catalog, "res", 1000, false, 1).grams, 7);
   assert.equal(firstUse(salts, catalog, "res", 1000, false, 0.1).grams, 7.8);
   assert.equal(firstUse(salts, catalog, "res", 1000, false, 0.01).grams, 7.81);
@@ -28,9 +29,9 @@ test("first use needs no prior tasting and only counts actual salt ingredients b
 
 test("fish and peeled shrimp use net weight; the shrimp dose never applies to other shellfish", () => {
   assert.deepEqual(firstUse(selection, catalog, "pescado", 1000, false),
-    { reason: "estimate", grams: 10, saltGrams: 5 });
+    { reason: "estimate", grams: 10, saltGrams: 5, limit: { name: "mezcla total", gramsPerKg: 10 } });
   assert.deepEqual(firstUse(selection, catalog, "mariscos", 1000, false, 1, "camaron"),
-    { reason: "estimate", grams: 5, saltGrams: 2.5 });
+    { reason: "estimate", grams: 5, saltGrams: 2.5, limit: { name: "mezcla total", gramsPerKg: 5 } });
   for (const kind of [undefined, "otro", "almeja"]) {
     assert.equal(firstUse(selection, catalog, "mariscos", 1000, false, 1, kind).reason, "shellfish");
   }
@@ -51,7 +52,8 @@ test("first use never magnifies low salt or rounds the calculated blend up to th
           const result = firstUse(formula, catalog, dish, target, false, step, "camaron");
           const maxSalt = dish === "mariscos" ? 0.0025 : 0.005;
           const maxBlend = dish === "mariscos" ? 0.005 : 0.01;
-          const ceiling = Math.min(target * maxBlend, target * maxSalt * 100 / salt);
+          const ceiling = Math.min(target * maxBlend, target * maxSalt * 100 / salt,
+            target * 0.006 * 100 / formula.amounts.ajo_granulado);
           if (ceiling < step) assert.equal(result.reason, "scale");
           else {
             assert.equal(result.reason, "estimate");
@@ -62,6 +64,36 @@ test("first use never magnifies low salt or rounds the calculated blend up to th
         }
       }
     }
+  }
+});
+
+test("V07: the strictest food, salt or ingredient ceiling wins before rounding", () => {
+  const lamb = mix({ sal_kosher: 51, romero: 35, cascara_limon: 14 });
+  for (const [step, grams] of [[1, 10], [.1, 10.7], [.01, 10.71]]) {
+    const result = firstUse(lamb, catalog, "cordero", 1500, false, step);
+    assert.equal(result.grams, grams);
+    assert.deepEqual(result.limit, { name: "romero", gramsPerKg: 2.5 });
+    assert.ok(grams * .35 / 1.5 <= 2.5);
+    assert.equal(firstUse(lamb, catalog, "cordero", 1400, false, step).grams, 10);
+  }
+  const herbs = mix({ sal_kosher: 30, romero: 35, tomillo: 35 });
+  assert.equal(firstUse(herbs, catalog, "pollo", 1000, false, .01).grams, 5.71);
+  assert.equal(firstUse(herbs, catalog, "pollo", 150, false, 1).reason, "scale");
+  const salty = mix({ sal_kosher: 80, romero: 20 });
+  assert.equal(firstUse(salty, catalog, "pollo", 1000, false, .01).limit.name, "sal total");
+  assert.equal(firstUse(lamb, catalog, "mariscos", 1000, false, .01, "camaron").grams, 4.9);
+});
+
+test("first-use preview separates an initial test from a supported dose, including finish-only ranges", () => {
+  assert.ok(hasFirstUseDose(selection, catalog, "res"));
+  assert.ok(hasFirstUseDose(selection, catalog, "mariscos"));
+  assert.ok(!hasFirstUseDose(selection, catalog, "vegetales"));
+  assert.ok(!hasFirstUseDose(mix({ ajo_granulado: 50, romero: 50 }), catalog, "res"));
+  assert.ok(!hasFirstUseDose(mix({ sal_kosher: 90, chile_arbol: 10 }), catalog, "res"));
+  assert.equal(firstUse(mix({ flor_sal: 30, ajo_granulado: 70 }), catalog, "res", 1000, false).reason, "finish");
+  for (const maximo of ["", undefined, null, 2, "1.2 g/porción", "0 g/kg", "2 g"]) {
+    const altered = catalog.map(item => item.id === "ajo_granulado" ? { ...item, dosificacion: { maximo } } : item);
+    assert.equal(firstUse(selection, altered, "res", 1000, false).reason, "unknown");
   }
 });
 

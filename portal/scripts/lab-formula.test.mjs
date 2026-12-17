@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
-  LAB_BATCH_MAX_GRAMS, validStoredAmounts, styles, toggleLabSelection, weightedProfile,
+  LAB_BATCH_MAX_GRAMS, validStoredAmounts, styles, sensoryAxes, weightedProfile,
   relativeProfile, validAmounts, formulaSignature, normalizeLabSearch, createLabSearch,
-  labStarterPreview, dominantTraits, recoverLabEditorDraft, parseLabGrams, labGramTotal,
+  readLabIntent, recoverLabEditorDraft, parseLabGrams, labGramTotal,
 } from "../static/lab-formula.ts";
 import { familyLabel } from "../static/ingredient-family-presentation.ts";
 import { ingredientSimilarity, productionMatches } from "../static/lab-product-matches.ts";
@@ -154,9 +154,7 @@ test("grams accept either decimal mark, block invalid precision and never round 
   const recovered = recoverLabEditorDraft(draft, new Set(ids)).selection;
   assert.deepEqual(recovered.typed, {a: "0,25", b: "1,235"});
   assert.deepEqual(recovered.amounts, {a: .25, b: NaN});
-  assert.equal(labStarterPreview(recovered), null, "incomplete text is not a blank");
-  const cleared = toggleLabSelection(recovered, "b", ids.map(id => ({id})), "manual");
-  assert.deepEqual(cleared.typed, {a: "0,25"});
+  assert.equal(validAmounts(ids, recovered.amounts, "g"), false);
 });
 
 test("ingredient search handles natural names, accents, aliases and whole words before prefixes", () => {
@@ -253,39 +251,19 @@ test("grams and legacy teaspoons are never confused in saved identity", () => {
   assert.notEqual(formulaSignature("res", {...draft, unit: "g", heat: "directo"}), formulaSignature("res", {...draft, unit: "g", heat: "indirecto"}));
 });
 
-test("manual explorer never invents grams or changes salt when adding/removing another ingredient", () => {
-  const catalog = [ingredient("sal_mar_gruesa"), ingredient("pimienta_negra"), ingredient("ajo_granulado")];
-  const saved = {ids: ["sal_mar_gruesa", "pimienta_negra"], amounts: {sal_mar_gruesa: 60, pimienta_negra: 40}};
-  const added = toggleLabSelection(saved, "ajo_granulado", catalog, "manual");
-  assert.equal(added.amounts.sal_mar_gruesa, 60);
-  assert.equal(added.amounts.pimienta_negra, 40);
-  assert.ok(Number.isNaN(added.amounts.ajo_granulado));
-  assert.equal(validAmounts(added.ids, added.amounts, "g"), false);
-  assert.deepEqual(toggleLabSelection(added, "ajo_granulado", catalog, "manual"), saved);
-  assert.match(labStarterPreview(added).error, /Reduce los gramos/);
-  assert.ok(Number.isNaN(added.amounts.ajo_granulado), "Preview leaves the draft unchanged");
-  assert.equal(labStarterPreview(saved), null);
-  assert.deepEqual(dominantTraits(ingredient("chile_arbol")), ["picante"]);
-  assert.deepEqual(dominantTraits(ingredient("cascara_limon")), ["cítrico"]);
-  assert.deepEqual(dominantTraits(ingredient("pimienta_negra")), []);
-  assert.deepEqual(dominantTraits({ perfil_sensorial: { dulce: null, salado: 0 } }), []);
+test("an unfinished goal-only draft recovers explicit zeros, food, vetoes and scale without inventing weights", () => {
+  const targets = Object.fromEntries(sensoryAxes.map(k => [k, k === "ahumado" ? 5 : 0]));
+  const intent = { targets, banned: ["comino"], step: .1, food: "res", noHeat: true };
+  const ids = new Set(["comino"]);
+  const draft = { title: "Mi primera mezcla", selection: { ids: [], amounts: {} }, heat: "indirecto", intent };
+  assert.deepEqual(recoverLabEditorDraft(JSON.parse(JSON.stringify(draft)), ids), draft);
+  for (const bad of [5.1, -1, "0", null, undefined, Infinity]) {
+    const loaded = readLabIntent({ ...intent, targets: { ...targets, terroso: bad } }, ids);
+    assert.equal(loaded.targets, undefined);
+    assert.deepEqual(loaded.banned, ["comino"]);
+  }
 });
 
-test("all ingredients stay blank on selection and preserve unrelated manual amounts", () => {
-  const catalog = readdirSync(new URL("../data/ingredientes/", import.meta.url))
-    .filter(file => file.endsWith(".json")).map(file => ingredient(file.slice(0, -5)));
-  for (const style of styles) {
-    for (const item of catalog) {
-      const base = { ids: [], amounts: {} };
-      const selected = toggleLabSelection(base, item.id, catalog, style.id);
-      assert.ok(Number.isNaN(selected.amounts[item.id]));
-      assert.deepEqual(toggleLabSelection(selected, item.id, catalog, style.id), base);
-    }
-  }
-  const filled = { ids: ["sal_kosher", "comino"], amounts: { sal_kosher: 17, comino: 23 } };
-  assert.equal(validAmounts(filled.ids, filled.amounts, "g"), false);
-  assert.deepEqual(toggleLabSelection(filled, "not-in-catalog", catalog, "manual"), filled);
-});
 test("legacy style identifiers retain validation without any automatic recipe allocation", () => {
   assert.deepEqual(styles.filter(style => style.heats.includes("directo")).map(style => style.id), ["salt-pepper", "manual"]);
   assert.equal(styles.filter(style => style.heats.includes("indirecto")).length, 4);
@@ -295,24 +273,17 @@ test("legacy style identifiers retain validation without any automatic recipe al
     formulaSignature("res", { baseId: "manual", amounts: { a: 1, b: 2 }, referencePolicy: "user-v1" }));
 });
 
-test("manual batches total exactly 100 g and preserve entered weights", () => {
+test("new batches total exactly 100 g and preserve stored weights", () => {
   assert.equal(LAB_BATCH_MAX_GRAMS, 100);
   for (const count of [2, 3, 6, 12]) {
     const ids = Array.from({length: count}, (_, i) => `ingredient-${i}`);
-    const blank = { ids, amounts: Object.fromEntries(ids.map(id => [id, NaN])) };
-    assert.equal(labStarterPreview(blank).total, 100);
     const cents = Math.floor(10000 / count), remainder = 10000 % count;
     const amounts = Object.fromEntries(ids.map((id, i) => [id, (cents + (i < remainder ? 1 : 0)) / 100]));
-    assert.deepEqual(labStarterPreview(blank).amounts, amounts);
     assert.equal(validAmounts(ids, amounts, "g"), true);
     assert.equal(validAmounts(ids, {...amounts, [ids[0]]: amounts[ids[0]] + .01}, "g"), false);
     assert.equal(validAmounts(ids, JSON.parse(JSON.stringify(amounts)), "g"), true);
   }
   const previous = {a: 75, b: 75};
-  const partial = a => ({ ids: ["a", "b"], amounts: { a, b: NaN } });
-  assert.equal(labStarterPreview({ ids: ["a"], amounts: { a: NaN } }), null);
-  for (const entered of [0, -1, Infinity, .001, 100, 150, 200]) assert.ok(labStarterPreview(partial(entered)).error);
-  assert.deepEqual(labStarterPreview(partial(99.99)), { amounts: { a: 99.99, b: .01 }, count: 1, total: 100 });
   assert.equal(validAmounts(["a", "b"], previous, "g"), false);
   assert.equal(validStoredAmounts(["a", "b"], previous, "g"), true);
   assert.deepEqual(previous, {a: 75, b: 75});

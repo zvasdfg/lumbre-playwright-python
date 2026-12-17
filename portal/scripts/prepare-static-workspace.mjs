@@ -21,6 +21,7 @@ const files = [
   "scripts/fire-plan-model.test.mjs", "scripts/fire-plan-fuel.test.mjs", "scripts/verify-static-deployment.mjs",
   "scripts/ingredient-families.test.mjs",
   "scripts/lab-formula.test.mjs",
+  "scripts/product-balances.test.mjs", "scripts/lab-design.test.mjs", "scripts/lab-presets.test.mjs",
   "scripts/lab-sensory.test.mjs",
   "scripts/lab-adjust.test.mjs", "scripts/lab-scale.test.mjs", "scripts/lab-kitchen.test.mjs",
   "scripts/store-links.test.mjs",

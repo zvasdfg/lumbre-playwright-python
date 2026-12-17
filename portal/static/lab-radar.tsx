@@ -1,6 +1,7 @@
 import LabLiveRadar from "./lab-live-radar";
 import IngredientBalances from "./ingredient-balances";
 import { ingredients } from "../data/ingredients";
+import { labPreset } from "./lab-presets";
 import { tasteAxes, type LabIngredient, type LabIntent } from "./lab-formula";
 import { compareLabMixes, describeIntent, sensoryProfile, tastingGuide } from "./lab-sensory";
 import "./lab-sensory.css";
@@ -24,20 +25,40 @@ export default function LabRadar({ items, amounts, intent }: { items: LabIngredi
     <IngredientBalances profiles={items.map(item => item.perfil_sensorial)} />
     <small>El borde indica que al menos un ingrediente destaca en ese rasgo, no la intensidad de la mezcla.</small>
   </section>;
+  const preset = labPreset(intent?.recipeId);
+  const baseline = preset && sensoryProfile(ingredients.filter(i => i.id in preset.amounts), preset.amounts);
   const focus = describeIntent(ingredients, amounts, intent);
   const rows = sensoryProfile(items, amounts);
   const tastes = rows.slice(0, tasteAxes.length);
+  // A manual formula can have default zeroes without ever using the sliders.
+  // An explicitly selected zero, on the other hand, is a meaningful goal.
+  const targets = intent?.targets && (intent.axis || Object.values(intent.targets).some(n => n > 0))
+    ? intent.targets : undefined;
+  const selected = (axis: string) => !intent?.priorities || intent.priorities.includes(axis);
   return <section className="lab-radar lab-sensory">
     <h4>Perfil sensorial orientativo</h4>
     <p className="lab-sensory-guide">{focus ? <><strong>{focus.summary}</strong> {focus.detail}</> : tastingGuide(rows)}</p>
-    <p>Ambas gráficas usan la escala de 0 a 5 del catálogo. Estos valores se calculan por peso y no predicen el sabor tras cocinar.</p>
+    <p>{preset
+      ? "Base de " + preset.title + " (línea discontinua) y tu mezcla (línea continua), de 0 a 5. — indica un objetivo libre."
+      : targets
+      ? "Compara tu objetivo con la mezcla por peso, de 0 a 5. La línea continua indica tu objetivo y la discontinua, la mezcla. — indica que no fijaste una preferencia."
+      : "Ambas gráficas usan la escala de 0 a 5 del catálogo. Los valores se calculan por peso."} El perfil no predice el sabor tras cocinar.</p>
     <div className="lab-sensory-groups">
       {[tastes, rows.slice(tasteAxes.length)].map((group, i) => <div key={groups[i]}>
         <h5>{groups[i]}</h5>
-        <LabLiveRadar rows={group} original={group} activeAxis={intent?.axis} group={groups[i]} />
-        <dl>{group.map(row => <div key={row.axis} data-axis={row.axis} className={row.axis === intent?.axis ? "lab-target-trait" : undefined}>
+        <LabLiveRadar rows={targets ? group.map(row => ({ ...row, score: selected(row.axis) ? targets[row.axis] : null })) : group}
+          goals={!!targets} original={group} baseline={baseline?.slice(i * tasteAxes.length, (i + 1) * tasteAxes.length)} activeAxis={intent?.axis} group={groups[i]} />
+        {targets ? <table className="lab-sheet-goals" data-has-base={!!baseline} aria-label={groups[i] + " de 0 a 5"}>
+          <thead><tr><th scope="col">Rasgo</th>{baseline && <th scope="col">Base</th>}<th scope="col">Objetivo</th><th scope="col">Mezcla</th></tr></thead>
+          <tbody>{group.map((row, j) => <tr key={row.axis} data-axis={row.axis}>
+            <th scope="row">{row.label}</th>
+            {baseline && <td>{baseline[i * tasteAxes.length + j].score ?? "—"}</td>}
+            <td>{selected(row.axis) ? score.format(targets[row.axis]) : "—"}</td>
+            <td>{row.score === null ? "Sin dato" : score.format(row.score)}</td>
+          </tr>)}</tbody>
+        </table> : <dl>{group.map(row => <div key={row.axis} data-axis={row.axis} className={row.axis === intent?.axis ? "lab-target-trait" : undefined}>
           <dt>{row.label}</dt><dd><TraitBar value={row.score} /></dd>
-        </div>)}</dl>
+        </div>)}</dl>}
       </div>)}
     </div>
   </section>;
