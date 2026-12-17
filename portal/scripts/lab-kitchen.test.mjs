@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { emptyTrial, firstUse, hasFirstUseDose, kitchenDose, kitchenEstimate, recipeSeasoning } from "../static/lab-kitchen.ts";
+import { clearTrialMeasurements, emptyTrial, firstUse, hasFirstUseDose, kitchenDose, kitchenEstimate,
+  recipeSeasoning } from "../static/lab-kitchen.ts";
 import { QUICK_COOKS } from "../data/quick-cooks.ts";
 import { labPreset } from "../static/lab-presets.ts";
 
@@ -13,6 +14,64 @@ const catalog = [
 const mix = amounts => ({ ids: Object.keys(amounts), amounts });
 const selection = mix({ sal_kosher: 50, ajo_granulado: 25, paprika_ahumada: 25 });
 const trial = { blend: "1,25", food: "125", target: "750" };
+
+test("changing a formula clears even hidden measurements without changing the food or target", () => {
+  const measured = { blend: "5", food: "500", target: "1800", dish: "res", cut: "neto", repeat: true };
+  const noSalt = mix({ ajo_granulado: 50, paprika_ahumada: 50 });
+  assert.equal(kitchenDose(selection, catalog, measured).grams, 18);
+  for (const repeat of [true, false]) {
+    const revised = clearTrialMeasurements({ ...measured, repeat });
+    assert.deepEqual(revised, { ...measured, repeat, food: "", blend: "" });
+    const reopened = { ...revised, repeat: true };
+    const result = kitchenDose(noSalt, catalog, reopened);
+    assert.equal(result.targetGrams, 1800);
+    assert.equal(result.coverage, null);
+    assert.equal(result.grams, null);
+    assert.equal(recipeSeasoning(noSalt, catalog, reopened, "res", 1, 103).dose, undefined);
+    assert.equal(kitchenDose(noSalt, catalog, { ...reopened, food: "500", blend: "2" }).grams, 7.2);
+  }
+  const treated = { ...measured, dish: "mariscos", shellfish: "camaron", salted: true };
+  assert.deepEqual(clearTrialMeasurements(treated), { ...treated, blend: "", food: "" });
+});
+
+test("the seafood caution survives switching modes, incomplete or measured repeats and plan changes", () => {
+  for (const [id, dish] of [[115, "pescado"], [116, "mariscos"]]) {
+    for (const repeat of [false, true]) {
+      for (const data of [emptyTrial, { ...emptyTrial, blend: "5" }, trial, { ...trial, food: "0" }]) {
+        const treated = { ...data, salted: true, target: "750", repeat };
+        const result = kitchenDose(selection, catalog, treated, dish, 1, id);
+        assert.equal(result.seafoodCaution, true);
+        assert.equal(result.guide.reason, "salted");
+        assert.equal(result.grams, null);
+        assert.equal(result.required, null);
+        assert.equal(result.coverage, null);
+        const applied = recipeSeasoning(selection, catalog, treated, dish, 1, id);
+        assert.equal(applied.rawGrams, 750);
+        for (const plan of [applied, applied.forWeight(1250), applied.forWeight(25000), applied.forWeight(null)]) {
+          assert.equal(plan.salted, true);
+          assert.equal(plan.dose, undefined);
+          assert.deepEqual(plan.warnings, [], "no contradictory precision or extra-batch advice");
+        }
+      }
+    }
+    const fresh = recipeSeasoning(selection, catalog, { ...trial, repeat: true, salted: false }, dish, 1, id);
+    assert.equal(fresh.salted, false);
+    assert.match(fresh.dose, /Según tu prueba: 7\.5 g/);
+  }
+});
+
+test("on seasoned meat a measured ratio is a comparison, not a recipe dose", () => {
+  const treated = { ...trial, repeat: true, salted: true };
+  const display = kitchenDose(selection, catalog, treated, "res", 1, 103);
+  assert.equal(display.required, 7.5);
+  assert.equal(display.coverage, 10000);
+  assert.equal(display.grams, null);
+  const applied = recipeSeasoning(selection, catalog, treated, "res", 1, 103);
+  assert.equal(applied.salted, true);
+  assert.equal(applied.dose, undefined);
+  assert.deepEqual(applied.warnings, []);
+  assert.equal(applied.forWeight(15000).dose, undefined);
+});
 
 test("recipe and shopping doses use the measured ratio, not rounded previous amounts", () => {
   const measured = { repeat: true, target: "1350", food: "300", blend: "2.5" };

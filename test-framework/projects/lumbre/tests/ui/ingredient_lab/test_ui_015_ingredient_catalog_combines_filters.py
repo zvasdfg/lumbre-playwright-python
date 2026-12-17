@@ -31,8 +31,10 @@ def test_lab_search_recalculation_and_alias(portal):
     ):
         group = lab.show_group(name)
         expect(group).to_have_attribute(
-            "aria-label", re.compile(rf"^{name} · Objetivo de 0 a 5(?: · .+ seleccionado)?$")
+            "aria-label", re.compile(rf"^{name} · Aporte por ingrediente y objetivo de 0 a 5(?: · .+ seleccionado)?$")
         )
+        expect(group).to_have_attribute("data-view", "contributions")
+        expect(group.locator("desc")).to_contain_text("mezcla por peso")
         expect(group.locator("title")).to_have_count(0)
         expect(group.locator("text[data-axis]")).to_have_text(labels)
     lab.show_group("Sabores")

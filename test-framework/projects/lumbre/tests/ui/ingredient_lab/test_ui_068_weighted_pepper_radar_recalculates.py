@@ -27,6 +27,8 @@ def check_weighted_profile(lab, catalog, amounts, *, requested=None):
     assert total == 100
     assert min(amounts.values()) > 0
     expect(lab.editor.locator("svg.lab-live-radar")).to_have_count(2)
+    lab.editor.get_by_role("button", name="Por peso", exact=True).click()
+    expect(lab.editor.locator('svg[data-view="weight"] polygon[data-proposal]')).to_have_count(2)
     for axis, label in AXES.items():
         weighted = sum(
             Decimal(str(catalog[key]["perfil_sensorial"][axis])) * grams

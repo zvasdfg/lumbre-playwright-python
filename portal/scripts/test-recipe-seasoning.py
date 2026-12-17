@@ -103,9 +103,59 @@ def check_sheet(page, sheet, recipe_id, servings, side_count, code, *, salted):
     page.emulate_media(media="screen")
 
 
+def check_treated_repeat(page, lab, sheet, recipe_id, servings, side_count, code):
+    warning = "Si ya está cocido, no vuelvas a asarlo"
+    kitchen = page.locator(".lab-kitchen")
+    treated = kitchen.get_by_role("checkbox", name=re.compile("salmuera"))
+    button(lab, "Calcular dosis").click()
+    button(kitchen, "Repetir mi prueba").click()
+    expect(treated).to_be_checked()
+    expect(kitchen).to_contain_text(warning)
+    for name in ("blend", "food"):
+        expect(kitchen.locator(f"input[name={name}]")).to_have_value("")
+    page.keyboard.press("Escape")
+    button(lab, "Usar en mi receta").click()
+    check_sheet(page, sheet, recipe_id, servings, side_count, code, salted=True)
+
+    # Completing both fields must not override a checked condition either.
+    button(sheet, "Volver al Laboratorio").click()
+    button(lab, "Calcular dosis").click()
+    expect(treated).to_be_checked()
+    kitchen.locator("input[name=blend]").fill("5")
+    kitchen.locator("input[name=food]").fill("500")
+    expect(kitchen).to_contain_text(warning)
+    expect(kitchen).not_to_contain_text("Mezcla total estimada")
+    page.keyboard.press("Escape")
+    button(lab, "Usar en mi receta").click()
+    expect(sheet.locator(".recipe-lab-mix")).to_contain_text(warning)
+    expect(sheet.locator(".recipe-lab-dose")).to_have_count(0)
+    button(sheet, "Calcular carne para esta receta").click()
+    meat = page.locator("#carne")
+    expect(meat.locator(".shopping-mix")).to_contain_text(warning)
+    meat.locator("#meat-weight").fill("1200")
+    expect(meat.locator(".shopping-mix")).to_contain_text(warning)
+    button(meat, "Imprimir lista").click()
+    page.wait_for_function("window.printRequested")
+    page.emulate_media(media="print")
+    printed = page.locator(".shopping-print .shopping-mix")
+    expect(printed).to_be_visible()
+    expect(printed).to_contain_text(warning)
+    expect(printed).not_to_contain_text("Según tu prueba")
+    page.emulate_media(media="screen")
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    button(meat, "Calcular combustible").click()
+    fuel = page.locator("#planificador")
+    expect(fuel).to_contain_text(warning)
+    button(fuel, "Ver receta").click()
+    expect(sheet.locator(".recipe-lab-mix")).to_contain_text(warning)
+    expect(sheet.locator(".recipe-lab-dose")).to_have_count(0)
+
+
 def check_recipe(page, recipe_id, query, servings, side_count):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    if recipe_id in (115, 116):
+        page.add_init_script("window.print = () => { window.printRequested = true }")
     page.goto(BASE_URL + "/#recetas")
     expect(page.locator('[data-app-ready="true"]')).to_be_visible()
     page.get_by_role("textbox", name="Buscar recetas", exact=True).fill(query)
@@ -136,6 +186,8 @@ def check_recipe(page, recipe_id, query, servings, side_count):
     check_sheet(page, sheet, recipe_id, servings, side_count, code, salted=True)
     button(sheet, "Volver al Laboratorio").click()
     expect(apply).to_be_focused()
+    if recipe_id in (115, 116):
+        check_treated_repeat(page, lab, sheet, recipe_id, servings, side_count, code)
     assert not errors, errors
 
 

@@ -14,6 +14,35 @@ def button(scope, name):
     return scope.get_by_role("button", name=name, exact=True)
 
 
+def check_hidden_measurements(page):
+    page.goto(BASE + "/#laboratorio")
+    lab = page.locator(".lab-designer")
+    lab.get_by_role("combobox", name="Receta de partida", exact=True).select_option("103")
+    expect(lab).to_have_attribute("data-preset-id", "103")
+    kitchen = page.locator(".lab-kitchen")
+    button(lab, "Calcular dosis").click()
+    button(kitchen, "Repetir mi prueba").click()
+    for name, value in (("blend", "5"), ("food", "500"), ("target", "1800")):
+        kitchen.locator(f"input[name={name}]").fill(value)
+    expect(kitchen.locator(".lab-kitchen-result")).to_contain_text("18 g")
+    button(kitchen, "Primera vez").click()
+    page.keyboard.press("Escape")
+    lab.locator(".mix-preferences summary").click()
+    lab.get_by_role("checkbox", name="Sin sal", exact=True).check()
+    expect(lab.locator('[data-ingredient-id="sal_kosher"]')).to_have_count(0)
+    button(lab, "Calcular dosis").click()
+    button(kitchen, "Repetir mi prueba").click()
+    expect(kitchen.locator("input[name=target]")).to_have_value("1800")
+    for name in ("blend", "food"):
+        expect(kitchen.locator(f"input[name={name}]")).to_have_value("")
+    expect(kitchen.locator(".lab-kitchen-result")).to_have_count(0)
+    page.keyboard.press("Escape")
+    button(lab, "Usar en mi receta").click()
+    recipe = page.locator("dialog.product-sheet[open]")
+    expect(recipe.locator(".recipe-lab-mix")).to_be_visible()
+    expect(recipe.locator(".recipe-lab-dose")).to_have_count(0)
+
+
 def check(page, width, via_meat):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -66,6 +95,7 @@ def check(page, width, via_meat):
     expect(row).to_contain_text("Arrachera de prueba")
     expect(meat.locator(".meat-ingredients")).not_to_contain_text("LMB-F-002")
     expect(fuel).to_contain_text("Arrachera de prueba")
+    expect(fuel).not_to_contain_text("Si ya está cocido, no vuelvas a asarlo")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     button(meat if via_meat else fuel, "Ver receta").click()
     expect(mix).to_have_text(original, use_inner_text=True)
@@ -108,6 +138,10 @@ with sync_playwright() as driver:
     browser = driver.chromium.launch(**browser_launch_options())
     print(OUT, flush=True)
     for width in (320, 1280):
+        page = browser.new_page(viewport={"width": width, "height": 800}, reduced_motion="reduce")
+        check_hidden_measurements(page)
+        page.close()
+        print(f"PASS {width}: cambio de fórmula con pesos de prueba ocultos", flush=True)
         for via_meat in (True, False):
             page = browser.new_page(viewport={"width": width, "height": 800}, reduced_motion="reduce")
             check(page, width, via_meat)

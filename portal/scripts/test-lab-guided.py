@@ -38,8 +38,27 @@ def card(page, name):
     )
 
 
+def check_save_position(panel):
+    save_button = button(panel, "Guardar mezcla")
+    expect(save_button).to_have_count(1)
+    expect(save_button).to_be_visible()
+    # Check actual layout as well as reading order on desktop and narrow phones.
+    assert save_button.evaluate("""button => {
+        const area = button.closest('.design-output');
+        const table = area.querySelector('table.design-recipe');
+        const rect = button.getBoundingClientRect();
+        const list = table.getBoundingClientRect();
+        const gap = rect.top - list.bottom;
+        return table.nextElementSibling?.firstElementChild === button &&
+            area.querySelector('.design-name input').getBoundingClientRect().bottom <= list.top &&
+            gap >= 0 && gap <= 16 && rect.left >= list.left - 1 && rect.right <= list.right + 1 &&
+            rect.height >= 44 && rect.bottom <= area.querySelector('.design-dose').getBoundingClientRect().top;
+    }""")
+
+
 def save(page, title):
     page.get_by_label("Nombre de tu mezcla", exact=True).fill(title)
+    check_save_position(page.locator(".lab-designer"))
     button(page, "Guardar mezcla").click()
     sheet = page.get_by_test_id("hypothesis-print-preview")
     expect(sheet.get_by_role("heading", name=title, exact=True)).to_be_visible()
@@ -272,9 +291,17 @@ def check_recipe_tuning(context):
     picker = panel.get_by_role("combobox", name="Receta de partida", exact=True)
     expect(picker.locator("option")).to_have_count(15)  # 14 recipes + free design
     picker.select_option("108")
-    expect(panel.locator(".live-baseline")).to_have_count(2)
     # The preset moves focus to the editor on the next animation frame.
     expect(page.locator("#design-start")).to_be_focused()
+    check_save_position(panel)
+    expect(panel.locator('[data-view="contributions"]')).to_have_count(2)
+    before = panel.locator(".design-recipe td[data-grams]").all_inner_texts()
+    button(panel, "Por peso").click()
+    expect(panel.locator(".live-baseline")).to_have_count(2)
+    expect(panel.locator(".design-recipe td[data-grams]")).to_have_text(before)
+    button(panel, "Por ingrediente").click()
+    expect(panel.locator(".design-recipe td[data-grams]")).to_have_text(before)
+    expect(button(panel, "Por ingrediente")).to_have_attribute("aria-pressed", "true")
     sweet = panel.get_by_role("slider", name="Dulce", exact=True)
     sweet.press("Home")
     expect(sweet).to_have_value("0")

@@ -5,7 +5,8 @@ import { personalizeRecipe, quickRecipePreparations } from "../data/quick-recipe
 import { getQuickMarinade } from "../data/quick-marinades.ts";
 import { getQuickSideRecipe } from "../data/quick-sides.ts";
 import { calculateMeat, calculateSide, COOK_CASES, getCookCase, MAX_GUESTS } from "../static/cook-cases.ts";
-import { buildShoppingList, calculateAvailableMeat, calculateFreeMeat, DEFAULT_MEAT_CUT, getMeatCut, MAX_PORTION_GRAMS, MAX_RAW_GRAMS, MEAT_CUTS, MIN_PORTION_GRAMS, parseRawGrams, shoppingExtraKey } from "../static/meat-portion.ts";
+import { buildShoppingList, calculateAvailableMeat, calculateFreeMeat, DEFAULT_MEAT_CUT, getMeatCut, MAX_PORTION_GRAMS, MAX_RAW_GRAMS, MEAT_CUTS, MIN_PORTION_GRAMS, parseRawGrams, rawWeightValue, shoppingExtraKey } from "../static/meat-portion.ts";
+import { recipeSeasoning } from "../static/lab-kitchen.ts";
 
 test("cook-case purchase inputs match the public recipe's weight and servings", () => {
   for (const c of COOK_CASES) {
@@ -154,21 +155,78 @@ test("preparations have sourced yields and raw purchase covers the cooked target
 test("raw weights accept decimal commas, reject invalid precision and never round up to a portion", () => {
   for (const [value, unit, expected] of [
     ["1,005", "kg", 1005], ["2.5", "kg", 2500], [".75", "kg", 750], ["1250", "g", 1250],
-    ["2.5", "g", null], ["0", "kg", null], ["", "kg", null], ["1,1.3", "kg", null],
-    ["-1", "kg", null], ["1e3", "g", null], ["1.0001", "kg", null], ["501", "kg", null],
+    ["2.5", "g", 2.5], ["1350,57", "g", 1350.57], ["1,35057", "kg", 1350.57], ["1.0001", "kg", 1000.1],
+    ["0", "kg", null], ["", "kg", null], ["1,1.3", "kg", null], ["1.001", "g", null],
+    ["0.99", "g", null], ["0.00099", "kg", null], ["500000.01", "g", null], ["500,00001", "kg", null],
+    ["-1", "kg", null], ["1e3", "g", null], ["1.000001", "kg", null], ["501", "kg", null],
   ]) assert.equal(parseRawGrams({value, unit}), expected, value);
-  const small = calculateAvailableMeat("brisket", 299, true);
+  const small = calculateAvailableMeat("brisket", 299.99, true);
   assert.equal(small.estimatedCookedGrams, 149);
   assert.equal(small.guests, 0);
   assert.equal(small.estimatedSurplusGrams, 149);
   assert.equal(calculateAvailableMeat("brisket", 300, true).guests, 1);
   assert.equal(calculateAvailableMeat("ribeye", 1005, true).purchaseLabel, "1.005 kg");
   assert.ok(calculateAvailableMeat("ribeye", 30000, true).guests > MAX_GUESTS);
-  for (const invalid of [0, -1, 0.1, NaN, Infinity, MAX_RAW_GRAMS + 1]) {
+  for (const invalid of [0, -1, 0.1, 1000.001, NaN, Infinity, MAX_RAW_GRAMS + 0.01]) {
     assert.equal(calculateAvailableMeat("ribeye", invalid, true), null);
   }
   assert.equal(calculateAvailableMeat("bad", 1500, true), null);
   assert.equal(calculateAvailableMeat("ribeye", 1500, true, 0), null);
+});
+
+test("centigrams round-trip through both input units and retain only meaningful digits", () => {
+  for (const [grams, kg] of [[1, "0.001"], [1.01, "0.00101"], [299.99, "0.29999"], [1000.01, "1.00001"],
+    [1350.5, "1.3505"], [1350.57, "1.35057"], [499999.99, "499.99999"], [500000, "500"]]) {
+    assert.equal(rawWeightValue(grams, "kg"), kg);
+    const parsed = parseRawGrams({ value: kg, unit: "kg" });
+    assert.equal(parsed, grams);
+    assert.equal(rawWeightValue(parsed, "g"), String(grams));
+    assert.equal(parseRawGrams({ value: String(parsed), unit: "g" }), grams);
+    assert.equal(calculateAvailableMeat("ribeye", parsed, true).purchaseLabel,
+      grams < 1000 ? String(grams) + " g" : kg + " kg");
+  }
+});
+
+test("lab trial weight stays exact in portions, recipe, marinade, shopping and the linked dose", () => {
+  const cut = getMeatCut("res-sin-hueso");
+  const selection = { ids: ["sal_kosher", "ajo_granulado"], amounts: { sal_kosher: 50, ajo_granulado: 50 } };
+  for (const target of ["1350.5", "1350,50", "1350,57"]) {
+    const trial = { repeat: true, blend: "2,5", food: "300", target };
+    const seasoning = recipeSeasoning(selection, [], trial, "res", .01, cut.recipeId);
+    const raw = parseRawGrams({ value: target, unit: "g" });
+    assert.equal(seasoning.rawGrams, raw);
+    const plan = calculateAvailableMeat(cut.id, seasoning.rawGrams, true);
+    assert.equal(plan.rawGrams, raw);
+    assert.equal(plan.guests, 6);
+    const mix = { title: "Mi mezcla", ...seasoning.forWeight(plan.rawGrams) };
+    const list = buildShoppingList(cut, plan, { withSides: true, mix });
+    const recipe = personalizeRecipe(cut, plan, list);
+    assert.equal(recipe.servings, 6);
+    const weight = raw === 1350.5 ? "1.3505 kg" : "1.35057 kg";
+    assert.ok(recipe.ingredients[0].startsWith(weight + " de "));
+    assert.ok(list.text.includes("Dispones de " + weight));
+    assert.ok(list.text.includes(raw.toLocaleString("es-MX") + " g de alimento neto"));
+    assert.equal(getQuickMarinade(cut.id, raw).meatGrams, raw);
+    assert.equal(list.ingredients.find(row => row.id === "aceite").quantity, "15 g");
+  }
+  assert.equal(getQuickMarinade(cut.id, 1350.001), undefined);
+});
+
+test("shopping and print keep the no-regrilling warning for treated seafood only", () => {
+  for (const id of ["filete-pescado", "camaron-limpio", "res-sin-hueso"]) {
+    const cut = getMeatCut(id);
+    const plan = calculateAvailableMeat(id, 1350.5, true);
+    const mix = { title: "Mi mezcla", salted: true, dose: "Dosis anterior" };
+    const list = buildShoppingList(cut, plan, { withSides: true, mix });
+    const usage = list.ingredients.find(row => row.id === "sazonador").quantity;
+    assert.ok(list.text.includes(usage));
+    assert.doesNotMatch(usage, /Dosis anterior/);
+    if (id === "res-sin-hueso") assert.match(usage, /^Ya tiene sal o marinada/);
+    else assert.match(usage, /Si ya está cocido, no vuelvas a asarlo.*salmuera.*sin añadir más sal ni mezcla/);
+    const fresh = buildShoppingList(cut, plan, { withSides: true, mix: { ...mix, salted: false, dose: "Dosis de prueba" } });
+    assert.doesNotMatch(fresh.text, /no vuelvas a asarlo/);
+    assert.match(fresh.text, /Dosis de prueba/);
+  }
 });
 
 test("reference batch, net yield and suggested portions for all 14 preparations", () => {
@@ -327,6 +385,41 @@ test("all 14 recipe cards use the actual plan and shopping quantities without re
     }
   }
   assert.deepEqual(quickRecipePreparations, originals);
+});
+
+test("a weighed sample keeps the actual ingredients without inventing a guest or a shopping list", () => {
+  for (const cut of MEAT_CUTS) {
+    const plan = calculateAvailableMeat(cut.id, 90.5, true);
+    const list = buildShoppingList(cut, plan, { withSides: true });
+    assert.equal(plan.guests, 0, cut.id);
+    assert.equal(list, null, cut.id);
+    const sample = personalizeRecipe(cut, plan, list);
+    assert.equal(sample.servings, 0);
+    assert.ok(sample.ingredients[0].startsWith("90.5 g de "), cut.id);
+    assert.doesNotMatch(sample.ingredients[0], /entero|cuatro|4 filetes|4 porciones|2 piezas/);
+    assert.doesNotMatch(sample.steps.join(" "), /0 hamburguesas|0 personas/);
+    if (cut.recipeBatch.oilGrams) {
+      assert.ok(sample.ingredients.some(line => /^Aceite neutro: (menos de )?1 g$/.test(line)), cut.id);
+    }
+    if (cut.recipeBatch.burgerBun) {
+      assert.ok(sample.ingredients.includes("Pan para hamburguesa: 1 pza."));
+      assert.match(sample.steps[1], /una hamburguesa de prueba/);
+    }
+    assert.equal(sample.timing, quickRecipePreparations[cut.recipeId].timing);
+    assert.equal(sample.doneness, quickRecipePreparations[cut.recipeId].doneness);
+  }
+});
+
+test("a sample's marinade and seasoning both use its unrounded weight, not the reference batch", () => {
+  const cut = getMeatCut("res-sin-hueso");
+  const small = calculateAvailableMeat(cut.id, 200, true);
+  const sample = personalizeRecipe(cut, small, null);
+  assert.equal(sample.ingredients[1], "Aceite neutro: 2 g");
+  assert.equal(getQuickMarinade(cut.id, small.rawGrams).ingredients[0], "0.8 cucharada de jugo de naranja");
+  const mix = { ids: ["sal_kosher", "ajo_granulado"], amounts: { sal_kosher: 50, ajo_granulado: 50 } };
+  const seasoning = recipeSeasoning(mix, [], { repeat: true, blend: "5", food: "500", target: "900" }, "res", 1, cut.recipeId);
+  assert.match(seasoning.forWeight(small.rawGrams).dose, /2 g de mezcla para 200 g/);
+  assert.match(seasoning.forWeight(900).dose, /9 g de mezcla para 900 g/);
 });
 
 test("burger toppings scale by diners, oil by meat, and instructions agree with the number of buns", () => {

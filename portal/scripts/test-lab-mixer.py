@@ -178,6 +178,61 @@ def run(context, touch):
     assert not errors, errors
 
 
+def check_readings(context, touch):
+    """Two strong ingredients can reach the rim without being two 5/5 doses."""
+    page = context.new_page()
+    page.set_default_timeout(6500)
+    page.goto(BASE_URL + "/#laboratorio")
+    editor = page.locator(".lab-designer")
+    editor.get_by_role("combobox", name="Receta de partida", exact=True).select_option("108")
+    expect(page.locator("#design-start")).to_be_focused()
+    panel = editor.locator(".lab-goals")
+    expect(panel.locator(".goal-reach")).to_have_count(10)
+    svg = panel.locator('svg[data-group="Sabores"]')
+    expect(svg).to_have_attribute("data-view", "contributions")
+    expect(svg.locator(".live-ring")).to_have_count(2)
+    expect(svg.locator("desc")).to_contain_text("Aporte destacado")
+    # Match the actual drawn points to the outer ring, not just metadata.
+    page.wait_for_function("""() => {
+        const s = document.querySelector('.lab-goals svg[data-group="Sabores"]');
+        const rim = s.querySelectorAll('.live-ring')[1].points;
+        const shape = s.querySelector('polygon[data-proposal]')?.points;
+        return shape && [0, 1].every(i => Math.hypot(shape[i].x-rim[i].x, shape[i].y-rim[i].y) < .1);
+    }""")
+    for name in ("Salado", "Dulce"):
+        slider(editor, name).press("End")
+    expect(svg.locator(".live-goal")).to_have_count(2)
+    for name in ("Salado", "Dulce"):
+        bar = slider(editor, name)
+        expect(bar).to_have_value("5")
+        assert 0 < float(bar.get_attribute("data-score")) < 5
+    amounts = editor.locator("td[data-grams]").all_inner_texts()
+    assert sum(Decimal(x.removesuffix(" g")) for x in amounts) == 100
+    for title, view in (("Por ingrediente", "contributions"), ("Por peso", "weight")):
+        button(editor, title).click()
+        expect(svg).to_have_attribute("data-view", view)
+        expect(svg.locator(".live-ring")).to_have_count(2 if view == "contributions" else 5)
+        expect(svg.locator(".live-goal")).to_have_count(2)
+        expect(editor.locator("td[data-grams]")).to_have_text(amounts)
+        assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        page.wait_for_function("""() => {
+            const s = document.querySelector('.lab-goals svg[data-group="Sabores"]');
+            const tip = s.querySelector('.live-goal[data-target="salado"]');
+            const spoke = s.querySelector('[data-spoke="salado"]');
+            const top = spoke.y2.baseVal.value, center = +s.querySelector('circle.live-handle').getAttribute('cy');
+            const score = +document.querySelector('.mix-row[data-axis="salado"] input').dataset.score;
+            const expected = s.dataset.view === 'weight' ? center + (top - center) * score / 5 : top;
+            return Math.abs(tip.cy.baseVal.value - top) < .1 &&
+              Math.abs(s.querySelector('polygon[data-proposal]').points[0].y - expected) < .1;
+        }""")
+        if os.environ.get("LAB_SCREENSHOTS"):
+            width = page.viewport_size["width"]
+            page.set_viewport_size({"width": width, "height": 1600})
+            panel.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+            panel.screenshot(path=f"{os.environ['LAB_SCREENSHOTS']}/{view}-{width}.png")
+    page.close()
+
+
 def check_radar(context, touch):
     page = context.new_page()
     page.goto(BASE_URL + "/#laboratorio")
@@ -227,7 +282,7 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(**browser_launch_options())
         for width, height, touch in ((1280, 800, False), (320, 640, True)):
-            for scenario in (check_radar, run):
+            for scenario in (check_radar, check_readings, run):
                 context = browser.new_context(
                     viewport={"width": width, "height": height}, is_mobile=touch, has_touch=touch,
                     reduced_motion="reduce" if touch else "no-preference",

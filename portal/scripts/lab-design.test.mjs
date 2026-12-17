@@ -2,7 +2,7 @@ import test from "node:test";
 import "./lab-presets.test.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { addToMix, designMix, goalRange, initialGoals, removeFromMix } from "../static/lab-design.ts";
+import { addToMix, designMix, goalRange, sliderRange, initialGoals, removeFromMix } from "../static/lab-design.ts";
 import { foods } from "../static/lab-bases.ts";
 import { labGramTotal, sensoryAxes, validAmounts } from "../static/lab-formula.ts";
 import { labPreset, labPresets } from "../static/lab-presets.ts";
@@ -40,6 +40,25 @@ function checkProposal(mix, step, heatLimit = 25) {
 const score = (mix, axis) => sensoryProfile(catalog.filter(item => mix.ids.includes(item.id)), mix.amounts)
   .find(row => row.axis === axis).score;
 
+test("a free bar previews its own maximum, including salt and pepper allowances, without changing the lot", () => {
+  const mix = selection(labPreset(107).amounts);
+  const goals = Object.freeze(initialGoals(catalog, mix));
+  const options = { recipeId: 107, priorities: Object.freeze(["ahumado"]) };
+  for (const key of ["salado", "picante"]) {
+    const current = goalRange(catalog, mix, key, goals, options);
+    const attainable = sliderRange(catalog, mix, key, goals, options);
+    const high = goalRange(catalog, mix, key, { ...goals, [key]: 5 },
+      { ...options, priorities: [...options.priorities, key] });
+    assert.equal(attainable.max, high.max);
+    assert.ok(attainable.max > current.max);
+    assert.ok(attainable.max < 5);
+  }
+  assert.equal(sliderRange(catalog, mix, "picante", goals, { noHeat: true }), undefined);
+  assert.equal(sliderRange(catalog, mix, "salado", goals, { noSalt: true }), undefined);
+  assert.equal(sliderRange(catalog, empty, "salado", goals, {}), undefined);
+  checkBatch(mix);
+});
+
 test("all 14 recipes: each slider respects the same guardrails, range and scale as its proposals", () => {
   assert.equal(labPresets.length, 14);
   for (const { recipeId, heat, food, amounts } of labPresets) {
@@ -55,6 +74,8 @@ test("all 14 recipes: each slider respects the same guardrails, range and scale 
       const actual = score(mix, axis);
       const range = goalRange(catalog, mix, axis, goals, options);
       assert.ok(range && actual >= range.min && actual <= range.max, recipeId + ": " + axis);
+      const slider = sliderRange(catalog, mix, axis, goals, options);
+      assert.ok(slider && actual >= slider.min && actual <= slider.max, recipeId + ": slider " + axis);
       // The UI previews additions in a separate pass, with the tray frozen.
       const preview = designMix(catalog, mix, goals, { ...options, keepWeights: true }, food);
       assert.deepEqual(preview.mix, mix);

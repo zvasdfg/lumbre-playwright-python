@@ -21,7 +21,11 @@ def show_balance(lab, name):
     expect(radar).to_be_visible()
     expect(radar.locator("text[data-axis]")).to_have_count(5)
     expect(radar).to_have_attribute("data-limit", "5")
-    expect(radar.locator("text.live-scale")).to_have_text("Escala 0–5")
+    contributions = editor.get_by_role("button", name="Por ingrediente", exact=True).is_visible()
+    if contributions:
+        expect(radar).to_have_attribute("data-view", "contributions")
+        expect(radar.locator(".live-ring")).to_have_count(2)
+    expect(radar.locator("text.live-scale")).to_have_text("Meta 0–5" if contributions else "Escala 0–5")
     return radar
 
 

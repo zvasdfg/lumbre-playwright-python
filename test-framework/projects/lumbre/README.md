@@ -187,8 +187,9 @@ la actualización voluntaria de objetivos sin duplicar los mismos gramos, y la
 conservación del alias y la bitácora. Los pesos de prueba no son recomendaciones.
 
 Con el preview local en 3001, desde la raíz:
-- `python portal/scripts/test-lab-guided.py`: ejemplo, dosis, dos mezclas,
-  comparación de diez rasgos, notas, restauración y reapertura en otra pestaña.
+- `python portal/scripts/test-lab-guided.py`: lectura por ingrediente y por peso sin alterar la fórmula, ejemplo, dosis, dos mezclas,
+  posición de «Guardar mezcla» bajo el total, comparación de diez rasgos,
+  notas, restauración y reapertura en otra pestaña.
 - `python portal/scripts/test-lab-mixer.py`: acciones con mouse, pantalla táctil,
   teclado y movimiento reducido, aceptación de sugerencias, aporte terroso
   residual, exclusiones, conservación de 100 g y recarga. La variable opcional
@@ -196,7 +197,13 @@ Con el preview local en 3001, desde la raíz:
 
 - `python portal/scripts/test-recipe-continuity.py`: receta con mezcla por carne
   y combustible, equivalencia de dosis, cambio de peso, precisión de la báscula,
-  lista imprimible y desvinculación de la mezcla.
+  lista imprimible, invalidación de pruebas ocultas y desvinculación de la mezcla.
+- `python portal/scripts/test-recipe-decimal-weight.py`: pesos con punto y coma decimal,
+  cambio g/kg, transferencia a receta, lista y combustible, muestra de menos de
+  una porción en pantalla e impresión y aviso por debajo de 1 g.
+- `python portal/scripts/test-recipe-mix-focus.py`: confirmación de la mezcla bajo
+  la barra fija al abrir y volver a enfocar la ficha en WebKit, Chromium y Firefox
+  a 320 y 390 px.
 - `python portal/scripts/test-recipe-seasoning.py`: las 14 fichas originales y
   sus variantes con sal o marinada en 390 px, con porciones, acompañamientos,
   pasos y avisos en pantalla y en estilos de impresión.
