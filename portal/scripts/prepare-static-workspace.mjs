@@ -22,6 +22,7 @@ const files = [
   "scripts/ingredient-families.test.mjs",
   "scripts/lab-formula.test.mjs",
   "scripts/product-balances.test.mjs", "scripts/lab-design.test.mjs", "scripts/lab-presets.test.mjs",
+  "scripts/lab-alternatives.test.mjs", "scripts/lab-culinary.test.mjs",
   "scripts/lab-sensory.test.mjs",
   "scripts/lab-adjust.test.mjs", "scripts/lab-scale.test.mjs", "scripts/lab-kitchen.test.mjs",
   "scripts/store-links.test.mjs",

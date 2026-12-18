@@ -231,7 +231,7 @@ test("release workspace contains static inputs, never inherits backend installat
         checkRelativeImports(found);
       }
     }
-    for (const entry of ["static/main.tsx", "static/vite.config.ts", "scripts/check-recipes.mjs", "scripts/fire-plan-model.test.mjs", "scripts/store-links.test.mjs", "scripts/almanac-pages.test.mjs"]) {
+    for (const entry of ["static/main.tsx", "static/vite.config.ts", "scripts/check-recipes.mjs", "scripts/fire-plan-model.test.mjs", "scripts/lab-design.test.mjs", "scripts/store-links.test.mjs", "scripts/almanac-pages.test.mjs"]) {
       checkRelativeImports(resolve(target, entry));
     }
     assert.equal(readFileSync(resolve(target, "package.json"), "utf8"), readFileSync(resolve(portal, "profiles/static/package.json"), "utf8"));

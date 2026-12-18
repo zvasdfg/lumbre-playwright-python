@@ -1,5 +1,7 @@
 import test from "node:test";
 import "./lab-presets.test.mjs";
+import "./lab-culinary.test.mjs";
+import "./lab-alternatives.test.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { addToMix, designMix, designStarter, goalRange, sliderRange, initialGoals, removeFromMix, simplifyMix } from "../static/lab-design.ts";
