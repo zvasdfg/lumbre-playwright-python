@@ -8,7 +8,7 @@ import { reformulate } from "./lab-alternatives.ts";
 
 type Item = LabIngredient & { nombre: string; compatibilidad?: Record<string, number | null> };
 type Context = BalanceOptions & { food: string; priorities: string[] };
-export type ExclusionPreview = { detail: string; apply: () => void; compare?: () => void };
+export type ExclusionPreview = { detail: string; apply: () => void; compare?: () => void; comparisonDetail?: string };
 export type SourceFilter = "noSalt" | "noHeat";
 
 export function exclusionGaps(catalog: Item[], batch: LabSelection, goals: Goals, priorities: string[]) {
@@ -18,7 +18,7 @@ export function exclusionGaps(catalog: Item[], batch: LabSelection, goals: Goals
     .filter(r => r.error > (goals[r.axis] === 0 ? 0 : .100001));
 }
 
-// Only run the full search on explicit request. A goal of zero alone is not
+// A comparison is not acceptance. A goal of zero alone is not
 // a veto: every new component must also respect the proposed source filter.
 export function compareExclusion(catalog: Item[], selection: LabSelection, goals: Goals,
   options: Parameters<typeof reformulate>[3], key: SourceFilter) {

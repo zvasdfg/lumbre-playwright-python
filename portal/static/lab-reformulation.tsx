@@ -6,12 +6,13 @@ import { compareExclusion, type SourceFilter } from "./lab-exclusion";
 import { sensoryProfile } from "./lab-sensory";
 import { suggestionDose, type KitchenTrial } from "./lab-kitchen";
 
-export type ComparisonHandle = { compare: (key: SourceFilter) => void };
+export type ComparisonHandle = { compare: (key?: SourceFilter) => void };
 type Props = {
   ref?: Ref<ComparisonHandle>;
   selection: LabSelection;
   goals: Record<string, number>;
   options: Parameters<typeof reformulate>[3];
+  recommended?: ReturnType<typeof reformulate>;
   trial?: KitchenTrial;
   accept: (next: LabSelection, doseText?: string, filter?: SourceFilter) => void;
 };
@@ -19,7 +20,7 @@ type Props = {
 const grams = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
 const names = new Map(ingredients.map(i => [i.id, i.nombre]));
 
-export default function LabReformulation({ ref, selection, goals, options, trial, accept }: Props) {
+export default function LabReformulation({ ref, selection, goals, options, recommended, trial, accept }: Props) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState<SourceFilter>();
@@ -27,7 +28,8 @@ export default function LabReformulation({ ref, selection, goals, options, trial
   useImperativeHandle(ref, () => ({
     compare(key) {
       setFilter(key);
-      setPreview(compareExclusion(ingredients, selection, goals, options, key));
+      setPreview(key ? compareExclusion(ingredients, selection, goals, options, key)
+        : recommended ?? reformulate(ingredients, selection, goals, options));
       trigger.current?.focus({ preventScroll: true });
       trigger.current?.scrollIntoView({ block: "start", behavior: "instant" });
     },
@@ -38,11 +40,11 @@ export default function LabReformulation({ ref, selection, goals, options, trial
   const current = sensoryProfile(ingredients.filter(i => selection.ids.includes(i.id)), selection.amounts);
   const changes = preview && [...new Set([...selection.ids, ...preview.next.ids])];
   return <div className="design-reformulate">
-    <p>{options.recipeId && "¿La receta te limita? "}Compara otra combinación con tus metas y restricciones.</p>
+    {!recommended && <p>{options.recipeId && "¿La receta te limita? "}Compara otra combinación con tus metas y restricciones.</p>}
     <button ref={trigger} type="button" className="action-red action-neutral" aria-controls={id} aria-expanded={preview !== null}
       onClick={() => {
         setFilter(undefined);
-        setPreview(preview === null ? reformulate(ingredients, selection, goals, options) : null);
+        setPreview(preview === null ? recommended ?? reformulate(ingredients, selection, goals, options) : null);
       }}>
       {preview === null ? "Comparar desde cero" : "Cerrar comparación"}
     </button>

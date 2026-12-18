@@ -199,7 +199,7 @@ def check_conflicting_goals(context, touch):
         for name in names[:2]:
             slider(editor, name).press("End")
         for name in names[2:]:
-            button(editor, "Evitar " + name).click()
+            button(editor, "Mínimo " + name).click()
     button(editor, "Usar esta propuesta").click()
     expect(editor.locator(".design-reached")).to_have_count(0)
     expect(editor.locator(".design-recipe [data-ingredient-id=azucar_morena]")).to_have_count(0)
@@ -295,7 +295,7 @@ def check_simplification(context, touch):
     page.goto(BASE_URL + "/#laboratorio")
     editor = page.locator(".lab-designer")
     editor.get_by_role("combobox", name="Receta de partida", exact=True).select_option("108")
-    button(editor, "Evitar Dulce").click()
+    button(editor, "Mínimo Dulce").click()
     weights = editor.locator(".design-recipe td[data-grams]")
     before = weights.all_text_contents()
     sugar = editor.locator('.design-recipe [data-ingredient-id="azucar_morena"]')
@@ -443,7 +443,7 @@ def check_radar(context, touch):
     assert sum(Decimal(x.removesuffix(" g")) for x in proposed) == 100
     button(panel, "Quitar objetivo Salado").click()
     expect(salt).to_have_attribute("aria-valuetext", re.compile(r"^Sin preferencia"))
-    button(panel, "Evitar Salado").click()
+    button(panel, "Mínimo Salado").click()
     expect(salt).to_have_attribute("aria-valuetext", re.compile(r"^Objetivo 0 de 5"))
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     page.close()

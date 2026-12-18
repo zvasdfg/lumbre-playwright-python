@@ -57,7 +57,7 @@ def check(page, width, via_meat):
         controls = lab.locator(".lab-goals")
         button(controls, "Fijar objetivo Salado").click()
         button(controls, "Quitar objetivo Salado").click()
-        button(controls, "Evitar Salado").click()
+        button(controls, "Mínimo Salado").click()
         expect(controls.get_by_role("slider", name="Salado", exact=True)).to_have_value("0")
         button(controls, "Quitar objetivo Salado").click()
         controls.screenshot(path=OUT / f"controles-{width}.png")

@@ -59,7 +59,10 @@ La [estimación sensorial](portal/data/ingredientes/METHODOLOGY.md#sensory-model
 combina la proporción de cada ingrediente con su potencia en cada rasgo. La
 escala de 0 a 5 es fija: el rasgo más fuerte del frasco no recibe un 5
 automáticamente. Varios pueden llegar a 5 a la vez. Al acercarse al límite,
-añadir más de un ingrediente tiene cada vez menos efecto. El modelo también
+añadir más de un ingrediente tiene cada vez menos efecto. Si una meta es 5,
+se prioriza alcanzar el borde sin forzar los demás rasgos ni inflar la lectura.
+Si un rasgo se mantiene en 5/5, el resumen indica qué ingredientes cambiaron
+en el lote y, si las dos dosis son comparables, los gramos por kilo. El modelo también
 atenúa ligeramente el amargor cuando hay salado o dulce. Es una orientación
 para diseñar la mezcla, no una cata ni una dosis. Las restricciones y la
 cantidad que se aplica al alimento se calculan aparte.
@@ -80,14 +83,18 @@ no se reducen en proporción al peso.
 
 En «Sabores» y «Picor y aromas», arrastrar una
 barra o un eje fija un objetivo independiente entre 0 y 5. «Fijar» toma el nivel
-de la mezcla, «Quitar» libera la meta y «Evitar» intenta llevarla a cero sin
-vetar ingredientes. Sin mezcla solo se dibujan los objetivos que se han fijado.
+de la mezcla, «Quitar» libera la meta y «Mínimo» intenta llevarla a cero sin
+vetar ingredientes. Para sal o picante, «Excluir fuentes» sí bloquea los
+ingredientes y anticipa el efecto sobre otras metas. Si otra base mejora la
+exclusión directa, se puede comparar antes de aceptar. Sin mezcla solo se
+dibujan los objetivos que se han fijado.
 El triángulo y «Máx.» indican el máximo estimado para cada eje con la selección
 actual. La columna Mezcla siempre usa los gramos. Un 5 no implica que el catálogo
 permita alcanzar ese valor. Ahumado 5 con Terroso 0 conserva ambos objetivos:
 se muestran los aportes residuales y la alternativa de ahumar durante la cocción.
 
 Antes de elegir ingredientes se puede aceptar una propuesta completa de 100 g.
+La selección de bases considera el alimento y el tipo de fuego.
 Después, el diseñador redistribuye automáticamente el peso entre los componentes
 aceptados. Estima el intervalo de cada eje por separado: los extremos no
 siempre se pueden alcanzar juntos. Si se pide más picor, la pimienta negra
@@ -96,6 +103,8 @@ Para reforzar o equilibrar el
 perfil se anticipan los gramos y la lectura antes → después (diferencia);
 «Aplicar cambio» confirma la propuesta completa. Una preferencia de chile o
 pimienta orienta las sugerencias sin cambiar la fórmula ni actuar como veto.
+Con una meta de aroma cítrico también se puede elegir limón, naranja o
+mandarina. La preferencia de cáscara no equivale a fijar la acidez.
 Cuando una incorporación deja otra meta pendiente, se evalúa un segundo
 ingrediente compatible. La propuesta conjunta muestra ambos cambios antes
 de aceptarlos. Las tarjetas, barras y confirmación usan el mismo margen
@@ -105,7 +114,10 @@ Los avisos distinguen una nota ya dominante de una que sube con el cambio. Para
 acidez se priorizan sumac y limón negro sobre el aroma de la cáscara.
 Si no queda una sugerencia viable se puede volver a la barra pendiente.
 «Comparar desde cero» conserva el vínculo y los límites de la receta al
-liberar la base y también está disponible sin receta cuando faltan propuestas.
+liberar la base y también está disponible sin receta. Si un cambio individual
+no cubre las metas y otra fórmula sí, se ofrece junto a las barras y se
+anticipan su composición y el efecto sobre la dosis. Solo se reemplaza el
+lote al confirmar; se puede deshacer.
 También se puede buscar un ingrediente por nombre o familia.
 La selección de un solo componente es provisional. Con 2–12, los gramos se
 reparten en un lote de **100 g** (1 g = 1 %). El selector de báscula usa pasos

@@ -21,6 +21,7 @@ type Props = {
   onExclude: (axis: "salado" | "picante", enabled: boolean) => void;
   previewExclusion: (key: SourceFilter) => ExclusionPreview | undefined;
   onHeatSource: (source: BalanceOptions["heatSource"]) => void;
+  onCitrusSource: (source: BalanceOptions["citrusSource"]) => void;
 };
 
 const axes = sensoryProfile([], {});
@@ -30,8 +31,9 @@ const groups = [
 ];
 const number = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
 const thumbRadius = 9;
+const citrusChoices = [["naranja", "Naranja"], ["limon", "Limón"], ["mandarina", "Mandarina"]] as const;
 
-export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, onExclude, previewExclusion, onHeatSource, baseline, suggestions, focusRequest }: Props) {
+export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, onExclude, previewExclusion, onHeatSource, onCitrusSource, baseline, suggestions, focusRequest }: Props) {
   const id = useId();
   const [bank, setBank] = useState(0);
   const [active, setActive] = useState<string>();
@@ -94,7 +96,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
   function hint(key: string) {
     const label = byAxis.get(key)?.label;
     if (blocked(key)) return "Excluido en Restricciones.";
-    if (!chosen(key)) return "Rasgo libre. Mueve la barra para fijar una meta. «Evitar» busca minimizar sin excluir ingredientes.";
+    if (!chosen(key)) return "Rasgo libre. Mueve la barra para fijar una meta. «Mínimo» reduce el rasgo sin excluir ingredientes.";
     if (key === "ahumado" && options.noHeat && goals[key] > 0) return "«Sin picante» excluye lo que aporta picor. Para dar humo sin picante, puedes ahumar durante la cocción.";
     if (!hasMix) return goals[key] === 0 ? "Intentaremos reducirlo. Un cero no excluye ingredientes." : "Elige dos ingredientes para ver el resultado.";
     if (!range) return "Este lote es muy concentrado. Prueba una base suave.";
@@ -246,11 +248,11 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                   {neutral ? "Fijar" : "Quitar"}
                 </button>}
                 <button type="button" className="goal-action goal-avoid"
-                  aria-label={"Evitar " + label} aria-pressed={score === 0}
+                  aria-label={"Mínimo " + label} aria-pressed={score === 0}
                   aria-describedby={id + "-minimize"}
                   data-avoid={neutral ? axis : undefined}
                   onClick={() => adjust(axis, score === 0 ? null : 0)}>
-                  Evitar
+                  Mínimo
                 </button>
               </>}
               {axis === "picante" && score != null && score > 0 && !options.onlySelected && <div className="goal-source">
@@ -265,11 +267,27 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                 </label>
                 <span id={id + "-source"}>Orienta las propuestas. No excluye ni cambia ingredientes por sí sola.</span>
               </div>}
+              {axis === "citrico" && score != null && score > 0 && !options.onlySelected && <div className="goal-source">
+                <label>Preferencia de cítrico
+                  <select value={options.citrusSource ?? ""} aria-describedby={id + "-citrus"}
+                    onChange={event => onCitrusSource(citrusChoices.find(([key]) => key === event.target.value)?.[0])}>
+                    <option value="">Indistinta</option>
+                    {citrusChoices.map(([key, title]) => {
+                      const excluded = options.banned?.includes("cascara_" + key);
+                      return <option key={key} value={key} disabled={excluded}>{title}{excluded ? " (excluido)" : ""}</option>;
+                    })}
+                  </select>
+                </label>
+                <span id={id + "-citrus"}>{options.citrusSource && options.banned?.includes("cascara_" + options.citrusSource)
+                  ? "La cáscara elegida está excluida. Elige otra o revisa Restricciones."
+                  : "Orienta el aroma, no la acidez. No cambia tu lote sin confirmación."}</span>
+              </div>}
               {restriction && <div className="goal-exclusion">
                 <div id={id + axis + "-effect"}>
                   {disabled ? "Permitir estas fuentes no restaura los ingredientes retirados." : <>
-                    <strong>Minimizar:</strong> meta 0 sin retirar ingredientes.
-                    {value != null && value > 0 && <> Queda {reading}/5.</>}
+                    <strong>Mínimo:</strong> conserva los ingredientes.
+                    {value != null && <> {value > 0 ? "Queda " + reading + "/5." : "Sin aporte estimado."}</>}
+                    <span><strong>Sin {source}:</strong> excluye y bloquea todas las fuentes de {source}.</span>
                     {affected.length > 0 && <span>Al excluir quitarás: {affected.map(item => item.nombre).join(", ")}.</span>}
                     {plan && <span>{plan.detail}</span>}
                   </>}
@@ -281,6 +299,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                     if (plan) plan.apply();
                     else onExclude(restriction, !disabled);
                   }}>{disabled ? "Permitir" : "Excluir"} fuentes de {source}</button>
+                {plan?.comparisonDetail && <span className="design-exclusion">{plan.comparisonDetail}</span>}
                 {plan?.compare && <button type="button" className="goal-action" onClick={plan.compare}>
                   Comparar otra base sin {source}</button>}
               </div>}
@@ -300,7 +319,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
       <p>Varios rasgos pueden llegar a 5 a la vez, pero comparten los mismos 100 g.
         El máximo de cada uno se estima por separado con los ingredientes elegidos.</p>
       <p>«Fijar» toma el nivel de la mezcla como objetivo. «Quitar» deja el rasgo libre.
-        «Evitar» fija la meta en 0 para minimizar el rasgo. Puede quedar algo de intensidad.
+        «Mínimo» fija la meta en 0 para minimizar el rasgo. Puede quedar algo de intensidad.
         En Salado y Picante, «Excluir fuentes» también retira los ingredientes que lo aportan y bloquea su uso.</p>
     </details>
   </section>;
