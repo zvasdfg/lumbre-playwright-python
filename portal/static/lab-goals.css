@@ -64,7 +64,8 @@
   font-size: 13px;
 }
 .lab-goals .goal-switch button[aria-pressed=true] { background: var(--ink); color: #fff; }
-.lab-goals .goal-switch button:focus-visible, .lab-goals .mix-row input:focus-visible {
+.lab-goals .goal-switch button:focus-visible, .lab-goals .mix-row input:focus-visible,
+.lab-goals .goal-action:focus-visible {
   outline: 2px solid var(--ember);
   outline-offset: 2px;
 }
@@ -121,6 +122,22 @@
 .lab-goals .goal-action[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
 .lab-goals .goal-action:hover { border-color: var(--ink); text-decoration: underline; }
 .lab-goals .goal-restricted { grid-column: 2 / -1; text-align: center; color: var(--text-muted); font-size: 13px; }
+.lab-goals .goal-exclusion {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  margin-block: 2px 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.lab-goals .goal-exclusion span { display: block; color: var(--text-muted); }
+.lab-goals .goal-source { grid-column: 1 / -1; padding-block: 4px; font-size: 13px; }
+.lab-goals .goal-source label { display: flex; gap: 6px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.lab-goals .goal-source select { min-height: 44px; width: auto; max-width: 100%; padding-inline: 6px; font-size: 16px; background: white; color: var(--ink); border: 1px solid var(--ink); }
+.lab-goals .goal-source span { display: block; margin-top: 4px; color: var(--text-muted); }
+.lab-goals .goal-exclusion .goal-action { justify-self: start; padding: 5px 10px; }
 .lab-goals .goal-preview { display: block; margin-bottom: 4px; }
 .lab-goals .goal-advice {
   border-left: 2px solid var(--ember); padding: 5px 10px;

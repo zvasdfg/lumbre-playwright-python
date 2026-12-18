@@ -31,6 +31,7 @@ export function recipeDraft(preset: LabPreset, catalog: Catalog, options: Balanc
   return { omitted, draft: {
     selection, heat, title: "Mi mezcla · " + preset.title,
     intent: { recipeId: preset.recipeId, food: preset.food, step, banned, noSalt, noHeat, onlySelected,
+      ...(options.heatSource && { heatSource: options.heatSource }),
       targets: initialGoals(catalog, selection), priorities: [] },
   } };
 }

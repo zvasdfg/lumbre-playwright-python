@@ -143,6 +143,34 @@ se consultan en «Ver los demás cambios». La precisión de la báscula, las
 dosis de aplicación y las cantidades elegidas manualmente no se redondean
 para cumplir estos filtros.
 
+**Alternativas del Laboratorio · R039.** Las metas a cero minimizan un
+rasgo; no vetan un ingrediente. Para sal y picante, «Excluir fuentes»
+enumera y después retira los aportantes del catálogo, igual que el veto en
+Restricciones. Permitirlos de nuevo no los repone. «Deshacer» recupera
+el lote y la preferencia anteriores. No es un filtro médico de alérgenos.
+
+Al bajar una barra se comparan diluciones y sustituciones con el lote
+completo. Se respetan la báscula, los límites por familia, los vetos y las
+metas ya en rango. Mover la barra no quita ni añade ingredientes. Solo
+«Aplicar cambio» acepta el reparto propuesto. La revisión culinaria penaliza
+notas no solicitadas que compiten con la meta, fuego directo con azúcar,
+exceso de cáscara y ausencia de una fuente principal de acidez o humo.
+La sal y el azúcar por sí solas no se presentan como una mezcla terminada.
+
+Al pedir picor se puede preferir chile o pimienta. La preferencia solo
+orienta las propuestas compatibles; no es un veto ni modifica la fórmula
+aceptada. En las variaciones de una receta se indican «Más cerca de tus
+metas» y «Conserva más el perfil de la receta» cuando hay una disyuntiva
+real entre error de los ejes pedidos y distancia en los demás ejes.
+
+Si quedan metas pendientes en una receta, «Comparar desde cero» calcula
+otra composición sin heredar sus ingredientes. Muestra gramos, salidas a
+0 g, cambios de dosis y los ejes que se alejan. La comparación no cambia
+el borrador. «Usar esta reformulación» libera la protección de la base
+y conserva el vínculo con la receta, las metas, el fuego y los vetos.
+«Solo mis ingredientes» impide ambas vías de incorporar ingredientes
+externos. El índice de intensidad de R037 no se recalibra para estas pruebas.
+
 Al empezar desde cero se comparan lotes completos compatibles con el alimento,
 el fuego, los vetos y la báscula. La propuesta usa entre tres y seis ingredientes
 de al menos tres familias. Las variantes comprueban también límites conjuntos:

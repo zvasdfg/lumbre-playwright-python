@@ -87,6 +87,17 @@
 .design-starter > div { display: flex; justify-content: space-between; gap: 8px; padding-block: 3px; }
 .design-starter strong { white-space: nowrap; }
 .design-starter button { width: 100%; }
+.design-reformulate { border-top: 1px solid var(--ink); margin-top: 12px; padding-block: 8px; }
+.design-reformulate button { width: 100%; }
+.design-reformulate table { width: 100%; font-size: 13px; border-collapse: collapse; margin-block: 12px; }
+.design-reformulate :is(th, td) { border-bottom: 1px solid var(--line); padding: 5px 2px; text-align: right; }
+.design-reformulate th:first-child { text-align: left; overflow-wrap: anywhere; }
+.design-reformulate small { display: block; font-size: 12px; color: var(--ember); }
+.design-reformulate td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.design-reformulate td:last-child { font-weight: 700; }
+@media (max-width: 380px) {
+  .design-reformulate table { font-size: 12px; }
+}
 .design-suggestion p { margin: 4px 0 0; font-size: 13px; }
 .design-suggestion .action-red, .design-option .action-red { padding: 6px 9px; min-width: 0; }
 .design-suggestion { grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding-block: 14px; scroll-margin-bottom: 8px; }

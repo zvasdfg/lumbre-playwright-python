@@ -1,4 +1,4 @@
-import type { LabIngredient } from "./lab-formula.ts";
+import type { LabIngredient, LabIntent } from "./lab-formula.ts";
 
 export type BalanceOptions = {
   recipeId?: number;
@@ -7,6 +7,7 @@ export type BalanceOptions = {
   freeBase?: boolean;
   noSalt?: boolean;
   noHeat?: boolean;
+  heatSource?: LabIntent["heatSource"];
   step?: number;
   banned?: string[];
   priorities?: string[];

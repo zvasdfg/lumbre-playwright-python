@@ -6,11 +6,12 @@ import { intensity, masking, potency, targetLoad } from "./lab-intensity.ts";
 import { labPreset, labPresets } from "./lab-presets.ts";
 import { foods } from "./lab-bases.ts";
 import { hasFirstUseDose } from "./lab-kitchen.ts";
+import { culinaryReview } from "./lab-culinary.ts";
 
 type Item = LabIngredient & { nombre: string; compatibilidad?: Record<string, number | null> };
 export type Goals = Record<string, number>;
 export type Suggestion = { id: string; next: LabSelection; reason: string; kind: "target" | "balance" };
-type Design = { mix: LabSelection; suggestions: Suggestion[]; note?: string; minorOnly?: boolean; reached?: boolean };
+type Design = { mix: LabSelection; suggestions: Suggestion[]; note?: string; guidance?: string; minorOnly?: boolean; reached?: boolean };
 
 // Recommendation thresholds for a 100 g batch, not weighing precision or
 // a claim about perception. Never round a potent ingredient up to qualify.
@@ -25,6 +26,23 @@ const usable = (item: Item) => sensoryAxes.every(key => {
   return typeof value === "number" && value >= 0 && value <= 5;
 });
 const hot = (item: Item) => item.perfil_sensorial.picante! >= 3;
+const sourceAlternatives = { chile: ["chile_pasilla"], pimienta: ["pimienta_blanca", "pimienta_verde"] };
+// A source preference is not an exclusion. Compare its contribution to the
+// picor, not the grams of a mild paprika or a trace of very hot chile.
+function preferredHeat(item: Item, source: BalanceOptions["heatSource"]) {
+  return !!source && item.familia === (source === "chile" ? "Chile" : "Pimienta") &&
+    (item.perfil_sensorial.picante ?? 0) >= 2;
+}
+function sourceShare(items: Item[], mix: LabSelection, source: BalanceOptions["heatSource"]) {
+  if (!source) return 0;
+  let chosen = 0, total = 0;
+  for (const item of items) {
+    const signal = potency(item, "picante") * mix.amounts[item.id];
+    if (preferredHeat(item, source)) chosen += signal;
+    total += signal;
+  }
+  return total ? chosen / total : 0;
+}
 const salt = (item: Item) => item.familia === "Sal";
 const strongHerb = (item: Item) => ["romero", "tomillo", "salvia_seca", "oregano_mexicano", "laurel"].includes(item.id);
 // An explicit high heat preference can give black pepper more space. This
@@ -88,6 +106,9 @@ function bounds(goals: Goals, options: BalanceOptions, selection: LabSelection) 
     // Pepper-led rubs can take a chile accent, not a new chile base.
     if (item.familia === "Chile" && !start && recipe.amounts.pimienta_negra &&
         !recipe.amounts.paprika_ahumada && !options.priorities?.includes("ahumado")) {
+      // Sweet paprika has zero heat in this catalog. It can carry 5 g more
+      // than a chile accent when explicitly replacing part of the salt.
+      if (item.id === "paprika_dulce" && options.priorities?.includes("salado") && goals.salado < 4) return 20;
       return Math.min(cap(item), 15);
     }
     // Toastiness is support, not a main smoke source.
@@ -503,6 +524,7 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
   const smokeInCook = options.noHeat && active.includes("ahumado") && goals.ahumado > 0;
   const axes = active.filter(k => !(smokeInCook && k === "ahumado"));
   const requested = axes.filter(k => goals[k] > 0);
+  const source = requested.includes("picante") && !options.noHeat ? options.heatSource : undefined;
   const index = byId(catalog);
   const step = gramStep(options.step);
   const canUse = (id: string) => {
@@ -519,10 +541,26 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
   // A neutral alternative also gives a salt-free or heat-free brief enough
   // headroom when the normal bases have lost several vetoed ingredients.
   seeds.push({ sal_kosher: 35, paprika_dulce: 25, cebolla_granulada: 20, ajo_granulado: 20 });
+  // Give low-intensity briefs an alternative to filling the jar with the
+  // preset's signature peel, smoke or mushroom. Vetoes apply to every seed.
+  seeds.push({ sal_kosher: 47, paprika_dulce: 22, cebolla_tostada: 18, perejil_seco: 13 });
+  if (requested.includes("picante")) {
+    seeds.push({ sal_kosher: 45, ajo_granulado: 18, chile_guajillo: 15, cebolla_granulada: 12, perejil_seco: 10 });
+    if (source) seeds.push({ sal_kosher: 45, ajo_granulado: 14, cebolla_granulada: 13, perejil_seco: 10,
+      ...(source === "chile" ? { chile_ancho: 18 } : { pimienta_negra: 18 }) });
+  }
+  if (!saltId || axes.includes("salado") && goals.salado < 3) {
+    seeds.push({ ajo_granulado: 20, paprika_dulce: 26, cebolla_granulada: 21, perejil_seco: 15 });
+  }
   if (options.noHeat || options.noSalt || options.banned?.length || (axes.includes("salado") && goals.salado === 0)) {
     seeds.push({ sal_kosher: 30, paprika_dulce: 22, cebolla_tostada: 20, cascara_limon: 14, perejil_seco: 14 });
   }
-  const accents = requested.map(k => targets[k][1].filter(canUse));
+  const accents = requested.map(k => {
+    const choices = targets[k][1].filter(canUse);
+    if (k !== "picante" || !source) return choices;
+    return choices.concat(sourceAlternatives[source].filter(canUse)).sort((a, b) =>
+      +preferredHeat(index.get(b)!, source) - +preferredHeat(index.get(a)!, source));
+  });
   if (smokeInCook) {
     seeds.push({ sal_kosher: 42, paprika_dulce: 25, cebolla_tostada: 13, perejil_seco: 12, cascara_limon: 8 });
     seeds.push({ sal_kosher: 45, paprika_dulce: 22, cebolla_tostada: 18, shiitake_seco: 15 });
@@ -531,7 +569,7 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
   const lead = accents.map(a => a[0]).filter(Boolean);
   const variants = [[], ...[...new Set(accents.flat())].map(id => [id])];
   if (lead.length > 1) variants.push(lead.slice(0, 6));
-  let best: { batch: LabSelection; cost: number } | undefined;
+  let best: { batch: LabSelection; cost: number; reached: boolean } | undefined;
   for (const seed of seeds) for (const variant of variants) {
     const weights = new Map<string, number>();
     for (const [id, grams] of Object.entries(seed)) {
@@ -560,13 +598,18 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
     const mix = fit(items, seedBatch, goals, step, limits, axes, { previous: seedBatch, recipe: true });
     if (concentrated(items, mix, limits) || items.some(item => mix.amounts[item.id] < limits.min(item))) continue;
     const after = readings(items, mix);
+    const reached = axes.every(k => goals[k] === 0 ? after[k] === 0 : Math.abs(after[k] - goals[k]) <= .100001);
+    if (best?.reached && !reached) continue;
+    const review = culinaryReview(items, mix, goals, axes, food, options.heat);
+    if (review.weak) continue;
     const error = axes.reduce((sum, k) => sum + (after[k] - goals[k]) ** 2, 0);
     // Prefer the food's starting proportions when two solutions taste
     // similar on paper; favor compatible ingredients over extra complexity.
     const drift = items.reduce((sum, item) => sum + ((mix.amounts[item.id] - seedBatch.amounts[item.id]) / 100) ** 2, 0);
     const affinity = items.reduce((sum, item) => sum + (5 - (item.compatibilidad?.[food] ?? 3)) * mix.amounts[item.id] / 100, 0);
-    const cost = error + .12 * drift + .025 * affinity + .004 * ids.length;
-    if (!best || cost < best.cost) best = { batch: mix, cost };
+    const cost = error + .12 * drift + .025 * affinity + .004 * ids.length + (reached ? .08 : .012) * review.penalty
+      - .2 * sourceShare(items, mix, source);
+    if (!best || (reached && !best.reached) || cost < best.cost) best = { batch: mix, cost, reached };
   }
   return best?.batch;
 }
@@ -610,6 +653,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
   let skippedMinor = false;
   let conflicts = false;
   const notes: string[] = [];
+  let fallback = "";
   if (axes.includes("ahumado") && wanted.ahumado > 0 && options.noHeat) {
     notes.push("«Sin picante» excluye la paprika ahumada y los chiles. La gráfica solo mide la mezcla seca. " +
       "Puedes ahumar durante la cocción" + (options.heat === "directo"
@@ -624,7 +668,8 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
       : "Fuego directo: priorizamos dulzor sin azúcar morena para evitar que se queme.");
   }
   const needsBase = concentrated(items, accepted, rules) || concentrated(items, mix, rules);
-  const reached = !!options.priorities?.length && !needsBase && items.length >= 2 &&
+  const needsAroma = items.length >= 2 && culinaryReview(items, mix, wanted, axes, food ?? "", options.heat).weak;
+  const reached = !!options.priorities?.length && !needsBase && !needsAroma && items.length >= 2 &&
     axes.every(k => wanted[k] === 0 ? actual[k] === 0 : Math.abs(actual[k] - wanted[k]) <= .100001);
   // A free slider is not an instruction to minimize a flavor. Only protect
   // explicit reductions, comparing the entire proposed batch with the tray.
@@ -662,7 +707,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     // optional mild counterpoint down to a trace. Give it a real role,
     // subject to the same caps, vetoes and protected reductions as before.
     const contrast = id === "cascara_limon" ? "citrico" : "dulce";
-    const counterpoint = kind === "balance" && !needsBase && items.length >= 2 && intense &&
+    const counterpoint = kind === "balance" && !needsBase && !needsAroma && items.length >= 2 && intense &&
       (options.priorities ? axes.length > 1 && !axes.includes(contrast) : wanted[contrast] >= actual[contrast] - .05);
     const proposalRules = { ...proposed, min: (candidate: Item, grams: number) => {
       if (candidate.id === id) {
@@ -716,6 +761,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     // The accepted formula may be impossible to balance with a single new
     // ingredient. Never suggest another out-of-bounds batch as the solution.
     if (concentrated(combined, next, proposed)) return false;
+    if (items.length && culinaryReview(combined, next, wanted, axes, food ?? "", options.heat).weak) return false;
     if (items.length >= 2) {
       const projected = readings(combined, next);
       const progress = (k: string) => Math.abs(actual[k] - wanted[k]) - Math.abs(projected[k] - wanted[k]);
@@ -727,7 +773,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
       }
       if ((!needsBase || options.priorities) && reductions.some(k => progress(k) < -1e-8)) return false;
       if (key && options.priorities && axes.reduce((sum, k) => sum + progress(k), 0) <= 1e-8) return false;
-      if (kind === "balance" && !needsBase) {
+      if (kind === "balance" && !needsBase && !needsAroma) {
         // A sweet addition is not a way to cut sweetness, even when a
         // simultaneous reduction of the sugar masks it in the final score.
         if (reductions.some(k => potency(item, k) > targetLoad(actual[k]))) return false;
@@ -735,7 +781,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
       }
       const goal = key ?? (options.priorities?.length === 1 ? axes[0] : undefined);
       if (next.amounts[id] < minSuggestionGrams ||
-          (!needsBase && goal && progress(goal) + 1e-8 < minGoalGain)) {
+          (!needsBase && !needsAroma && goal && progress(goal) + 1e-8 < minGoalGain)) {
         skippedMinor = true;
         return false;
       }
@@ -746,7 +792,14 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
 
   const intense = wanted.salado >= 3 || wanted.picante >= 3 || actual.salado >= 3 || actual.picante >= 3;
   if (!options.onlySelected && items.length < 12) {
-    if (needsBase) {
+    if (needsAroma) {
+      // Excluding every source of heat from a BBQ rub can leave just salt
+      // and sugar. Offer a real aromatic even when the target is unchanged.
+      const mild = food === "pescado" || food === "mariscos"
+        ? ["perejil_seco", "paprika_dulce", "cebolla_tostada"]
+        : ["paprika_dulce", "cebolla_tostada", "perejil_seco"];
+      mild.some(id => offer(id, "Da aroma a la base sin retirar ingredientes.", "balance"));
+    } else if (needsBase) {
       ["cebolla_granulada", "paprika_dulce", "ajo_granulado", "cebolla_tostada", "perejil_seco", "azucar_morena"]
         .some(id => offer(id, "Una base suave para diluir la mezcla sin quitar ingredientes.", "balance"));
     }
@@ -755,6 +808,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     // Preview every compatible candidate on complete batches. A first
     // ingredient on an empty tray still needs to form a viable pair.
     const compareBatches = items.length >= 2 && !!options.priorities?.length && !needsBase;
+    const preferred = !options.noHeat && needs.includes("picante") ? options.heatSource : undefined;
     const pools = needs.map(key => {
       const [label, candidates] = targets[key];
       const rank = (id: string) => {
@@ -766,9 +820,11 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
         const direct = options.heat === "directo" && key === "dulce" && id === "paprika_dulce" ? 1 : 0;
         const pantry = key === "picante" && black(item) ? 1
           : key === "ahumado" && hot(item) && !wanted.picante ? -1.5 : 0;
-        return fit * .25 + (item.perfil_sensorial[key] ?? 0) - overlap * .25 - smoke + direct + pantry;
+        const bonus = key === "picante" && preferredHeat(item, preferred) ? 5 : 0;
+        return fit * .25 + (item.perfil_sensorial[key] ?? 0) - overlap * .25 - smoke + direct + pantry + bonus;
       };
       const choices = [...candidates];
+      if (key === "picante" && preferred) choices.push(...sourceAlternatives[preferred]);
       // Toasted onion can support smoke that's already present, but isn't
       // a substitute for a source of smoke in an otherwise unsmoked rub.
       if (compareBatches && key === "ahumado" && items.some(i => (i.perfil_sensorial.ahumado ?? 0) >= 4)) {
@@ -794,10 +850,10 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
       if (axis) {
         const share = (item: Item) => potency(item, axis) * (preset?.amounts[item.id] ?? mix.amounts[item.id]);
         const source = [...items].sort((a, b) => share(b) - share(a))[0];
-        notes.push(axis === "picante" && wanted[axis] === 0
+        fallback = axis === "picante" && wanted[axis] === 0
           ? "Para eliminar el picor, activa «Sin picante» en Restricciones. Se retirarán los ingredientes que lo aportan."
           : "Para reducir " + targets[axis][0] + ", revisa primero la cantidad de " + source.nombre +
-            ". Otros ingredientes también pueden aportar ese matiz.");
+            ". Otros ingredientes también pueden aportar ese matiz.";
       }
     }
     if (!needsBase && !reduceOnly && (intense || items.length < 2 || !suggestions.length)) {
@@ -826,7 +882,9 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
         const contrast = s.kind === "balance" && axes.length > 1;
         const losesGuide = preserveDose && !hasFirstUseDose(s.next, [...items, item], food!);
         return { s, error, errors, contrast, losesGuide: Number(!!losesGuide),
-          fit: drift + travel / 100 + (5 - affinity) * .5 + direct };
+          preference: preferredHeat(item, preferred),
+          fit: drift + travel / 100 + (5 - affinity) * .5 + direct +
+            culinaryReview([...items, item], s.next, wanted, axes, food ?? "", options.heat).penalty };
       });
       // Keep culinary fit as a tiebreaker for near-equal tradeoffs, never
       // as an excuse to put a strictly worse projection before a better one.
@@ -840,7 +898,10 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
         const front = pool.filter(a => !pool.some(b =>
           b.error < a.error && b.errors.every((v, i) => v <= a.errors[i])));
         const best = Math.min(...front.map(r => r.error));
-        const [chosen] = front.filter(r => r.error <= best + 5)
+        // A source chosen by the cook can break a near-tie (half a tick),
+        // never bypass the guardrails or put a distant goal first.
+        const matching = pool.filter(r => r.preference && r.error <= best + 5);
+        const [chosen] = (matching.length ? matching : front.filter(r => r.error <= best + 5))
           .sort((a, b) => a.losesGuide - b.losesGuide || a.fit - b.fit || a.error - b.error || a.s.id.localeCompare(b.s.id));
         ordered.push(chosen.s);
         ranked.splice(ranked.indexOf(chosen), 1);
@@ -871,10 +932,10 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
         .some(id => offer(id, "Para completar tu selección inicial.", "balance"));
     }
     if (conflicts && !suggestions.length && !reached) {
-      notes.push("Las alternativas que acercan una meta alejan otra que ya lograste. Puedes dejar libre una barra o conservar la mezcla.");
+      fallback = "Las alternativas que acercan una meta alejan otra que ya lograste. Puedes dejar libre una barra o conservar la mezcla.";
     } else if (compareBatches && axes.length > 1 && !suggestions.length && !notes.length && needs.length &&
         !skippedMinor) {
-      notes.push("No encontramos otro ingrediente que acerque la mezcla al conjunto de metas. Prueba dejar libre una de las barras.");
+      fallback = "No encontramos otro ingrediente que acerque la mezcla al conjunto de metas. Prueba dejar libre una de las barras.";
     }
   }
   if (preset && axes.includes("ahumado") && wanted.ahumado > actual.ahumado + .1 &&
@@ -893,5 +954,30 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     notes.push("No basta con un ingrediente más para proponer un lote equilibrado. Elige dos bases suaves o revisa tus restricciones.");
   }
   return { mix, suggestions, reached, minorOnly: !reached && skippedMinor && !suggestions.length && !needsBase,
-    ...(notes.length && { note: notes.join(" ") }) };
+    guidance: notes.join(" "), note: [...notes, fallback].join(" ").trim() || undefined };
+}
+
+// Keep dilution and replacement previews under the same family, recipe and
+// scale limits as the sliders. Evaluate the final ingredient set, not a
+// transient 13th ingredient or the reduced list before the swap.
+export function fitExchange(items: Item[], mix: LabSelection, incoming: Item, outgoing: Item | undefined,
+  goals: Goals, options: BalanceOptions) {
+  const step = gramStep(options.step);
+  const axes = options.priorities ?? [];
+  if (options.onlySelected || !axes.length || mix.ids.includes(incoming.id) ||
+      (!outgoing && mix.ids.length >= 12) || (outgoing && !mix.ids.includes(outgoing.id))) return;
+  const combined = [...items.filter(i => i.id !== outgoing?.id), incoming];
+  if (combined.some(i => !usable(i) || excludedIngredient(i, options))) return;
+  const seed = outgoing ? batch(combined.map(i => i.id),
+    { ...mix.amounts, [incoming.id]: mix.amounts[outgoing.id] }, step)
+    : addToMix(combined, mix, incoming.id, options);
+  if (!seed) return;
+  const rules = bounds(goals, options, { ids: seed.ids, amounts: mix.amounts });
+  const limits = { ...rules, min: (item: Item, grams: number) => item === incoming
+    ? Math.min(1, rules.max(item)) : rules.min(item, grams) };
+  const next = fit(combined, seed, goals, step, limits, axes,
+    { previous: mix, recipe: true, beforeAddition: mix, enforce: true });
+  if (next.amounts[incoming.id] < minSuggestionGrams || concentrated(combined, next, rules) ||
+      combined.some(i => next.amounts[i.id] < limits.min(i, mix.amounts[i.id]))) return;
+  return next;
 }

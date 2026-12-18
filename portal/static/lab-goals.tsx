@@ -1,8 +1,8 @@
-import { useId, useRef, useState, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ingredients } from "../data/ingredients";
 import { sliderRange } from "./lab-design";
 import { ingredientContributions } from "./ingredient-contributions";
-import type { BalanceOptions } from "./lab-adjust";
+import { excludedIngredient, type BalanceOptions } from "./lab-adjust";
 import { type LabSelection, tasteAxes } from "./lab-formula";
 import LabLiveRadar from "./lab-live-radar";
 import { sensoryProfile } from "./lab-sensory";
@@ -15,6 +15,8 @@ type Props = {
   selection: LabSelection; options: BalanceOptions;
   suggestions: { id: string; next: LabSelection }[];
   onChange: (axis: string, value: number | null) => void;
+  onExclude: (axis: "salado" | "picante", enabled: boolean) => void;
+  onHeatSource: (source: BalanceOptions["heatSource"]) => void;
 };
 
 const axes = sensoryProfile([], {});
@@ -25,12 +27,18 @@ const groups = [
 const number = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
 const thumbRadius = 9;
 
-export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, baseline, suggestions }: Props) {
+export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, onExclude, onHeatSource, baseline, suggestions }: Props) {
   const id = useId();
   const [bank, setBank] = useState(0);
   const [active, setActive] = useState<string>();
   const [view, setView] = useState<"weight" | "contributions">();
   const thumbTap = useRef<{ pointer: number; axis: string; x: number; y: number; target: number } | null>(null);
+  // Releasing an exclusion removes its button. Keep keyboard users on that axis.
+  const released = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => {
+    released.current?.focus({ preventScroll: true });
+    released.current = null;
+  }, [options.noSalt, options.noHeat]);
   const weighted = view ? view === "weight" : priorities.length > 0;
   const byAxis = new Map(actual.map(row => [row.axis, row]));
   const hasMix = actual.some(row => row.score !== null);
@@ -66,7 +74,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
   function hint(key: string) {
     const label = byAxis.get(key)?.label;
     if (blocked(key)) return "Excluido en Restricciones.";
-    if (!chosen(key)) return "Rasgo libre. Mueve la barra para fijar una meta. «Evitar» busca el 0 sin excluir ingredientes.";
+    if (!chosen(key)) return "Rasgo libre. Mueve la barra para fijar una meta. «Evitar» busca minimizar sin excluir ingredientes.";
     if (key === "ahumado" && options.noHeat && goals[key] > 0) return "«Sin picante» excluye lo que aporta picor. Para dar humo sin picante, puedes ahumar durante la cocción.";
     if (!hasMix) return goals[key] === 0 ? "Intentaremos reducirlo. Un cero no excluye ingredientes." : "Elige dos ingredientes para ver el resultado.";
     if (!range) return "Este lote es muy concentrado. Prueba una base suave.";
@@ -81,13 +89,11 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
           ? "Revisa las sugerencias o añade otro ingrediente." : "Para subir más, cambia los ingredientes.");
     }
     if (goals[key] > range.max) return label + ": máximo individual " + number.format(range.max) + "/5 con esta selección. Para subir más, cambia los ingredientes.";
-    if (goals[key] === 0 && key === "picante" && range.min > 0) {
-      return "Picante: mínimo " + number.format(range.min) + "/5 con esta selección. Para excluir todo el picante, activa «Sin picante» en Restricciones.";
+    if (goals[key] === 0 && (key === "picante" || key === "salado") && range.min > 0) {
+      return label + ": mínimo " + number.format(range.min) + "/5 con esta selección. Para llegar a cero, usa «Excluir fuentes» junto a la barra.";
     }
-    if (goals[key] === 0 && key === "salado" && range.min > 0) {
-      return "Salado: mínimo " + number.format(range.min) + "/5 con esta selección. Para excluir las fuentes de sabor salado, activa «Sin sal» en Restricciones.";
-    }
-    if (goals[key] < range.min) return label + ": mínimo " + number.format(range.min) + "/5. Para bajarlo, retira un ingrediente que lo aporta.";
+    if (goals[key] < range.min) return label + ": mínimo " + number.format(range.min) + "/5 con estos ingredientes. " +
+      (suggestions.length ? "Revisa los cambios propuestos." : "Para bajarlo, cambia algún ingrediente que lo aporta.");
     return label + ": rango individual " + limits + ". Las demás metas también influyen.";
   }
 
@@ -105,7 +111,8 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
     </div>
     <p id={id + "-help"}>{hasMix
       ? "«Por ingrediente»: el borde indica que un ingrediente destaca. «Por peso»: 5 indica intensidad alta en seco. ▲ = máximo individual."
-      : "Mueve una barra o un eje para fijar tu objetivo: de 0 (evitar) a 5 (intenso en la mezcla seca)."}</p>
+      : "Mueve una barra o un eje para fijar tu objetivo: de 0 (minimizar) a 5 (intenso en la mezcla seca)."}</p>
+    <span className="sr-only" id={id + "-minimize"}>Minimizar fija la meta en cero sin excluir ingredientes. Puede quedar un aporte residual.</span>
     <div className="goal-switch" role="group" aria-label="Elige una gráfica">
       {groups.map(({ name }, i) => <button key={name} type="button" aria-pressed={bank === i}
         aria-controls={id + "-" + i} onClick={() => setBank(i)}>{name}</button>)}
@@ -130,8 +137,13 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
             const reading = value === null ? "—" : number.format(value);
             const neutral = score === null;
             const disabled = blocked(axis);
+            const restriction = score === 0 && (axis === "salado" || axis === "picante") ? axis : null;
+            const source = axis === "salado" ? "sal" : "picante";
+            const affected = restriction && !disabled ? ingredients.filter(item =>
+              selection.ids.includes(item.id) && excludedIngredient(item, { noSalt: axis === "salado", noHeat: axis === "picante" })) : [];
             const initial = base?.[index].score;
             const max = ranges.get(axis)?.max;
+            const min = ranges.get(axis)?.min;
             // In recipe mode a free slider follows the measured mix. The
             // dashed outline is the original and only a chosen goal is fixed.
             const measured = value == null ? 0 : Math.round(value * 10) / 10;
@@ -139,7 +151,8 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
             return <div className="goal-control" key={axis} role="group" aria-label={label} data-active={focus === axis}>
               <div className="goal-name"><span className="goal-label">{label}</span>
                 {max != null && <span className="goal-reach" data-max={max} id={id + axis}>
-                  Máx. {number.format(max)}<span className="sr-only"> para este rasgo por separado</span></span>}
+                  {min != null && score != null && score < min ? "Mín. " + number.format(min) : "Máx. " + number.format(max)}
+                  <span className="sr-only"> para este rasgo por separado</span></span>}
               </div>
               <span className="goal-value" data-free={neutral}>{disabled ? "Excluido" : neutral ? "Libre" : number.format(score)}</span>
               <span className="goal-measured" aria-hidden="true">{reading}</span>
@@ -196,7 +209,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                 {max != null && <span className="goal-tick" aria-hidden="true"
                   style={{ "--max": max * 20 + "%" } as CSSProperties} />}
               </div>
-              {disabled ? <span className="goal-restricted">Restricciones</span> : <>
+              {disabled ? <span className="goal-restricted">Sin {source}</span> : <>
                 {(!neutral || measured > 0) && <button type="button" className="goal-action"
                   aria-label={(neutral ? "Fijar objetivo " : "Quitar objetivo ") + label}
                   onClick={event => {
@@ -209,11 +222,39 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                 </button>}
                 <button type="button" className="goal-action goal-avoid"
                   aria-label={"Evitar " + label} aria-pressed={score === 0}
+                  aria-describedby={id + "-minimize"}
                   data-avoid={neutral ? axis : undefined}
                   onClick={() => adjust(axis, score === 0 ? null : 0)}>
                   Evitar
                 </button>
               </>}
+              {axis === "picante" && score != null && score > 0 && !options.onlySelected && <div className="goal-source">
+                <label>Preferencia de picor
+                  <select value={options.heatSource ?? ""} aria-describedby={id + "-source"}
+                    onChange={event => onHeatSource(event.target.value === "chile" ? "chile" :
+                      event.target.value === "pimienta" ? "pimienta" : undefined)}>
+                    <option value="">Indistinto</option>
+                    <option value="chile">Chile</option>
+                    <option value="pimienta">Pimienta</option>
+                  </select>
+                </label>
+                <span id={id + "-source"}>Orienta las propuestas. No excluye ni cambia ingredientes por sí sola.</span>
+              </div>}
+              {restriction && <div className="goal-exclusion">
+                <div id={id + axis + "-effect"}>
+                  {disabled ? "Permitir estas fuentes no restaura los ingredientes retirados." : <>
+                    <strong>Minimizar:</strong> meta 0 sin retirar ingredientes.
+                    {value != null && value > 0 && <> Queda {reading}/5.</>}
+                    {affected.length > 0 && <span>Al excluir quitarás: {affected.map(item => item.nombre).join(", ")}.</span>}
+                  </>}
+                </div>
+                <button type="button" className="goal-action" aria-describedby={id + axis + "-effect"}
+                  onClick={event => {
+                    if (disabled) released.current = event.currentTarget.closest(".goal-control")?.querySelector("input") ?? null;
+                    setActive(axis);
+                    onExclude(restriction, !disabled);
+                  }}>{disabled ? "Permitir" : "Excluir"} fuentes de {source}</button>
+              </div>}
             </div>;
           })}
           {focus && axes.some(row => row.axis === focus) && <div className="goal-advice" role="status">{preview(focus)}{hint(focus)}</div>}
@@ -230,7 +271,8 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
       <p>Varios rasgos pueden llegar a 5 a la vez, pero comparten los mismos 100 g.
         El máximo de cada uno se estima por separado con los ingredientes elegidos.</p>
       <p>«Fijar» toma el nivel de la mezcla como objetivo. «Quitar» deja el rasgo libre.
-        «Evitar» busca el 0 sin excluir ingredientes. Para excluirlos, usa Restricciones.</p>
+        «Evitar» fija la meta en 0 para minimizar el rasgo. Puede quedar algo de intensidad.
+        En Salado y Picante, «Excluir fuentes» también retira los ingredientes que lo aportan y bloquea su uso.</p>
     </details>
   </section>;
 }

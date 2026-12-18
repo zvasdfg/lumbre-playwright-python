@@ -129,7 +129,7 @@ const SESSION_BLEND_LIMIT = 20;
 function profileKey(intent?: LabIntent) {
   return JSON.stringify([
     intent?.recipeId, intent?.food ?? "res", intent?.step ?? 1, !!intent?.noHeat, !!intent?.noSalt, !!intent?.onlySelected, !!intent?.freeBase,
-    [...(intent?.priorities ?? [])].sort(),
+    intent?.heatSource, [...(intent?.priorities ?? [])].sort(),
     [...(intent?.banned ?? [])].sort(), Object.entries(intent?.targets ?? {}).sort(),
   ]);
 }
