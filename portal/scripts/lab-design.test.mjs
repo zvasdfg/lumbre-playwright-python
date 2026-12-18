@@ -16,6 +16,19 @@ const catalog = readdirSync(dir).filter(f => f.endsWith(".json"))
   .map(f => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
 const selection = amounts => ({ ids: Object.keys(amounts), amounts });
 const empty = selection({});
+test("pinning a second ceiling keeps both actual readings at five when the recipe permits it", () => {
+  const base = selection(labPreset(108).amounts);
+  const goals = { ...initialGoals(catalog, base), salado: 5 };
+  const options = { recipeId: 108, food: "cerdo", step: 1, onlySelected: true, priorities: ["salado"] };
+  const first = designMix(catalog, base, goals, options, "cerdo").mix;
+  const pair = designMix(catalog, first, { ...goals, dulce: 5 },
+    { ...options, priorities: ["salado", "dulce"] }, "cerdo").mix;
+  checkProposal(pair);
+  assert.deepEqual(pair.ids, base.ids);
+  const readings = sensoryProfile(catalog, pair.amounts);
+  for (const key of ["salado", "dulce"]) assert.equal(readings.find(r => r.axis === key).value, 5);
+});
+
 function checkBatch(mix, step = 1) {
   assert.ok(fitsScale(mix, step));
   assert.equal(labGramTotal(Object.values(mix.amounts)), 100);

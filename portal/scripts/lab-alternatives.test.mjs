@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { alternatives, reformulate } from "../static/lab-alternatives.ts";
-import { designMix, initialGoals, sourceShare, withinBlendLimits } from "../static/lab-design.ts";
+import { designMix, designStarter, initialGoals, sourceShare, withinBlendLimits } from "../static/lab-design.ts";
 import { doseImpact, hasFirstUseDose } from "../static/lab-kitchen.ts";
 import { labPreset } from "../static/lab-presets.ts";
 import { labSteps, fitsScale } from "../static/lab-scale.ts";
@@ -42,6 +42,27 @@ function preview(recipeId, targets, overrides = {}) {
   }
   return { mix, cards, fresh };
 }
+
+test("The same brief across foods has distinct culinary supports, measurable batches and no lost dose", () => {
+  const goals = { umami: 3, herbal: 2 };
+  for (const heat of ["directo", "indirecto"]) {
+    const supports = new Set();
+    let repeated = 0;
+    for (const food of ["res", "cerdo", "pollo", "pescado", "mariscos", "vegetales", "cordero"]) {
+      const options = { food, heat, step: 1, priorities: Object.keys(goals) };
+      const mix = designStarter(catalog, goals, options, food);
+      assert.ok(validAmounts(mix.ids, mix.amounts, "g"));
+      assert.ok(fitsScale(mix, options.step));
+      if (food !== "vegetales") assert.ok(hasFirstUseDose(mix, catalog, food), food);
+      const scores = profile(mix);
+      for (const [key, value] of Object.entries(goals)) assert.ok(Math.abs(scores[key] - value) <= .100001, food);
+      supports.add([...mix.ids].sort().join(","));
+      if (mix.ids.includes("paprika_dulce") && mix.ids.some(id => id.startsWith("cebolla_"))) repeated++;
+    }
+    assert.ok(supports.size >= 5);
+    assert.ok(repeated <= 2);
+  }
+});
 
 test("Brisket: lower salt with a real carrier and retain the other ingredients on all scales", () => {
   for (const step of labSteps) {

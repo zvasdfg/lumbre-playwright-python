@@ -44,6 +44,7 @@ export function recipeDraft(preset: LabPreset, catalog: Catalog, options: Balanc
     selection, heat, title: "Mi mezcla · " + preset.title,
     intent: { recipeId: preset.recipeId, food: preset.food, step, banned, noSalt, noHeat, onlySelected,
       ...(options.heatSource && { heatSource: options.heatSource }),
+      ...(options.citrusSource && { citrusSource: options.citrusSource }),
       targets, priorities: [] },
   } };
 }

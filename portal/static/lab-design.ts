@@ -5,6 +5,7 @@ import { sensoryProfile } from "./lab-sensory.ts";
 import { intensity, masking, potency, targetLoad } from "./lab-intensity.ts";
 import { labPreset, labPresets } from "./lab-presets.ts";
 import { foods } from "./lab-bases.ts";
+import { starterBases } from "./lab-starter-bases.ts";
 import { hasFirstUseDose } from "./lab-kitchen.ts";
 import { culinaryReview } from "./lab-culinary.ts";
 import { inGoal } from "./lab-goal-status.ts";
@@ -34,15 +35,20 @@ function preferredHeat(item: Item, source: BalanceOptions["heatSource"]) {
   return !!source && item.familia === (source === "chile" ? "Chile" : "Pimienta") &&
     (item.perfil_sensorial.picante ?? 0) >= 2;
 }
-export function sourceShare(items: Item[], mix: LabSelection, source: BalanceOptions["heatSource"]) {
-  if (!source) return 0;
+function contribution(items: Item[], mix: LabSelection, axis: "picante" | "citrico", matches: (item: Item) => boolean) {
   let chosen = 0, total = 0;
   for (const item of items) {
-    const signal = potency(item, "picante") * mix.amounts[item.id];
-    if (preferredHeat(item, source)) chosen += signal;
+    const signal = potency(item, axis) * (mix.amounts[item.id] ?? 0);
+    if (matches(item)) chosen += signal;
     total += signal;
   }
   return total ? chosen / total : 0;
+}
+export function sourceShare(items: Item[], mix: LabSelection, source: BalanceOptions["heatSource"]) {
+  return source ? contribution(items, mix, "picante", item => preferredHeat(item, source)) : 0;
+}
+export function citrusShare(items: Item[], mix: LabSelection, source: BalanceOptions["citrusSource"]) {
+  return source ? contribution(items, mix, "citrico", item => item.id === "cascara_" + source) : 0;
 }
 const salt = (item: Item) => item.familia === "Sal";
 const strongHerb = (item: Item) => ["romero", "tomillo", "salvia_seca", "oregano_mexicano", "laurel"].includes(item.id);
@@ -541,6 +547,10 @@ function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rule
           if (!hit && gap > starting[k] + 1e-9) return Infinity;
           // Prefer a simultaneous hit over gaining hundredths on one axis.
           value += 20 * gap ** 2 + (hit ? 0 : 2);
+          // At an explicit ceiling the last tick is visible on the radar.
+          // Prefer a real 5 over a near hit when preserving the rest of
+          // the recipe costs little. Never round the displayed score up.
+          if (hit && goals[keys[k]] === 5 && score < 4.995) value += .35;
         } else {
           const drift = Math.abs(score - baseline[k]);
           value += drift ** 2 + 3 * Math.max(0, drift - 1) ** 2;
@@ -600,6 +610,7 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
   const axes = active.filter(k => !(smokeInCook && k === "ahumado"));
   const requested = axes.filter(k => goals[k] > 0);
   const source = requested.includes("picante") && !options.noHeat ? options.heatSource : undefined;
+  const citrus = requested.includes("citrico") ? options.citrusSource : undefined;
   const index = byId(catalog);
   const step = gramStep(options.step);
   const canUse = (id: string) => {
@@ -611,8 +622,10 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
       !(item.familia === "Chile" && item.perfil_sensorial.picante! >= 4);
   };
   const saltId = targets.salado[1].find(canUse);
-  const seeds = [...foods.filter(f => f.value === food), ...labPresets.filter(p => p.food === food)]
-    .map(p => p.amounts);
+  const peel = citrus && canUse("cascara_" + citrus) ? "cascara_" + citrus : undefined;
+  const specific = starterBases(food, options.heat, !saltId || axes.includes("salado") && goals.salado === 0);
+  const seeds = [...specific, ...foods.filter(f => f.value === food).map(f => f.amounts),
+    ...labPresets.filter(p => p.food === food).map(p => p.amounts)];
   // A neutral alternative also gives a salt-free or heat-free brief enough
   // headroom when the normal bases have lost several vetoed ingredients.
   seeds.push({ sal_kosher: 35, paprika_dulce: 25, cebolla_granulada: 20, ajo_granulado: 20 });
@@ -638,6 +651,7 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
   }
   const accents = requested.map(k => {
     const choices = targets[k][1].filter(canUse);
+    if (k === "citrico" && peel) return [peel, ...choices.filter(id => id !== peel)];
     if (k !== "picante" || !source) return choices;
     return choices.concat(sourceAlternatives[source].filter(canUse)).sort((a, b) =>
       +preferredHeat(index.get(b)!, source) - +preferredHeat(index.get(a)!, source));
@@ -654,7 +668,7 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
   for (const seed of seeds) for (const variant of variants) {
     const weights = new Map<string, number>();
     for (const [id, grams] of Object.entries(seed)) {
-      const key = id === "sal_kosher" ? saltId : id;
+      const key = id === "sal_kosher" ? saltId : peel && id.startsWith("cascara_") ? peel : id;
       if (key && canUse(key)) weights.set(key, grams);
     }
     for (const id of variant) if (!weights.has(id)) weights.set(id, 12);
@@ -688,8 +702,13 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
     // similar on paper; favor compatible ingredients over extra complexity.
     const drift = items.reduce((sum, item) => sum + ((mix.amounts[item.id] - seedBatch.amounts[item.id]) / 100) ** 2, 0);
     const affinity = items.reduce((sum, item) => sum + (5 - (item.compatibilidad?.[food] ?? 3)) * mix.amounts[item.id] / 100, 0);
+    // Only prefer the food's support when it meets the brief. Do not buy
+    // variety with a lost dose, a dominant side note or a relaxed veto.
+    const matched = reached && specific.includes(seed) && !review.dominant &&
+      (!saltId || food === "vegetales" || hasFirstUseDose(mix, items, food));
     const cost = error + .12 * drift + .025 * affinity + .004 * ids.length + (reached ? .08 : .012) * review.penalty
-      - .2 * sourceShare(items, mix, source) + (candidateCost?.(mix) ?? 0);
+      - (matched ? .06 : 0) - .2 * sourceShare(items, mix, source) - .25 * citrusShare(items, mix, citrus)
+      + (candidateCost?.(mix) ?? 0);
     if (!Number.isFinite(cost)) continue;
     if (!best || (reached && !best.reached) || cost < best.cost) best = { batch: mix, cost, reached };
   }
@@ -891,6 +910,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     // ingredient on an empty tray still needs to form a viable pair.
     const compareBatches = items.length >= 2 && !!options.priorities?.length && !needsBase;
     const preferred = !options.noHeat && needs.includes("picante") ? options.heatSource : undefined;
+    const peel = needs.includes("citrico") && options.citrusSource ? "cascara_" + options.citrusSource : undefined;
     const pools = needs.map(key => {
       const [label, candidates] = targets[key];
       const rank = (id: string) => {
@@ -902,7 +922,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
         const direct = options.heat === "directo" && key === "dulce" && id === "paprika_dulce" ? 1 : 0;
         const pantry = key === "picante" && black(item) ? 1
           : key === "ahumado" && hot(item) && !wanted.picante ? -1.5 : 0;
-        const bonus = key === "picante" && preferredHeat(item, preferred) ? 5 : 0;
+        const bonus = (key === "picante" && preferredHeat(item, preferred)) || (key === "citrico" && id === peel) ? 5 : 0;
         return fit * .25 + (item.perfil_sensorial[key] ?? 0) - overlap * .25 - smoke + direct + pantry + bonus;
       };
       const choices = [...candidates];
@@ -964,7 +984,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
         const contrast = s.kind === "balance" && axes.length > 1;
         const losesGuide = preserveDose && !hasFirstUseDose(s.next, [...items, item], food!);
         return { s, error, errors, contrast, losesGuide: Number(!!losesGuide),
-          preference: preferredHeat(item, preferred),
+          preference: preferredHeat(item, preferred) || item.id === peel,
           fit: drift + travel / 100 + (5 - affinity) * .5 + direct +
             culinaryReview([...items, item], s.next, wanted, axes, food ?? "", options.heat).penalty };
       });
@@ -1044,7 +1064,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
 // scale limits as the sliders. Evaluate the final ingredient set, not a
 // transient 13th ingredient or the reduced list before the swap.
 export function fitExchange(items: Item[], mix: LabSelection, incoming: Item, outgoing: Item | undefined,
-  goals: Goals, options: BalanceOptions, sourceRequest = false) {
+  goals: Goals, options: BalanceOptions, sourceRequest?: "picante" | "citrico") {
   const step = gramStep(options.step);
   const axes = options.priorities ?? [];
   if (options.onlySelected || !axes.length || mix.ids.includes(incoming.id) ||
@@ -1059,13 +1079,13 @@ export function fitExchange(items: Item[], mix: LabSelection, incoming: Item, ou
   // A requested source should be the lead, not a token addition. Search
   // above a meaningful minimum, then recheck the actual share and all goals.
   const minimum = sourceRequest ? Math.max(minSuggestionGrams,
-    Math.ceil(50 * targetLoad(goals.picante) / potency(incoming, "picante") / step) * step) : 1;
+    Math.ceil(50 * targetLoad(goals[sourceRequest]) / potency(incoming, sourceRequest) / step) * step) : 1;
   if (minimum > rules.max(incoming)) return;
   const limits = { ...rules, min: (item: Item, grams: number) => {
     if (item === incoming) return minimum;
     // When explicitly switching heat sources the original lead may now
     // play a supporting role. Keep it measurable, without raising any cap.
-    if (sourceRequest && item.familia !== incoming.familia && (item.perfil_sensorial.picante ?? 0) >= 2 &&
+    if (sourceRequest === "picante" && item.familia !== incoming.familia && (item.perfil_sensorial.picante ?? 0) >= 2 &&
         (item.familia === "Pimienta" || item.familia === "Chile")) {
       return Math.min(minSuggestionGrams, rules.min(item, grams));
     }

@@ -22,6 +22,7 @@ export type LabIntent = {
   targets?: Record<string, number>; noHeat?: boolean; noSalt?: boolean; onlySelected?: boolean;
   freeBase?: boolean;
   heatSource?: "chile" | "pimienta";
+  citrusSource?: "limon" | "naranja" | "mandarina";
   before?: Record<string, number>; changedAxis?: string;
 };
 export type LabDraft = { baseId: string; amounts: Record<string, number>; unit?: "g"; heat?: "directo" | "indirecto"; referencePolicy?: "user-v1" | "manual-v1"; intent?: LabIntent };
@@ -66,8 +67,9 @@ export function readLabIntent(value: unknown, catalogIds: ReadonlySet<string>): 
   if (banned.length) goal.banned = banned;
   const { step } = value as LabIntent;
   if (step === 1 || step === .1 || step === .01) goal.step = step;
-  const { targets, noHeat, noSalt, onlySelected, freeBase, heatSource } = value as LabIntent;
+  const { targets, noHeat, noSalt, onlySelected, freeBase, heatSource, citrusSource } = value as LabIntent;
   if (heatSource === "chile" || heatSource === "pimienta") goal.heatSource = heatSource;
+  if (citrusSource === "limon" || citrusSource === "naranja" || citrusSource === "mandarina") goal.citrusSource = citrusSource;
   if (targets && sensoryAxes.every(key => Number.isFinite(targets[key]) && targets[key] >= 0 && targets[key] <= 5)) {
     goal.targets = Object.fromEntries(sensoryAxes.map(key => [key, targets[key]]));
   }

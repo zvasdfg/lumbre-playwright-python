@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { culinaryReview } from "../static/lab-culinary.ts";
-import { comparePriorities } from "../static/lab-alternatives.ts";
+import { batchChanges } from "../static/lab-saturation.ts";
+import { alternatives, comparePriorities } from "../static/lab-alternatives.ts";
 import { goalImpact, inGoal } from "../static/lab-goal-status.ts";
-import { designMix, designStarter } from "../static/lab-design.ts";
+import { citrusShare, designMix, designStarter, sourceShare } from "../static/lab-design.ts";
 import { readLabIntent, recoverLabEditorDraft, validAmounts } from "../static/lab-formula.ts";
 import { recipeDraft } from "../static/lab-preset-editor.ts";
 import { labPreset } from "../static/lab-presets.ts";
@@ -18,6 +19,39 @@ const batch = amounts => ({ ids: Object.keys(amounts), amounts });
 const review = (mix, goals, food, heat = "directo") =>
   culinaryReview(catalog, mix, goals, Object.keys(goals), food, heat);
 const scores = mix => Object.fromEntries(sensoryProfile(catalog, mix.amounts).map(row => [row.axis, row.score]));
+
+test("R047 P027, P023 · a capped radar still reports the ingredient and grams per comparable kg", () => {
+  const before = batch(labPreset(108).amounts);
+  const after = batch({ sal_kosher: 30, azucar_morena: 40, paprika_ahumada: 12, chile_ancho: 15, ajo_granulado: 3 });
+  const options = { food: "cerdo", recipeId: 108, step: 1 };
+  const ribs = batchChanges(catalog, before, after, options);
+  assert.deepEqual(ribs.capped.map(c => c.axis), ["dulce"]);
+  assert.equal(ribs.capped[0].changes[0].text, "azúcar morena: 30 → 40 g por lote · 1.8 → 2.4 g por kg con hueso");
+  assert.equal(ribs.capped[0].changes[1].id, "paprika_ahumada");
+  assert.equal(batchChanges(catalog, before, before, options), undefined);
+  assert.equal(batchChanges(catalog, before, batch({ ajo_granulado: 3 }), options), undefined);
+  const burger = batchChanges(catalog, batch(labPreset(105).amounts),
+    batch({ sal_kosher: 25, ajo_granulado: 30, porcini_seco: 30, cebolla_tostada: 15 }),
+    { food: "res", recipeId: 105, step: 1 });
+  assert.deepEqual(burger.capped.map(c => c.axis), ["umami"]);
+  assert.equal(burger.capped[0].changes[0].text, "porcini seco: 17 → 30 g por lote · 1.7 → 3 g por kg neto");
+});
+
+test("capped comparisons show batch weights alone without two automatic doses for the same food", () => {
+  const base = batch(labPreset(108).amounts);
+  const mix = batch({ sal_kosher: 30, azucar_morena: 40, paprika_ahumada: 12, chile_ancho: 15, ajo_granulado: 3 });
+  const options = { food: "cerdo", recipeId: 108, step: 1 };
+  for (const trial of [{ repeat: true }, { salted: true }, { dish: "pollo" }, { cut: "otro" }]) {
+    const result = batchChanges(catalog, base, mix, { ...options, trial });
+    assert.equal(result.saltDelta, undefined);
+    assert.equal(result.capped[0].changes[0].text, "azúcar morena: 30 → 40 g por lote");
+  }
+  const unsalted = batch({ azucar_morena: 45, ajo_granulado: 25, paprika_dulce: 30 });
+  assert.equal(batchChanges(catalog, base, unsalted, options).capped[0].changes[0].text,
+    "azúcar morena: 30 → 45 g por lote");
+  const reduced = batch({ sal_kosher: 40, azucar_morena: 10, paprika_ahumada: 20, ajo_granulado: 30 });
+  assert.deepEqual(batchChanges(catalog, base, reduced, options).capped, []);
+});
 
 test("R045 · preview, active goals and accepted batches use the same margin, never for a zero", () => {
   for (const value of [1.9, 2, 2.03, 2.1]) {
@@ -56,6 +90,60 @@ test("R045 P074 · warn about a newly dominant note without changing the culinar
   const verdict = culinaryReview(catalog, mix, goals, Object.keys(goals), "pollo", "indirecto", original);
   assert.match(verdict.caution, /Herbal sube de 3.41 a 5/);
   assert.equal(verdict.penalty, review(mix, goals, "pollo", "indirecto").penalty);
+});
+
+test("R047 P001 · reducing heat cannot remove the cook's chosen pepper source", () => {
+  const goals = { picante: 1 };
+  const options = { recipeId: 107, heatSource: "pimienta", food: "res", heat: "indirecto", step: 1, priorities: ["picante"] };
+  const base = batch(labPreset(107).amounts);
+  const mix = designMix(catalog, base, goals, { ...options, onlySelected: true }, options.food).mix;
+  const plan = designMix(catalog, mix, goals, { ...options, keepWeights: true }, options.food);
+  const cards = alternatives(catalog, mix, goals, options, plan.suggestions);
+  assert.ok(cards.every(card => sourceShare(catalog, card.next, options.heatSource) >= .5));
+});
+
+test("R047 P048, P053, P063 · explicit orange preference preserves the targets and restrictions", () => {
+  for (const step of labSteps) for (const [goals, context] of [
+    [{ citrico: 3, picante: 2 }, { heat: "directo", noSalt: true, heatSource: "chile" }],
+    [{ citrico: 3, ahumado: 2 }, { noSalt: true }],
+    [{ citrico: 3, acido: 2, herbal: 2 }, {}],
+  ]) {
+    const options = { food: "pollo", heat: "indirecto", citrusSource: "naranja", step, priorities: Object.keys(goals), ...context };
+    const mix = designStarter(catalog, goals, options, options.food);
+    assert.ok(validAmounts(mix.ids, mix.amounts, "g") && fitsScale(mix, step));
+    assert.ok(citrusShare(catalog, mix, options.citrusSource) >= .5);
+    if (options.noSalt) assert.ok(!mix.ids.some(id => id.startsWith("sal_")));
+    if (options.heatSource) assert.ok(sourceShare(catalog, mix, options.heatSource) >= .5);
+    for (const [key, value] of Object.entries(goals)) assert.ok(inGoal(scores(mix)[key], value));
+  }
+});
+
+test("citrus preference is optional, survives recovery, and cannot override bans or edit the recipe on its own", () => {
+  const ids = new Set(catalog.map(i => i.id));
+  const base = batch(labPreset(113).amounts);
+  const goals = { citrico: scores(base).citrico };
+  const context = { recipeId: 113, priorities: ["citrico"], food: "pollo", heat: "directo", step: 1, keepWeights: true };
+  assert.equal(readLabIntent({ citrusSource: "toronja" }, ids), undefined);
+  for (const citrusSource of ["limon", "mandarina", "naranja"]) {
+    const options = { ...context, citrusSource };
+    const { draft } = recipeDraft(labPreset(113), catalog, options, []);
+    assert.equal(recoverLabEditorDraft(JSON.parse(JSON.stringify(draft)), ids).intent.citrusSource, citrusSource);
+    const design = designMix(catalog, base, goals, options);
+    assert.deepEqual(design.mix, base);
+    const cards = alternatives(catalog, base, goals, options, design.suggestions);
+    assert.ok(cards.every(card => citrusShare(catalog, card.next, citrusSource) >= .5));
+    if (citrusSource === "limon") continue;
+    assert.equal(cards[0].id, "cascara_" + citrusSource);
+    assert.equal(cards[0].kind, "balance");
+    assert.ok(inGoal(scores(cards[0].next).citrico, goals.citrico));
+    const banned = { ...options, banned: [cards[0].id] };
+    assert.ok(!designStarter(catalog, goals, banned, options.food).ids.includes(cards[0].id));
+    assert.ok(!alternatives(catalog, base, goals, banned, []).some(card => card.next.ids.includes(cards[0].id)));
+    const inactive = { ...context, priorities: ["herbal"] };
+    assert.deepEqual(designStarter(catalog, { herbal: 2 }, inactive, options.food),
+      designStarter(catalog, { herbal: 2 }, { ...inactive, citrusSource }, options.food));
+  }
+  assert.deepEqual(base, batch(labPreset(113).amounts));
 });
 
 test("P054 · a preferred source changes the picor, not the targets or the accepted ingredients", () => {

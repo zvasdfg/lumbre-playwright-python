@@ -1,5 +1,5 @@
 import { excludedIngredient, type BalanceOptions } from "./lab-adjust.ts";
-import { designMix, designStarter, fitExchange, minSuggestionGrams, sourceShare, withinBlendLimits, type Goals, type Suggestion } from "./lab-design.ts";
+import { citrusShare, designMix, designStarter, fitExchange, minSuggestionGrams, sourceShare, withinBlendLimits, type Goals, type Suggestion } from "./lab-design.ts";
 import { doseImpact, hasFirstUseDose, type KitchenTrial } from "./lab-kitchen.ts";
 import { labPreset } from "./lab-presets.ts";
 import { sensoryAxes, validAmounts, type LabIngredient, type LabSelection } from "./lab-formula.ts";
@@ -78,6 +78,8 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
   const baseline = recipe ? assess(catalog, { ids: Object.keys(recipe.amounts), amounts: recipe.amounts }, goals, options).scores : before.scores;
   const preferred = axes.includes("picante") && goals.picante > 0 && !options.noHeat ? options.heatSource : undefined;
   const currentShare = sourceShare(items, mix, preferred);
+  const citrus = axes.includes("citrico") && goals.citrico > 0 ? options.citrusSource : undefined;
+  const currentCitrus = citrusShare(items, mix, citrus);
   const needsDilution = !withinBlendLimits(catalog, mix, goals, options);
   // A salt-free formula deliberately requires a portion test. Never
   // retain salt to preserve a dose when the user requested zero.
@@ -86,14 +88,18 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
     (i.perfil_sensorial[k]! >= 3 || !items.some(j => j.perfil_sensorial[k]! >= 3))) &&
     (i.familia !== "Sal" || (lower.includes("salado") && goals.salado === 0)));
   const pool: { card: Suggestion; cost: number; losesDose: boolean; error: number; hits: number; matches: boolean; largest: number }[] = [];
-  function consider(card: Suggestion, exchange = false, sourceSwap = false) {
+  function consider(card: Suggestion, exchange = false, sourceSwap?: "picante" | "citrico") {
     const { next } = card;
     if (!withinBlendLimits(catalog, next, goals, options)) return;
     const after = assess(catalog, next, goals, options);
     if (after.review.weak) return;
     const gains = before.errors.map((v,i) => v - after.errors[i]);
-    const share = preferred ? sourceShare(catalog.filter(i => next.ids.includes(i.id)), next, preferred) : 0;
-    if (sourceSwap && (share < .5 || share <= currentShare || after.hits < before.hits ||
+    const share = sourceShare(catalog, next, preferred);
+    const aroma = citrusShare(catalog, next, citrus);
+    if ((currentShare >= .5 && share < .5) || (currentCitrus >= .5 && aroma < .5)) return;
+    if (sourceSwap === "picante" && (share < .5 || share <= currentShare)) return;
+    if (sourceSwap === "citrico" && (aroma < .5 || aroma <= currentCitrus)) return;
+    if (sourceSwap && (after.hits < before.hits ||
         (before.hits < axes.length && before.total - after.total < .1 - 1e-8) ||
         after.total > before.total + .05 || gains.some((gain,i) => gain < -1e-8 &&
           (goals[axes[i]] === 0 || (before.errors[i] <= .100001 && after.errors[i] > .100001))))) return;
@@ -121,10 +127,11 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
     const removed = mix.ids.some(id => !next.ids.includes(id));
     const dose = doseImpact(catalog, mix, next, options, options.trial);
     const losesDose = guided && !hasFirstUseDose(next, catalog, options.food);
-    pool.push({ card, losesDose, error: after.total, hits: after.hits, matches: share >= .5, largest,
+    pool.push({ card, losesDose, error: after.total, hits: after.hits,
+      matches: !!(preferred || citrus) && (!preferred || share >= .5) && (!citrus || aroma >= .5), largest,
       cost: after.total + .32 * (axes.length - after.hits) + drift +
       .06 * after.review.penalty + (removed ? .07 : 0) + dose.penalty + (losesDose ? .35 : 0) -
-      (preferred && share >= .5 ? .4 : 0) });
+      (preferred && share >= .5 ? .4 : 0) - (aroma >= .5 ? .4 : 0) });
   }
   ordinary.forEach(card => consider(card));
   // One new spice cannot always supply two missing notes. Look one step
@@ -165,13 +172,26 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
       const combined = seed.ids.map(id => byId.get(id)!);
       const accent = combined.find(i => !mix.ids.includes(i.id));
       for (const item of choices) for (const out of [undefined, ...leads]) {
-        const fitted = fitExchange(combined, seed, item, out, goals, options, true);
+        const fitted = fitExchange(combined, seed, item, out, goals, options, "picante");
         if (!fitted || (accent && fitted.amounts[accent.id] < minSuggestionGrams)) continue;
         const next = { ids: [item.id, ...fitted.ids.filter(id => id !== item.id)], amounts: fitted.amounts };
         const swap = out ? "Sustituye " + out.nombre + " por " + item.nombre + "." : "Picor de " + preferred + ".";
         const reason = swap + (accent ? " También añade " + accent.nombre + " (" + fitted.amounts[accent.id] + " g)." : "");
-        consider({ id: item.id, next, kind: before.hits === axes.length ? "balance" : "target", reason }, false, true);
+        consider({ id: item.id, next, kind: before.hits === axes.length ? "balance" : "target", reason }, false, "picante");
       }
+    }
+  }
+  // Two peels can give the same number. Let the cook replace the old
+  // aroma explicitly even when every intensity is already in range.
+  const peel = citrus && byId.get("cascara_" + citrus);
+  if (peel && !mix.ids.includes(peel.id) && !needsDilution && !excludedIngredient(peel, options) &&
+      (peel.compatibilidad?.[options.food] ?? 3) >= 3) {
+    const oldPeels = items.filter(item => item.id.startsWith("cascara_"));
+    for (const out of [...oldPeels, undefined]) {
+      const next = fitExchange(items, mix, peel, out, goals, options, "citrico");
+      if (!next) continue;
+      const reason = out ? "Sustituye " + out.nombre + " por " + peel.nombre + "." : "Prioriza el aroma de " + peel.nombre + ".";
+      consider({ id: peel.id, next, kind: before.hits === axes.length ? "balance" : "target", reason }, false, "citrico");
     }
   }
   const mild = lower.length ? catalog.filter(i => supports.includes(i.id) && !mix.ids.includes(i.id) &&
@@ -211,7 +231,7 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
   return shown.map(s => s.standaloneReason ? { ...s, reason: s.standaloneReason } : s);
 }
 
-// Explicit comparison only. The recipe link stays in the UI, while the new
+// Preview only. The recipe link stays in the UI, while the new
 // batch is not forced to inherit its ingredients. Never relax a veto or
 // silently reinterpret the user's zero, precision, food or cooking method.
 export function reformulate(catalog: Item[], mix: LabSelection, goals: Goals, options: Context) {
@@ -222,9 +242,17 @@ export function reformulate(catalog: Item[], mix: LabSelection, goals: Goals, op
   if (!start) return;
   const before = assess(catalog, mix, goals, options);
   const candidates = [start, ...designMix(catalog, start, goals, free).suggestions.map(s => s.next)];
+  const preferred = options.priorities.includes("picante") && goals.picante > 0 && !options.noHeat ? options.heatSource : undefined;
+  const citrus = options.priorities.includes("citrico") && goals.citrico > 0 ? options.citrusSource : undefined;
+  const fits = (next: LabSelection) => (!preferred || sourceShare(catalog, next, preferred) >= .5) &&
+    (!citrus || citrusShare(catalog, next, citrus) >= .5);
+  const missing = !fits(mix);
   return candidates.map(next => ({ next, ...assess(catalog, next, goals, options) }))
-    .filter(p => !p.review.weak && withinBlendLimits(catalog, p.next, goals, free) && p.total <= before.total - .1 + 1e-8 &&
+    .filter(p => !p.review.weak && withinBlendLimits(catalog, p.next, goals, free) && fits(p.next) &&
+      (p.total <= before.total - .1 + 1e-8 ||
+       (p.hits === options.priorities.length && (missing || p.hits > before.hits))) &&
       !p.next.ids.some(id => !mix.ids.includes(id) && p.next.amounts[id] < minSuggestionGrams) &&
       !options.priorities.some((k,i) => goals[k] === 0 && before.errors[i] === 0 && p.errors[i] !== 0))
-    .sort((a,b) => (a.total + .08 * a.review.penalty + penalty(a.next)) - (b.total + .08 * b.review.penalty + penalty(b.next)))[0];
+    .sort((a,b) => b.hits - a.hits ||
+      (a.total + .08 * a.review.penalty + penalty(a.next)) - (b.total + .08 * b.review.penalty + penalty(b.next)))[0];
 }

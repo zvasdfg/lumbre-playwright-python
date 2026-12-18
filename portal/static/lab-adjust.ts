@@ -8,6 +8,7 @@ export type BalanceOptions = {
   noSalt?: boolean;
   noHeat?: boolean;
   heatSource?: LabIntent["heatSource"];
+  citrusSource?: LabIntent["citrusSource"];
   step?: number;
   banned?: string[];
   priorities?: string[];
