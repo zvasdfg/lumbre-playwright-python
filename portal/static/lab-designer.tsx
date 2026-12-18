@@ -11,7 +11,7 @@ import { toBatch } from "./lab-scale";
 import { addToMix, designMix, designStarter, initialGoals, removeFromMix, simplifyMix, type Goals } from "./lab-design";
 import LabGoals from "./lab-goals";
 import LabImpact from "./lab-impact";
-import { hasFirstUseDose, suggestionDose, type KitchenTrial } from "./lab-kitchen";
+import { emptyTrial, hasFirstUseDose, kitchenDose, suggestionDose, type KitchenTrial } from "./lab-kitchen";
 import LabScalePanel from "./lab-scale-panel";
 import ModalBackdrop from "./modal-backdrop";
 import "./lab-designer.css";
@@ -44,9 +44,9 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
   const preset = labPreset(intent?.recipeId);
   const baseline = useMemo(() => preset && sensoryProfile(
     ingredients.filter(item => item.id in preset.amounts), preset.amounts), [preset]);
-  const { banned, onlySelected, noHeat, noSalt } = intent ?? {};
-  const options = useMemo(() => ({ step, banned, onlySelected, noHeat, noSalt, recipeId: preset?.recipeId, food: food.value }),
-    [step, banned, onlySelected, noHeat, noSalt, preset, food.value]);
+  const { banned, onlySelected, noHeat, noSalt, freeBase } = intent ?? {};
+  const options = useMemo(() => ({ step, banned, onlySelected, noHeat, noSalt, freeBase, recipeId: preset?.recipeId, food: food.value }),
+    [step, banned, onlySelected, noHeat, noSalt, freeBase, preset, food.value]);
   const { ids, amounts } = selection;
   const ready = validAmounts(ids, amounts, "g");
   const legacy = ids.length > 1 && !ready;
@@ -74,6 +74,15 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
     node?.focus({ preventScroll: true });
     node?.scrollIntoView({ block: "start", behavior: "instant" });
   }
+  function jumpToSuggestions() {
+    jump(suggestions.current);
+    // Keep the heading and warnings in view when they fit. On short screens
+    // reveal the full first offer, not just its illustration above the fold.
+    const card = suggestions.current?.querySelector<HTMLElement>(".design-suggestion");
+    if (card && card.getBoundingClientRect().bottom > window.innerHeight) {
+      card.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }
   const results = useMemo(() => search(query), [query]);
   const goals = intent?.targets ?? initialGoals(ingredients, ready ? selection : empty);
   // Older drafts stored ten numeric targets but no neutral state.
@@ -84,7 +93,34 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
   const result = useMemo(() => designMix(ingredients, legacy ? empty : selection, goals,
     { ...options, priorities, heat, keepWeights: true }, food.value),
     [selection, goals, options, priorities, heat, food.value, legacy]);
-  const proposals = result.suggestions.filter(s => !ids.includes(s.id) && !excludedIngredient(catalog.get(s.id)!, options));
+  const reached = ready && result.reached;
+  const proposals = result.suggestions.filter(s => (!reached || s.kind === "balance") &&
+    !ids.includes(s.id) && !excludedIngredient(catalog.get(s.id)!, options));
+  const gaps = actual.filter(row => priorities.includes(row.axis) && row.score !== null &&
+    (goals[row.axis] === 0 ? row.score > 0 : Math.abs(row.score - goals[row.axis]) > .100001))
+    .sort((a, b) => Math.abs(b.score! - goals[b.axis]) - Math.abs(a.score! - goals[a.axis]));
+  const displaced = preset && ready && Object.entries(preset.amounts)
+    .filter(([id, g]) => amounts[id] > 0 && catalog.get(id)?.familia !== "Sal" && amounts[id] <= g * .6 && g - amounts[id] >= 5)
+    .sort(([a, ga], [b, gb]) => (gb - amounts[b]) - (ga - amounts[a]))[0];
+  const saltDelta = useMemo(() => {
+    if (!preset || !ready || trial?.salted || trial?.repeat ||
+        (trial?.dish && trial.dish !== preset.food)) return;
+    const base = { ids: Object.keys(preset.amounts), amounts: preset.amounts };
+    if (ids.length === base.ids.length && ids.every(id => amounts[id] === preset.amounts[id])) return;
+    // Same reference weight, cut and scale for both. This is neither the
+    // user's measured trial nor a recommendation to add salt on its own.
+    const kg = { ...emptyTrial, target: "1000", shellfish: trial?.shellfish, cut: trial?.cut };
+    const saltPerKg = (mix: LabSelection) => {
+      const estimate = kitchenDose(mix, ingredients, kg, preset.food, step, preset.recipeId);
+      if (estimate.grams === null) return;
+      const salt = mix.ids.reduce((n, id) => n + (catalog.get(id)?.familia === "Sal" ? mix.amounts[id] : 0), 0);
+      return { salt: grams.format(estimate.grams * salt / 100), bone: estimate.boneIn };
+    };
+    const before = saltPerKg(base), after = saltPerKg(selection);
+    if (!before || !after) return;
+    return "Sal con la dosis inicial: " + before.salt + " → " + after.salt +
+      " g por kg " + (after.bone ? "con hueso" : "neto") + " (original → actual).";
+  }, [selection, preset, trial, step, ready, ids, amounts]);
   const simpler = ready && simplifyMix(ingredients, selection, goals, { ...options, priorities });
   const simplerDose = simpler ? suggestionDose(selection, simpler.next, ingredients, trial, food.value, step, preset?.recipeId) : undefined;
   const showGuidance = !legacy && (hasTarget || ids.length > 0);
@@ -115,6 +151,14 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
     if ("error" in result) return setRestoreError(result.error);
     commit(result.draft.selection, result.draft.intent!,
       result.omitted.length ? "Base restaurada sin " + result.omitted.join(", ") + "." : "Base original restaurada.");
+  }
+
+  function toggleBase(protect: boolean) {
+    const prefs = { ...current, freeBase: !protect };
+    const next = ready && hasTarget ? designMix(ingredients, selection, goals,
+      { ...prefs, priorities, onlySelected: true, heat }, food.value).mix : selection;
+    commit(next, prefs, protect ? "Se protege la base sin reponer ingredientes retirados."
+      : "Más margen para ajustar las proporciones. Se mantienen tus restricciones.");
   }
 
   function move(axis: string, value: number | null) {
@@ -215,6 +259,10 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
       {preset && <div className="design-base">
         <div><strong>Base original: {preset.profile}</strong>
           <small>Base experimental de 100 g · No es la fórmula comercial.</small>
+          <label className="design-preserve"><input type="checkbox" checked={!freeBase}
+            aria-describedby="base-scope" onChange={e => toggleBase(e.target.checked)} />
+            Conservar la sazón base</label>
+          <small id="base-scope">Limita los cambios de sal y condimentos. Tus metas de sal y exclusiones tienen prioridad.</small>
           {restoreError && <small role="alert">{restoreError}</small>}
           {excluded.length > 0 && <small>Se excluyó: {excluded.map(id => catalog.get(id)!.nombre).join(", ")}.</small>}
         </div>
@@ -237,7 +285,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
               {ready ? "Ver mezcla" : starter ? "Ver propuesta" : "Elegir ingredientes"} ↓
             </button>
             {showSuggestions && proposals.length > 0 && <button type="button"
-              className="design-hop design-go-suggestions action-red action-neutral" onClick={() => jump(suggestions.current)}>
+              className="design-hop design-go-suggestions action-red action-neutral" onClick={jumpToSuggestions}>
               Ver sugerencias ({proposals.length}) ↓
             </button>}
           </div>
@@ -258,6 +306,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
               <span>{catalog.get(id)!.nombre}</span><strong>{grams.format(starter.batch.amounts[id])} g</strong>
             </div>)}
             <p>Estimación: {starter.readings.map(row => row.label + " " + row.score + "/5").join(" · ")}</p>
+            {result.note && <p className="design-warning">{result.note}</p>}
             <button type="button" className="action-red action-ink"
               onClick={() => commit(starter.batch, current, "Propuesta aceptada. Sigue ajustando las barras.")}>Usar esta propuesta</button>
           </section>}
@@ -279,6 +328,10 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
             {ready && <tfoot><tr><th scope="row">Total del lote</th><td>100 g</td><td /></tr></tfoot>}
           </table>}
           {ready && <div className="design-save">{save}</div>}
+          {(saltDelta || displaced) && <p className="design-delta">{saltDelta}
+            {displaced && <span> Baja frente a la base: {catalog.get(displaced[0])?.nombre}{" "}
+              {grams.format(displaced[1])} → {grams.format(amounts[displaced[0]])} g por lote.</span>}
+          </p>}
           {ids.length === 1 && <p>Elige otro ingrediente para repartir los 100 g.</p>}
           {ready && <div className="design-dose">
             <button className="action-red action-neutral" type="button" onClick={() => {
@@ -302,10 +355,22 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
                   (simplerDose ? " " + simplerDose.text : ""));
               }}>Aplicar sin {simpler.item.nombre}</button>
           </details>}
-          {showGuidance && (showSuggestions || result.note) && <div className="design-suggestions" tabIndex={-1} ref={suggestions}
+          {showGuidance && (showSuggestions || result.note || reached || (gaps.length > 0 && priorities.length > 1)) && <div className="design-suggestions" tabIndex={-1} ref={suggestions}
             role="region" aria-label="Sugerencias">
-            {showSuggestions && <h4>{starter ? "Sugerencias individuales" : "Sugerencias"}</h4>}
-            {result.note && <p className="design-warning">{result.note}
+            {reached && <p className="design-reached" role="status"><strong>Tu mezcla ya está en la meta.</strong>{" "}
+              Margen de 0.1 sobre 5. Puedes guardarla, {canEstimate ? "calcular la dosis" : "probar una porción"} o seguir ajustando.</p>}
+            {showSuggestions && (!reached || proposals.length > 0) &&
+              <h4>{starter ? "Sugerencias individuales" : reached ? "Contraste opcional" : "Sugerencias"}</h4>}
+            {!reached && gaps.length > 0 && priorities.length > 1 && <div className="design-next">
+              <strong>{gaps.length === 1 ? "Meta pendiente" : gaps.length + " metas pendientes"} · </strong>
+              {gaps[0].label} {grams.format(gaps[0].score!)} (meta {grams.format(goals[gaps[0].axis])}).
+              {" "}Los máximos individuales no siempre caben juntos en 100 g. «Quitar» deja libre una meta secundaria.
+              {gaps.length > 1 && <details>
+                <summary>Ver las demás metas pendientes</summary>
+                {gaps.slice(1).map(r => <div key={r.axis}>{r.label} {grams.format(r.score!)} (meta {grams.format(goals[r.axis])})</div>)}
+              </details>}
+            </div>}
+            {!starter && result.note && <p className="design-warning">{result.note}
               {ready && priorities.includes("terroso") && goals.terroso === 0 && goals.ahumado > 0 && <strong> Terroso en la mezcla: {actual.find(a => a.axis === "terroso")?.score ?? "sin dato"}/5.</strong>}
             </p>}
             {showSuggestions && <>
@@ -324,8 +389,9 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
                     onClick={() => add(id, next, dose?.text)}>{ready ? "Aplicar cambio" : "Añadir"}</button>
                 </div>;
               })}
-              {!proposals.length && !simpler && !result.note && <p>{result.minorOnly
+              {!reached && !proposals.length && !simpler && !result.note && <p>{result.minorOnly
                 ? "No hay un cambio que justifique añadir otro ingrediente. Puedes conservar tu mezcla o ajustar las barras."
+                : preset && !freeBase && hasTarget && ready ? "Para dar más margen a las proporciones, desmarca «Conservar la sazón base»."
                 : "No hay otra sugerencia compatible. Puedes cambiar las restricciones o buscar un ingrediente."}</p>}
             </>}
           </div>}

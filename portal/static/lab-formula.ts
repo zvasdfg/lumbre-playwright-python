@@ -20,6 +20,7 @@ export type LabIntent = {
   recipeId?: number; axis?: string; levels?: LabLevels; banned?: string[]; step?: number; food?: string;
   priorities?: string[];
   targets?: Record<string, number>; noHeat?: boolean; noSalt?: boolean; onlySelected?: boolean;
+  freeBase?: boolean;
   before?: Record<string, number>; changedAxis?: string;
 };
 export type LabDraft = { baseId: string; amounts: Record<string, number>; unit?: "g"; heat?: "directo" | "indirecto"; referencePolicy?: "user-v1" | "manual-v1"; intent?: LabIntent };
@@ -64,7 +65,7 @@ export function readLabIntent(value: unknown, catalogIds: ReadonlySet<string>): 
   if (banned.length) goal.banned = banned;
   const { step } = value as LabIntent;
   if (step === 1 || step === .1 || step === .01) goal.step = step;
-  const { targets, noHeat, noSalt, onlySelected } = value as LabIntent;
+  const { targets, noHeat, noSalt, onlySelected, freeBase } = value as LabIntent;
   if (targets && sensoryAxes.every(key => Number.isFinite(targets[key]) && targets[key] >= 0 && targets[key] <= 5)) {
     goal.targets = Object.fromEntries(sensoryAxes.map(key => [key, targets[key]]));
   }
@@ -75,6 +76,7 @@ export function readLabIntent(value: unknown, catalogIds: ReadonlySet<string>): 
   if (noHeat === true) goal.noHeat = true;
   if (noSalt === true) goal.noSalt = true;
   if (onlySelected === true) goal.onlySelected = true;
+  if (freeBase === true && goal.recipeId) goal.freeBase = true;
   if (food && ["res", "pollo", "cerdo", "pescado", "mariscos", "cordero", "vegetales"].includes(food)) goal.food = food;
   if (!axis || !sensoryAxes.includes(axis)) return Object.keys(goal).length ? goal : undefined;
   goal.axis = axis;

@@ -29,6 +29,17 @@
 .design-base strong { display: block; font-size: 16px; }
 .design-base small { display: block; color: var(--text-muted); font-size: 13px; margin-top: 2px; }
 .design-base .action-red { min-height: 44px; }
+.design-base > div { flex: 1 1 320px; }
+.design-preserve { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; font-weight: 700; }
+.design-preserve input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.design-output .design-delta { color: var(--text-muted); font-size: 13px; margin-block: 6px 12px; }
+.design-output .design-reached, .design-output .design-next {
+  margin-block: 8px; padding: 8px 12px; border-left: 2px solid var(--ink); background: #f4f4f2;
+}
+.design-next summary {
+  min-height: 44px; padding-block: 12px; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px;
+}
 .design-canvas { background: white; color: var(--ink); padding: 6px 20px 20px; }
 .ingredient-lab .design-canvas :is(button, input, select, summary):focus-visible {
   outline: 2px solid var(--ember);
@@ -78,7 +89,7 @@
 .design-starter button { width: 100%; }
 .design-suggestion p { margin: 4px 0 0; font-size: 13px; }
 .design-suggestion .action-red, .design-option .action-red { padding: 6px 9px; min-width: 0; }
-.design-suggestion { grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding-block: 14px; }
+.design-suggestion { grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding-block: 14px; scroll-margin-bottom: 8px; }
 .design-suggestion > .action-red { grid-column: 1 / -1; width: 100%; }
 .design-suggestion .lab-impact > strong { display: block; margin-bottom: 6px; color: var(--ink); }
 .design-search { margin: 12px 0; border-block: 1px solid var(--line); }

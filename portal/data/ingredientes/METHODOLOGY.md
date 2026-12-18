@@ -1,6 +1,6 @@
 # Lumbre ingredient knowledge base methodology
 
-Implementation/documentation review: 2026-10-27. This clarifies current portal
+Sensory model documentation review: 2026-12-17. This clarifies current portal
 behavior without changing the ingredient research or claiming physical trials.
 Installation and execution are in the [root README](../../../README.md).
 
@@ -25,17 +25,34 @@ points that still require controlled kitchen validation.
 Scores are comparative within this catalog; they are not laboratory
 measurements.
 
-The user-facing radar is different from the raw 0–5 catalog scale: it combines
-ingredient profiles weighted by manually entered grams, then scales the largest
-of the five mouth tastes to the chart maximum for that blend. Unknown values
-are not invented. Heat/pungency and aromas are described separately, not extra
-radar axes. A relative chart is not a sensory panel or manufacturing percentage.
+## Sensory model
 
-The laboratory temporarily uses manual positive grams, 2–12 components and a
-maximum 150 g batch. Adding an ingredient leaves grams blank; removing one keeps
-the others unchanged. No confidential reference formulas or automatic weight
-allocation are supplied. dosificacion is a food-application research range, not
-a proportion of a commercial blend or an automatic user-batch recommendation.
+Both charts separate the five tastes from pungency and aromas. The two views
+answer different questions:
+
+- **Por ingrediente:** does any ingredient stand out on this axis? The three
+  qualitative levels describe contributions without inferring proportions.
+  This is also the view for commercial formulas without published weights.
+- **Por peso:** how intense might this trait be in the dry blend? The model
+  combines each ingredient's mass fraction with its potency on that axis.
+  A saturating curve maps the combined signal to a fixed 0–5 scale: once a
+  trait is strong, more of the same ingredient has less effect. Saltiness and
+  sweetness slightly attenuate estimated bitterness. These are editorial
+  heuristics, not measured response curves or tasting results.
+
+The strongest trait is not rescaled to 5. Several axes can reach 5, or none
+may do so. All share one batch, so individually estimated maxima need not
+be attainable together. Goals express preferences, not observations. Switching
+views changes neither the grams nor the goals. An explicit zero asks the
+designer to minimize a trait; it does not exclude ingredients that contribute
+to it. Use an ingredient restriction for that.
+
+New designs redistribute a fixed 100 g across 2–12 ingredients. Saved weights
+and goals remain the inputs when a blend is reopened; changing the model can
+change its estimated profile without reformulating it. Ingredient exclusions
+and food-application limits do not use the 0–5 estimate. In particular,
+`dosificacion` refers to grams per kilogram of food, not the proportion of
+the ingredient in a jar. These estimates do not predict the cooked result.
 
 ## Validation status
 
@@ -107,8 +124,8 @@ they are not endorsements.
 
 ## Engineering checks versus culinary validation
 
-UI-016 inspects all 60 ingredients; UI-068 checks a multi-pepper weighted radar;
-UI-069 checks the commercial matching threshold; UI-099 checks manual grams,
-batch bounds and persistence. These contracts establish software behavior, not
+UI-016 inspects all 60 ingredients; UI-068 checks the radar for a blend of
+peppers; UI-069 checks the commercial matching threshold; UI-099 checks batch
+weights and persistence. These contracts establish software behavior, not
 sensory accuracy, ingredient safety or approval of an experimental blend. See the
 [numbered test catalog](../../../test-framework/projects/lumbre/README.md).

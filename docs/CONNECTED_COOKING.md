@@ -86,7 +86,7 @@ El editor usa un único tipo de fuego. Los objetivos de los dos radares son
 independientes: barras y ejes redistribuyen automáticamente los 100 g entre los
 ingredientes aceptados, sin mover otros objetivos. Dejar un eje libre no es
 pedir intensidad cero. La propuesta inicial y los consejos para completar o equilibrar la mezcla requieren una
-acción explícita. Los diez indicadores ponderados corresponden
+acción explícita. Los diez indicadores de intensidad corresponden
 a la mezcla seca. El fuego cambia los consejos y las propuestas nuevas (sin
 azúcar morena sugerida en directo), no el perfil de una fórmula ya aceptada.
 
@@ -97,6 +97,42 @@ la vista no cambia los gramos. «Ver mezcla» y «Ver sugerencias» tienen desti
 y focos separados. El guardado queda debajo de la tabla. Si ya hay una dosis,
 la sugerencia anticipa su cambio o retirada antes de cambiar el lote; una
 proporción de prueba personal no se transfiere a una fórmula diferente.
+
+**Motor sensorial · revisión R037.** La pantalla, la comparación,
+la ficha, la impresión y las propuestas con cantidades usan el mismo índice
+de [intensidad en seco](../portal/static/lab-intensity.ts). Volver a abrir
+un lote anterior conserva las cantidades y las preferencias guardadas; sus
+lecturas se recalculan. El perfil cualitativo de una fórmula comercial sin
+gramajes no pasa por este motor.
+
+1. Se suma, para cada eje, la fracción de peso de cada ingrediente por su
+   potencia en ese eje. En notas principales se usa una referencia editorial
+   de intensidad alta (p. ej., 8 g de chile de árbol frente a 35 g de pimienta
+   negra por lote de 100 g para el picor). No son dosis recomendadas. Para
+   notas de fondo se usa una tabla conservadora del catálogo. Si falta un
+   dato del eje, no se inventa el resultado.
+2. Solo en amargo, la carga se divide entre
+   `1 + 0.10 × carga salada + 0.08 × carga dulce`. Para la carga resultante
+   `x`, la intensidad es `min(5, 15x/(2+x))`: media referencia da 3, una da
+   5. No se reescala respecto del ingrediente más fuerte ni del objetivo.
+   El optimizador usa la inversa `2y/(15-y)` y no penaliza superar la
+   referencia de un 5. Si otro rasgo ya está saturado, se revisan traspasos
+   de gramos en la escala visible antes de cerrar el reparto. Los intervalos
+   se calculan por eje, no como promesa de lograr todos los extremos a la vez.
+3. Un objetivo a 0 conserva el aporte residual visible. Al pedir humo sin
+   terroso se explica el conflicto y se ofrece aportar humo en la cocción.
+   Esto no cambia el veto de ingredientes, las reglas de fuego ni el cálculo
+   independiente de dosis por peso de alimento.
+
+**Alcance de la evidencia.** En pruebas humanas se observaron respuestas
+no lineales [al dulzor](https://pubmed.ncbi.nlm.nih.gov/24942868/),
+[interacciones entre sabores](https://pubmed.ncbi.nlm.nih.gov/20800076/),
+[atenuación variable del amargor por sales](https://pubmed.ncbi.nlm.nih.gov/8788095/)
+y diferencias entre [capsaicina y piperina](https://pubmed.ncbi.nlm.nih.gov/9218138/).
+Estos trabajos motivan el modelo; no miden estos sazonadores. La curva,
+las referencias en gramos y los coeficientes son hipótesis de diseño de
+Lumbre. Validarlos requiere cata con dosis, alimento y cocción controlados.
+Una simulación de navegación prueba el software, no el gusto de una persona.
 
 En un lote completo, una sugerencia debe incorporar al menos 3 g del nuevo
 ingrediente. Para acercarse a una meta debe reducir la distancia al menos
@@ -117,6 +153,14 @@ por una propuesta. Si dos alternativas empatan en el eje objetivo y otro
 rasgo las distingue, se muestra la mayor diferencia estimada.
 
 Al afinar una receta se conserva parte de los ingredientes que le dan carácter.
+«Conservar la sazón base» se activa al partir de una receta y la preferencia
+se conserva al guardar. Si no hay meta de Salado, la sal queda entre el 70 y
+el 120 % de la original (con los topes del lote); nunca se repone una sal
+retirada ni se eleva por la fuerza una cantidad ya inferior al mínimo.
+Desmarcar la opción recupera el margen anterior, no desactiva los vetos.
+La comparación en g de sal/kg usa dos dosis iniciales para el mismo kilo,
+corte y báscula. No se presenta como medición ni se extrapola una prueba
+personal a otra fórmula. Los cambios de los demás ingredientes son g/lote.
 Un refuerzo del mismo rasgo y familia conserva al menos el 60 % del ingrediente
 principal si los límites lo permiten. Al reducir una nota a cero, el motor
 limita cuánto puede crecer cada soporte. No añade perejil, azúcar ni otra base
@@ -130,6 +174,13 @@ también los objetivos cero. No se antepone una variante cuando otra mejora
 algún objetivo sin empeorar ninguno. Entre opciones con compensaciones
 similares cuentan la afinidad, la técnica y el cambio respecto de la base.
 Un contraste opcional no equivale a una mejora de las metas.
+Las adiciones se aceptan una a una. Un segundo ajuste vuelve a comprobar
+las metas ya alcanzadas (margen de 0.1 sobre 5; un cero exige cero en la
+lectura) y muestra las que siguen pendientes. Entre alternativas equivalentes
+se prefiere mantener la guía de dosis. Si la primera la pierde, se reserva
+otra opción con guía cuando existe una alternativa válida que acerca al objetivo.
+Con «Sin picante», la propuesta no optimiza notas tostadas como sustituto
+del humo: el humo de cocción no se suma al radar de la mezcla seca.
 
 El reparto automático evita crear restos inferiores a 3 g sin aumentar una
 pizca existente ni saltarse el tope de una especia. «Simplificar» permite
@@ -144,7 +195,9 @@ empleada. Para repetirla se escala la mezcla empleada en razón del nuevo peso
 del alimento. Se usa el peso previo a la cocción, sin contar la porción de
 control. La orientación inicial es independiente: los máximos por ingrediente
 solo pueden reducir una dosis estimable. Si falta base, se guía una prueba en
-una porción. No se extrapolan dosis de productos comerciales.
+una porción. «Medir con el frasco» resta el peso posterior del inicial y
+requiere una diferencia positiva medible y el peso de la porción. No se
+extrapolan dosis de productos comerciales.
 
 Los números de ficha identifican entradas del portal, no expedientes de
 producción. Las estimaciones de uso no sustituyen pruebas de cocina ni validación

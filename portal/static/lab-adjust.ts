@@ -4,6 +4,7 @@ export type BalanceOptions = {
   recipeId?: number;
   food?: string;
   onlySelected?: boolean;
+  freeBase?: boolean;
   noSalt?: boolean;
   noHeat?: boolean;
   step?: number;

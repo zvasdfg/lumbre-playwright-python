@@ -83,7 +83,7 @@ function Trace({ scores, active, reference = false }: { scores: Scores; active: 
 
 export default function LabLiveRadar({ rows, original, activeAxis, group, relative, goals, onAdjust, blocked, baseline, contributions }: Props) {
   const id = useId();
-  const drag = useRef<{ pointerId: number; toLocal: DOMMatrix; axis?: number } | null>(null);
+  const drag = useRef<{ pointerId: number; toLocal: DOMMatrix; startY: number; axis?: number } | null>(null);
   function begin(event: DragEvent, axis?: number) {
     if (!event.isPrimary || event.button !== 0 || drag.current) return;
     const matrix = event.currentTarget.ownerSVGElement?.getScreenCTM();
@@ -91,13 +91,22 @@ export default function LabLiveRadar({ rows, original, activeAxis, group, relati
     // Live hints and the mix preview can reflow the page. All samples in
     // this gesture must use the same center and scale as the initial hit.
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { pointerId: event.pointerId, toLocal: matrix.inverse(), axis };
+    drag.current = { pointerId: event.pointerId, toLocal: matrix.inverse(), startY: event.clientY, axis };
     if (axis !== undefined) adjust(event);
   }
   function adjust(event: DragEvent) {
     const gesture = drag.current;
     if (!gesture || gesture.pointerId !== event.pointerId || !onAdjust) return;
-    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(gesture.toLocal);
+    // A mouse reporting whole pixels identifies a cell, not its top-left corner.
+    // Fractional scroll can offset every Y sample by the same fraction in Firefox.
+    // Center those cells before projecting; preserve subpixel and touch samples.
+    const dy = event.clientY - gesture.startY;
+    const coarse = event.pointerType === "mouse" && Number.isInteger(event.clientX)
+      && Math.abs(dy - Math.round(dy)) < 0.001;
+    const cursor = coarse
+      ? new DOMPoint(event.clientX + 0.5, Math.round(event.clientY) + 0.5)
+      : new DOMPoint(event.clientX, event.clientY);
+    const local = cursor.matrixTransform(gesture.toLocal);
     let index = gesture.axis;
     if (index === undefined) {
       // A drag starting at zero has no direction yet. Once it leaves

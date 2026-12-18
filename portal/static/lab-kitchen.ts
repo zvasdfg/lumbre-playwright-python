@@ -4,7 +4,9 @@ import {
 import { labPreset } from "./lab-presets.ts";
 
 export type WeightField = "blend" | "food" | "target";
+export type JarField = "jarBefore" | "jarAfter";
 export type KitchenTrial = Record<WeightField, string> & {
+  jar?: Record<JarField, string>;
   repeat?: boolean;
   dish?: string;
   salted?: boolean;
@@ -16,7 +18,8 @@ export const emptyTrial: KitchenTrial = { blend: "", food: "", target: "" };
 // Measurements belong to a specific formula and cut, even when the repeat
 // fields are hidden. The target and the food's condition are independent.
 export function clearTrialMeasurements(trial: KitchenTrial): KitchenTrial {
-  return { ...trial, blend: "", food: "" };
+  const { jar, ...rest } = trial;
+  return { ...rest, blend: "", food: "" };
 }
 
 export const smallDoseWarning = "La cantidad calculada es menor que la división de tu báscula. No redondees hacia arriba: usa una más precisa o calcula para una porción mayor.";
@@ -59,9 +62,9 @@ function completeBatch({ ids, amounts, typed }: LabSelection) {
 }
 
 export function kitchenEstimate(selection: LabSelection, trial: KitchenTrial) {
-  const errors: Partial<Record<WeightField, string>> = {};
-  function read(key: WeightField) {
-    const raw = trial[key].trim();
+  const errors: Partial<Record<WeightField | JarField, string>> = {};
+  function read(key: WeightField | JarField) {
+    const raw = (key === "jarBefore" || key === "jarAfter" ? trial.jar?.[key] : trial[key])?.trim();
     if (!raw) return null;
     const grams = parseLabGrams(raw);
     if (!Number.isFinite(grams) || grams <= 0) {
@@ -74,13 +77,30 @@ export function kitchenEstimate(selection: LabSelection, trial: KitchenTrial) {
     return null;
   }
 
-  const blend = read("blend"), food = read("food"), target = read("target");
+  // Derive consumption from both readings, never from a previous manual value.
+  // Subtract in centigrams before scaling to the target.
+  function jarDifference() {
+    const before = read("jarBefore"), after = read("jarAfter");
+    if (before === null || after === null) return null;
+    if (after === before) {
+      errors.jarAfter = "No se detectó consumo. No añadas más mezcla para medirla. Usa una báscula más precisa o pesa varias porciones juntas.";
+    } else if (after > before) {
+      errors.jarAfter = "El frasco debe pesar menos después de sazonar. Revisa los dos pesos.";
+    } else if (before - after > LAB_BATCH_MAX_GRAMS * 100) {
+      errors.jarAfter = `La diferencia supera el lote de ${LAB_BATCH_MAX_GRAMS} g. Revisa los dos pesos.`;
+    } else {
+      return before - after;
+    }
+    return null;
+  }
+  const blend = trial.jar ? jarDifference() : read("blend"), food = read("food"), target = read("target");
   const batch = completeBatch(selection) ? LAB_BATCH_MAX_GRAMS : null;
   // Divide once, rounding only the final estimate. A sub-centigram result
   // is shown as "less than 0.01 g" rather than a measurable zero.
   const coverage = batch && food && blend ? Math.round(Math.round(batch * 100) * food / blend) / 100 : null;
   const required = batch && food && blend && target ? Math.round(blend * target / food) / 100 : null;
-  return { batch, errors, coverage, required, targetGrams: target === null ? null : target / 100 };
+  return { batch, errors, coverage, required, consumedGrams: blend === null ? null : blend / 100,
+    targetGrams: target === null ? null : target / 100 };
 }
 
 // Meathead's 1/2 tsp of Morton Coarse Kosher per trimmed pound (no bone)

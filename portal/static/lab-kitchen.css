@@ -27,6 +27,11 @@
 .lab-kitchen-edible + .lab-kitchen-result { margin-top: 10px; }
 .lab-kitchen select[name="cut"] { max-width: 100%; font-family: inherit; }
 .lab-kitchen-result strong { font-size: 1rem; }
+.lab-kitchen-jar { max-width: 100%; margin-top: 12px; }
+.lab-kitchen-measure { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.lab-kitchen-measure button { max-width: 100%; font-size: .875rem; }
+.lab-kitchen-consumed:empty { display: none; }
+.lab-kitchen-consumed strong { white-space: nowrap; }
 .lab-kitchen summary { cursor: pointer; padding-block: 11px; font-weight: 700; }
 .lab-kitchen a { text-decoration: underline; text-underline-offset: .2em; }
 .lab-kitchen-clear { justify-self: start; }

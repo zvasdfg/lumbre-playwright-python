@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { excludedIngredient } from "../static/lab-adjust.ts";
-import { designMix, initialGoals } from "../static/lab-design.ts";
+import { designMix, initialGoals, goalRange } from "../static/lab-design.ts";
 import { foods } from "../static/lab-bases.ts";
 import { labGramTotal, readLabIntent, sensoryAxes, validAmounts, validStoredAmounts } from "../static/lab-formula.ts";
 import { fitsScale, labSteps } from "../static/lab-scale.ts";
@@ -37,17 +37,23 @@ function checkDesign(base, goals, options, food) {
   return result;
 }
 
-test("ten independent targets can request 5 without inventing a 5/5 reading or accepting an accent", () => {
+test("ten independent targets can request 5; only an attainable response may read 5", () => {
+  const outcomes = new Set();
   for (const food of foods) for (const step of labSteps) for (const banned of [[], ["levadura_nutricional"]]) {
     const base = selection(food.amounts);
     const start = initialGoals(catalog, base);
     for (const axis of sensoryAxes) {
       const goals = Object.freeze({ ...start, [axis]: 5 });
-      const { mix } = checkDesign(base, goals, { step, banned }, food.value);
+      const options = { step, banned, food: food.value, priorities: [axis] };
+      const { mix } = checkDesign(base, goals, options, food.value);
       assert.equal(goals[axis], 5);
-      assert.ok(score(mix, axis) < 5, food.value + ":" + axis);
+      const range = goalRange(catalog, mix, axis, goals, options);
+      const measured = score(mix, axis);
+      assert.ok(range && measured <= range.max && measured >= range.min, food.value + ":" + axis);
+      outcomes.add(measured === 5);
     }
   }
+  assert.equal(outcomes.size, 2);
 });
 
 test("replaying a slider gesture from the same batch is reversible and independent of catalog order", () => {
@@ -55,11 +61,12 @@ test("replaying a slider gesture from the same batch is reversible and independe
   const start = initialGoals(catalog, chicken);
   const changed = { ...start, ahumado: 1.4 };
   const options = { onlySelected: true, step: 1 };
-  const up = checkDesign(chicken, changed, options);
-  assert.ok(score(up.mix, "ahumado") > score(chicken, "ahumado"));
+  const down = checkDesign(chicken, changed, options);
+  assert.equal(score(chicken, "ahumado"), 5);
+  assert.ok(score(down.mix, "ahumado") < score(chicken, "ahumado"));
   checkDesign(chicken, { ...start, ahumado: 5 }, options);
-  assert.deepEqual(checkDesign(chicken, changed, options), up);
-  assert.deepEqual(designMix([...catalog].reverse(), chicken, changed, options), up);
+  assert.deepEqual(checkDesign(chicken, changed, options), down);
+  assert.deepEqual(designMix([...catalog].reverse(), chicken, changed, options), down);
   assert.deepEqual(checkDesign(chicken, start, options).mix, before);
   assert.deepEqual(chicken, before);
 });

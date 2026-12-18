@@ -32,7 +32,7 @@ export default function LabRadar({ items, amounts, intent }: { items: LabIngredi
   const tastes = rows.slice(0, tasteAxes.length);
   // A manual formula can have default zeroes without ever using the sliders.
   // An explicitly selected zero, on the other hand, is a meaningful goal.
-  const targets = intent?.targets && (intent.axis || Object.values(intent.targets).some(n => n > 0))
+  const targets = intent?.targets && (intent.priorities?.length || intent.axis || Object.values(intent.targets).some(n => n > 0))
     ? intent.targets : undefined;
   const selected = (axis: string) => !intent?.priorities || intent.priorities.includes(axis);
   return <section className="lab-radar lab-sensory">
@@ -43,7 +43,7 @@ export default function LabRadar({ items, amounts, intent }: { items: LabIngredi
         (targets ? " Los aros son tus objetivos. — indica un objetivo libre." : "")
       : targets
       ? "El área roja muestra tu mezcla por peso y los aros marcan tus objetivos de 0 a 5. — indica que no fijaste una preferencia."
-      : "Ambas gráficas usan la escala de 0 a 5 del catálogo. Los valores se calculan por peso."} El perfil no predice el sabor tras cocinar.</p>
+      : "El área roja muestra la intensidad estimada de 0 a 5."} El 5 indica un rasgo intenso en la mezcla seca, no un porcentaje ni una cata del plato.</p>
     <div className="lab-sensory-groups">
       {[tastes, rows.slice(tasteAxes.length)].map((group, i) => <div key={groups[i]}>
         <h5>{groups[i]}</h5>
@@ -110,7 +110,7 @@ export function LabComparison({ a, b }: { a: ComparisonSide; b: ComparisonSide }
         </tr>)}</tbody>
       </table>)}
     </div>
-    <p>Son promedios del catálogo según la proporción de cada ingrediente, redondeados a dos decimales. El fuego no entra en el cálculo. No predicen el resultado al cocinar.</p>
+    <p>Estimaciones para la mezcla seca según los gramos y la potencia de los ingredientes. El 5 indica intensidad alta, no un porcentaje. El fuego y la dosis en el plato pueden cambiar lo que percibes.</p>
     <table className="lab-comparison-grams">
       <caption>Ingredientes en gramos</caption>
       <ComparisonHeader label="Ingrediente" />

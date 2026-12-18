@@ -50,10 +50,20 @@ Recetario, «Personalizar sazonador» abre la misma base. Cada receta tiene
 un lote experimental propio de 100 g, no la fórmula del producto. Con una mezcla,
 «Por ingrediente» usa los mismos tres niveles que las fichas comerciales:
 centro, aporte secundario y aporte destacado. Varios rasgos pueden llegar al
-borde a la vez; no son intensidades ponderadas de 5. «Por peso» y las fichas
-personales muestran el promedio ponderado de la mezcla en rojo y, si hay receta,
-la base original en línea discontinua. Los aros marcan los objetivos elegidos.
-Cambiar de lectura no ajusta los gramos ni las metas.
+borde a la vez; eso solo indica que al menos un ingrediente destaca en cada rasgo.
+
+«Por peso» y las fichas personales muestran en rojo la intensidad estimada de
+la mezcla seca y, si hay receta, la base original en línea discontinua. Los aros
+marcan tus objetivos. Cambiar de lectura conserva los gramos y las metas.
+La [estimación sensorial](portal/data/ingredientes/METHODOLOGY.md#sensory-model)
+combina la proporción de cada ingrediente con su potencia en cada rasgo. La
+escala de 0 a 5 es fija: el rasgo más fuerte del frasco no recibe un 5
+automáticamente. Varios pueden llegar a 5 a la vez. Al acercarse al límite,
+añadir más de un ingrediente tiene cada vez menos efecto. El modelo también
+atenúa ligeramente el amargor cuando hay salado o dulce. Es una orientación
+para diseñar la mezcla, no una cata ni una dosis. Las restricciones y la
+cantidad que se aplica al alimento se calculan aparte.
+
 Para afinar un perfil sin desarmar el rub, el cálculo de preferencias positivas
 también pondera la distancia a las proporciones de partida. El control explícito
 de sal y los objetivos en cero tienen prioridad sobre esa conservación.
@@ -79,9 +89,10 @@ se muestran los aportes residuales y la alternativa de ahumar durante la cocció
 
 Antes de elegir ingredientes se puede aceptar una propuesta completa de 100 g.
 Después, el diseñador redistribuye automáticamente el peso entre los componentes
-aceptados. Muestra el intervalo para un eje a la vez: sus extremos no son
-simultáneos. Si se pide más picor, la pimienta negra puede ocupar hasta 50 g
-del lote, sin ampliar el límite de los chiles. Para reforzar o equilibrar el
+aceptados. Estima el intervalo de cada eje por separado: los extremos no
+siempre se pueden alcanzar juntos. Si se pide más picor, la pimienta negra
+puede ocupar hasta 50 g del lote, sin ampliar el límite de los chiles.
+Para reforzar o equilibrar el
 perfil se anticipan los gramos y la lectura antes → después (diferencia);
 «Añadir» los aplica. También se puede buscar un ingrediente por nombre o familia.
 La selección de un solo componente es provisional. Con 2–12, los gramos se
@@ -117,9 +128,10 @@ ambos modos, sin recomendar otra dosis. El peso disponible acepta coma o punto
 decimal y conserva centésimas de gramo al cambiar entre gramos y kilos.
 El comparador muestra deltas B − A por ingrediente y rasgo (0–5);
 no compara áreas del radar. Picante, ahumado, herbal, cítrico y terroso se
-agrupan aparte de los cinco sabores. El perfil personal pondera por gramos. Las
-fichas públicas y los registros sin pesos presentan dos gráficas cualitativas
-por ingredientes, sin deducir cantidades ni inventar una cata. La coincidencia comercial usa ingredientes compartidos divididos
+agrupan aparte de los cinco sabores. El perfil personal usa la misma estimación
+que «Por peso». Las fichas públicas y los registros sin pesos presentan dos
+gráficas cualitativas por ingredientes, sin deducir cantidades ni inventar una
+cata. La coincidencia comercial usa ingredientes compartidos divididos
 entre la unión de ingredientes (Jaccard), no gramos ni equivalencia sensorial.
 
 La biblioteca, las notas (hasta 20 por mezcla), el borrador y un respaldo

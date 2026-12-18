@@ -104,7 +104,7 @@
   cursor: pointer;
   user-select: none;
 }
-.lab-goals .goal-tick { position: absolute; inset: 0 9px; pointer-events: none; }
+.lab-goals .goal-tick { position: absolute; inset: 0 var(--thumb-radius); pointer-events: none; }
 .lab-goals .goal-tick::before {
   content: ""; position: absolute; left: var(--max); top: calc(50% + 10px);
   border: 4px solid transparent; border-top: none; border-bottom: 6px solid var(--ink);
@@ -155,17 +155,18 @@
 }
 .lab-goals .mix-row input::-webkit-slider-thumb {
   appearance: none;
-  margin-top: -7px;
-  width: 18px;
-  height: 18px;
+  box-sizing: border-box;
+  margin-top: calc(2px - var(--thumb-radius));
+  width: calc(2 * var(--thumb-radius));
+  height: calc(2 * var(--thumb-radius));
   border-radius: 50%;
   border: 3px solid var(--ember);
   background: #fff;
 }
 .lab-goals .mix-row input::-moz-range-thumb {
   box-sizing: border-box;
-  width: 18px;
-  height: 18px;
+  width: calc(2 * var(--thumb-radius));
+  height: calc(2 * var(--thumb-radius));
   border-radius: 50%;
   border: 3px solid var(--ember);
   background: #fff;

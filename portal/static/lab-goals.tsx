@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useRef, useState, type CSSProperties } from "react";
 import { ingredients } from "../data/ingredients";
 import { sliderRange } from "./lab-design";
 import { ingredientContributions } from "./ingredient-contributions";
@@ -23,12 +23,14 @@ const groups = [
   { name: "Picor y aromas", axes: axes.slice(tasteAxes.length) },
 ];
 const number = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
+const thumbRadius = 9;
 
 export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, baseline, suggestions }: Props) {
   const id = useId();
   const [bank, setBank] = useState(0);
   const [active, setActive] = useState<string>();
   const [view, setView] = useState<"weight" | "contributions">();
+  const thumbTap = useRef<{ pointer: number; axis: string; x: number; y: number; target: number } | null>(null);
   const weighted = view ? view === "weight" : priorities.length > 0;
   const byAxis = new Map(actual.map(row => [row.axis, row]));
   const hasMix = actual.some(row => row.score !== null);
@@ -64,7 +66,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
   function hint(key: string) {
     const label = byAxis.get(key)?.label;
     if (blocked(key)) return "Excluido en Restricciones.";
-    if (!chosen(key)) return "Rasgo libre. Mueve la barra para fijar una meta o elige «Evitar» para buscar el mínimo.";
+    if (!chosen(key)) return "Rasgo libre. Mueve la barra para fijar una meta. «Evitar» busca el 0 sin excluir ingredientes.";
     if (key === "ahumado" && options.noHeat && goals[key] > 0) return "«Sin picante» excluye lo que aporta picor. Para dar humo sin picante, puedes ahumar durante la cocción.";
     if (!hasMix) return goals[key] === 0 ? "Intentaremos reducirlo. Un cero no excluye ingredientes." : "Elige dos ingredientes para ver el resultado.";
     if (!range) return "Este lote es muy concentrado. Prueba una base suave.";
@@ -78,15 +80,19 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
         (options.onlySelected ? "Revisa «Solo mis ingredientes»." : suggestions.length
           ? "Revisa las sugerencias o añade otro ingrediente." : "Para subir más, cambia los ingredientes.");
     }
-    if (goals[key] > range.max) return label + ": máximo " + number.format(range.max) + "/5 con esta selección. Para subir más, cambia los ingredientes.";
+    if (goals[key] > range.max) return label + ": máximo individual " + number.format(range.max) + "/5 con esta selección. Para subir más, cambia los ingredientes.";
     if (goals[key] === 0 && key === "picante" && range.min > 0) {
       return "Picante: mínimo " + number.format(range.min) + "/5 con esta selección. Para excluir todo el picante, activa «Sin picante» en Restricciones.";
     }
+    if (goals[key] === 0 && key === "salado" && range.min > 0) {
+      return "Salado: mínimo " + number.format(range.min) + "/5 con esta selección. Para excluir las fuentes de sabor salado, activa «Sin sal» en Restricciones.";
+    }
     if (goals[key] < range.min) return label + ": mínimo " + number.format(range.min) + "/5. Para bajarlo, retira un ingrediente que lo aporta.";
-    return label + ": rango " + limits + " con estos ingredientes. Los demás objetivos también influyen.";
+    return label + ": rango individual " + limits + ". Las demás metas también influyen.";
   }
 
-  return <section className="lab-goals lab-radar" aria-label="Perfil deseado">
+  return <section className="lab-goals lab-radar" aria-label="Perfil deseado"
+    style={{ "--thumb-radius": thumbRadius + "px" } as CSSProperties}>
     {hasMix && <div className="goal-mode" role="group" aria-label="Lectura de las gráficas">
       <button type="button" aria-pressed={!weighted} onClick={() => setView("contributions")}>Por ingrediente</button>
       <button type="button" aria-pressed={weighted} onClick={() => setView("weight")}>Por peso</button>
@@ -98,8 +104,8 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
         <span className="goal-target">Objetivo</span></> : <><span>Objetivo</span><small>Sin mezcla todavía</small></>}
     </div>
     <p id={id + "-help"}>{hasMix
-      ? "Al mover una barra o un eje verás la mezcla por peso (0–5). En «Por ingrediente», el borde solo indica que un ingrediente destaca."
-      : "Mueve una barra o un eje de 0 a 5 para fijar un objetivo."}</p>
+      ? "«Por ingrediente»: el borde indica que un ingrediente destaca. «Por peso»: 5 indica intensidad alta en seco. ▲ = máximo individual."
+      : "Mueve una barra o un eje para fijar tu objetivo: de 0 (evitar) a 5 (intenso en la mezcla seca)."}</p>
     <div className="goal-switch" role="group" aria-label="Elige una gráfica">
       {groups.map(({ name }, i) => <button key={name} type="button" aria-pressed={bank === i}
         aria-controls={id + "-" + i} onClick={() => setBank(i)}>{name}</button>)}
@@ -133,7 +139,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
             return <div className="goal-control" key={axis} role="group" aria-label={label} data-active={focus === axis}>
               <div className="goal-name"><span className="goal-label">{label}</span>
                 {max != null && <span className="goal-reach" data-max={max} id={id + axis}>
-                  Máx. {number.format(max)}</span>}
+                  Máx. {number.format(max)}<span className="sr-only"> para este rasgo por separado</span></span>}
               </div>
               <span className="goal-value" data-free={neutral}>{disabled ? "Excluido" : neutral ? "Libre" : number.format(score)}</span>
               <span className="goal-measured" aria-hidden="true">{reading}</span>
@@ -144,24 +150,49 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                   (initial == null ? "" : `Original ${number.format(initial)} de 5. `) +
                   (value !== null ? `Mezcla por peso ${reading} de 5.` : hasMix ? "Sin dato." : "Sin mezcla todavía.")}
                 style={{ "--goal-fill": position * 20 + "%" } as CSSProperties}
-                onFocus={() => setActive(axis)} onPointerDown={() => setActive(axis)}
-                onPointerUp={event => {
-                  // On a touch screen, tapping the thumb already at the
-                  // desired value can emit neither a change nor a click.
-                  // Don't commit a different free value before a track tap.
-                  if (!neutral || !event.isPrimary || event.button !== 0 || event.pointerType !== "touch") return;
-                  const box = event.currentTarget.getBoundingClientRect();
-                  const thumb = box.left + 10 + (box.width - 20) * position / 5;
-                  if (Math.abs(event.clientX - thumb) <= 10 && event.currentTarget.valueAsNumber === position) {
+                onFocus={() => setActive(axis)}
+                onKeyDown={event => {
+                  // Home/End at an existing endpoint does not fire a native change.
+                  if (neutral && ((event.key === "Home" && position === 0) ||
+                      (event.key === "End" && position === 5))) {
+                    event.preventDefault();
                     adjust(axis, position);
                   }
+                }}
+                onPointerDown={event => {
+                  setActive(axis);
+                  if (!event.isPrimary || event.button !== 0) return;
+                  // Native ranges treat a press anywhere on the thumb as a drag
+                  // anchor. A stationary press should still select the tenth
+                  // under the pointer, not retain the thumb's previous value.
+                  const box = event.currentTarget.getBoundingClientRect();
+                  const travel = box.width - thumbRadius * 2;
+                  const x = event.clientX - box.left - thumbRadius;
+                  const onThumb = travel > 0 && Math.abs(x - position * travel / 5) <= thumbRadius;
+                  thumbTap.current = onThumb ? { pointer: event.pointerId, axis, x: event.clientX, y: event.clientY,
+                    target: Math.max(0, Math.min(50, Math.round(50 * x / travel))) / 10 } : null;
+                }}
+                onPointerMove={event => {
+                  const tap = thumbTap.current;
+                  if (tap?.pointer === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 3)
+                    thumbTap.current = null;
+                }}
+                onPointerCancel={() => { thumbTap.current = null; }}
+                onPointerUp={event => {
+                  const tap = thumbTap.current;
+                  if (tap?.pointer !== event.pointerId || tap.axis !== axis) return;
+                  thumbTap.current = null;
+                  if (neutral || tap.target !== position) adjust(axis, tap.target);
                 }}
                 onClick={event => {
                   // Native ranges do not dispatch a change when the free thumb
                   // is pressed at its current position, including zero.
                   if (neutral && event.currentTarget.valueAsNumber === position) adjust(axis, position);
                 }}
-                onChange={event => adjust(axis, event.currentTarget.valueAsNumber)} />
+                onChange={event => {
+                  thumbTap.current = null;
+                  adjust(axis, event.currentTarget.valueAsNumber);
+                }} />
                 {max != null && <span className="goal-tick" aria-hidden="true"
                   style={{ "--max": max * 20 + "%" } as CSSProperties} />}
               </div>
@@ -191,10 +222,13 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
     </div>
     <details className="goal-help">
       <summary>Cómo leer y ajustar las barras</summary>
-      <p>El área por ingrediente llega a la mitad cuando el aporte es secundario y al borde cuando destaca.
-        En «Por peso», el área roja y la columna Mezcla estiman cada rasgo según los gramos. Los aros marcan tus objetivos.
-        El triángulo indica el máximo con estos ingredientes. Cada máximo se calcula por separado.
-        Puedes pedir varios 5, aunque una mezcla de 100 g no siempre pueda alcanzarlos juntos.</p>
+      <p>«Por ingrediente» muestra si algún ingrediente destaca (borde) o aporta una nota secundaria (mitad).
+        Al ajustar una barra o un eje, pasas a «Por peso»: los aros son tus metas y el área roja es la mezcla estimada.</p>
+      <p>El 5 es una referencia de intensidad en seco, no un porcentaje ni una cata. Importan los gramos y la potencia
+        de cada ingrediente. Un rasgo puede saturarse: duplicar los gramos no duplica su intensidad.
+        Algunos sabores pueden atenuar otros.</p>
+      <p>Varios rasgos pueden llegar a 5 a la vez, pero comparten los mismos 100 g.
+        El máximo de cada uno se estima por separado con los ingredientes elegidos.</p>
       <p>«Fijar» toma el nivel de la mezcla como objetivo. «Quitar» deja el rasgo libre.
         «Evitar» busca el 0 sin excluir ingredientes. Para excluirlos, usa Restricciones.</p>
     </details>

@@ -1,4 +1,5 @@
-import { labGramTotal, sensoryAxes, tasteAxes, validStoredAmounts, weightedProfile, type LabIngredient, type LabIntent } from "./lab-formula.ts";
+import { labGramTotal, sensoryAxes, tasteAxes, validStoredAmounts, type LabIngredient, type LabIntent } from "./lab-formula.ts";
+import { intensityProfile, potency } from "./lab-intensity.ts";
 
 // Keep the five mouth tastes separate: the relative radar must never normalize
 // against pungency or an aroma. Both groups use the same catalog scale for A/B.
@@ -17,7 +18,7 @@ const traits: Record<string, [label: string, note: string]> = {
 };
 
 export function sensoryProfile(items: LabIngredient[], amounts: Record<string, number>) {
-  return weightedProfile(items, amounts, sensoryAxes).map(row => ({
+  return intensityProfile(items, amounts).map(row => ({
     ...row, label: traits[row.axis][0], note: traits[row.axis][1],
     // Remove binary noise at rounding boundaries (e.g. 1.005). The radar
     // still uses the unrounded value; the bars and A/B use the same score.
@@ -53,7 +54,7 @@ export function describeIntent(catalog: (LabIngredient & { nombre: string })[],
   if (adjust.b === null || adjust.a === null) return { summary, changed, detail: "Faltan datos para explicar este rasgo." };
   const shares = mix.weights.map(row => {
     const ingredient = catalog.find(item => item.id === row.id)!;
-    const score = ingredient.perfil_sensorial[adjust.axis] ?? 0;
+    const score = potency(ingredient, adjust.axis);
     const a = row.a / mix.total.a, b = row.b / mix.total.b;
     return { ...row, a, b, family: ingredient.familia, impact: score * (adjust.delta ? Math.abs(b - a) : b) };
   });

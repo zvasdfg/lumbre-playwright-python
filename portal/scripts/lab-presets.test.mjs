@@ -66,7 +66,8 @@ test("both radars can tune each preset without modifying its reference or other 
           assert.equal(labGramTotal(Object.values(mix.amounts)), 100);
           return scores(mix).find(row => row.axis === axis).score;
         });
-        return low < score && score < high;
+        // At a saturated endpoint the only visible direction is down.
+        return low < score && (score < high || (score === 5 && high === 5));
       });
       assert.ok(adjustable.some(r => r.axis === "salado"), preset.title);
       assert.ok(adjustable.some(r => ["picante", "ahumado", "herbal", "citrico"].includes(r.axis)), preset.title);
@@ -140,9 +141,15 @@ test("tuning one recipe note does not drain the salt to chase an unreachable goa
     const smoke = mix => sensoryProfile(mix.ids.map(id => byId.get(id)), mix.amounts)
       .find(row => row.axis === "ahumado").score;
     assert.ok(smoke(both.mix) >= smoke(sweet), preset.title + ": adding a smoke goal lowered smoke");
-    assert.ok(both.suggestions.length > 0, preset.title);
-    assert.ok(both.suggestions[0].next.amounts.sal_kosher > 1, preset.title);
-    assert.equal(labGramTotal(Object.values(both.suggestions[0].next.amounts)), 100);
+    if (preset.recipeId === 108) {
+      assert.equal(both.reached, true);
+      assert.equal(smoke(both.mix), 5);
+      assert.deepEqual(both.suggestions, []);
+    } else {
+      assert.ok(both.suggestions.length > 0, preset.title);
+      assert.ok(both.suggestions[0].next.amounts.sal_kosher > 1, preset.title);
+      assert.equal(labGramTotal(Object.values(both.suggestions[0].next.amounts)), 100);
+    }
     const low = tune(draft.selection, { salado: 0 }).mix;
     assert.ok(low.amounts.sal_kosher < preset.amounts.sal_kosher, preset.title);
   });
