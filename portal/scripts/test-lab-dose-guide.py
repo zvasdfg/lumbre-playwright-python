@@ -76,10 +76,18 @@ def check_guide(browser, width):
     expect(measure).to_have_count(0)
     kitchen.locator("select[name=shellfish]").select_option("otro")
     expect(kitchen).to_contain_text("No usamos la dosis del camarón")
-    measure.click()
-    # The panel focuses the first reading on the next animation frame.
-    # Wait for it before typing so the second reading cannot land in it.
-    expect(field("jarBefore")).to_be_focused()
+    # Move on as soon as the fields mount. A deferred autofocus must not
+    # steal the second reading and concatenate both weights (150148).
+    assert measure.evaluate("""async button => {
+        const panel = button.closest('.lab-kitchen');
+        button.click();
+        await Promise.resolve();
+        const after = panel.querySelector('[name=jarAfter]');
+        const initial = document.activeElement.name;
+        after.focus();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        return [initial, document.activeElement.name];
+    }""") == ["jarBefore", "jarAfter"]
     expect(field("food")).to_have_value("")
     expect(field("jarBefore")).to_have_value("")
     expect(field("target")).to_have_value("1000")

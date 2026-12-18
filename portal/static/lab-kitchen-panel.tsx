@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { ingredients } from "../data/ingredients";
 import { LAB_BATCH_MAX_GRAMS, type LabSelection } from "./lab-formula";
 import { foods } from "./lab-bases";
@@ -40,6 +40,15 @@ export default function LabKitchenPanel({
   selection, heat, food = "", recipeId, step = 1, trial = emptyTrial, onTrialChange, onClose,
 }: KitchenProps) {
   const id = useId();
+  const nextFocus = useRef<"jarBefore" | "blend" | null>(null);
+  const usingJar = Boolean(trial.jar);
+  // Focus on commit, before a fast Tab or tap can move to the next field.
+  useLayoutEffect(() => {
+    const key = nextFocus.current;
+    if (!key) return;
+    nextFocus.current = null;
+    document.getElementById(id + "-" + key)?.focus();
+  }, [id, usingJar, trial.repeat]);
   const { batch, errors, coverage, required, consumedGrams, targetGrams, dish, seafood, seafoodCaution, shellfish, cut, cuts, meat, reference,
     boneIn, cutLabel, edibleGrams, matchesRecipe, guide, grams: total } = kitchenDose(selection, ingredients, trial, food, step, recipeId);
   const label = foods.find(row => row.value === dish)?.label;
@@ -59,8 +68,8 @@ export default function LabKitchenPanel({
   const comparison = repeat ? required : total;
   const manualTrial = trial.jar ? { ...trial, jar: undefined, blend: consumedGrams === null ? "" : String(consumedGrams) } : trial;
   function measureWithJar() {
+    nextFocus.current = "jarBefore";
     onTrialChange({ ...trial, repeat: true, blend: "", jar: trial.jar ?? { jarBefore: "", jarAfter: "" } });
-    requestAnimationFrame(() => document.getElementById(id + "-jarBefore")?.focus());
   }
   const saltControl = <label className="lab-kitchen-salted">
     <input type="checkbox" checked={Boolean(trial.salted)}
@@ -117,8 +126,8 @@ export default function LabKitchenPanel({
             <div className="lab-kitchen-measure">
               <span className="lab-kitchen-consumed" role="status">{consumedGrams !== null && <>Mezcla usada: <strong>{grams(consumedGrams)}</strong></>}</span>
               <button type="button" className="action-red action-neutral" onClick={() => {
+                nextFocus.current = "blend";
                 onTrialChange(manualTrial);
-                requestAnimationFrame(() => document.getElementById(id + "-blend")?.focus());
               }}>Ingresar mezcla usada</button>
             </div>
           </>}
