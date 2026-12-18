@@ -6,6 +6,7 @@ import { sensoryAxes, validAmounts, type LabIngredient, type LabSelection } from
 import { culinaryReview } from "./lab-culinary.ts";
 import { potency } from "./lab-intensity.ts";
 import { sensoryProfile } from "./lab-sensory.ts";
+import { inGoal } from "./lab-goal-status.ts";
 
 type Item = LabIngredient & { nombre: string; compatibilidad?: Record<string, number | null> };
 type Context = BalanceOptions & { priorities: string[]; food: string; trial?: KitchenTrial };
@@ -30,17 +31,33 @@ const supports = ["cebolla_granulada", "ajo_granulado", "paprika_dulce", "ceboll
 // changes the recipe more is not a "preserve the recipe" alternative.
 export function comparePriorities(catalog: Item[], cards: Suggestion[], original: ReturnType<typeof sensoryProfile> | undefined,
   goals: Goals, axes: string[]): Record<string, string> {
-  if (!original || !axes.length || cards.length < 2) return {};
+  if (!axes.length || cards.length < 2) return {};
   const choices = cards.filter(c => c.kind === "target").map(({ id, next }) => {
     const profile = sensoryProfile(catalog.filter(i => next.ids.includes(i.id)), next.amounts);
     let error = 0, drift = 0;
     for (const [n, row] of profile.entries()) {
       if (axes.includes(row.axis)) error += Math.abs((row.score ?? 0) - goals[row.axis]);
-      else drift += ((row.score ?? 0) - (original[n].score ?? 0)) ** 2;
+      else if (original) drift += ((row.score ?? 0) - (original[n].score ?? 0)) ** 2;
     }
-    return { id, error: Math.round(error * 100), drift: Math.sqrt(drift) };
+    const meetsAll = profile.every(row => !axes.includes(row.axis) ||
+      (row.score !== null && inGoal(row.score, goals[row.axis])));
+    return { id, error: Math.round(error * 100), drift: Math.sqrt(drift), meetsAll, profile };
   });
   if (choices.length < 2) return {};
+  // A few hundredths do not make one success better than another. Show
+  // the largest difference in an unrequested note that could affect dinner.
+  if (choices.length === 2 && choices.every(choice => choice.meetsAll)) {
+    const [a, b] = choices;
+    const contrast = a.profile.flatMap(({ axis, label, score }, n) => {
+      const other = b.profile[n].score;
+      if (axes.includes(axis) || score === null || other === null) return [];
+      return [{ label, left: score, right: other, delta: Math.abs(score - other) }];
+    }).sort((x, y) => y.delta - x.delta)[0];
+    if (!contrast || contrast.delta < .1 - 1e-8) return {};
+    const label = "En meta · " + contrast.label + " ";
+    return { [a.id]: label + contrast.left + "/5", [b.id]: label + contrast.right + "/5" };
+  }
+  if (!original) return {};
   const nearest = choices.reduce((a,b) => a.error <= b.error ? a : b);
   const closest = choices.reduce((a,b) => a.drift <= b.drift ? a : b);
   if (nearest.error === closest.error || nearest.drift - closest.drift < .1) return {};
@@ -110,6 +127,29 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
       (preferred && share >= .5 ? .4 : 0) });
   }
   ordinary.forEach(card => consider(card));
+  // One new spice cannot always supply two missing notes. Look one step
+  // ahead, but only offer the combined change if it closes the whole brief.
+  // Both additions stay explicit and reversible; the tray is never mutated.
+  if (axes.length > 1 && before.hits + 1 < axes.length && mix.ids.length <= 10 &&
+      !pool.some(p => p.hits === axes.length) && !needsDilution) {
+    for (const first of ordinary) {
+      if (first.kind !== "target" || !mix.ids.every(id => first.next.ids.includes(id))) continue;
+      const firstFit = assess(catalog, first.next, goals, options);
+      if (firstFit.hits <= before.hits) continue;
+      const followups = designMix(catalog, first.next, goals, { ...options, keepWeights: true });
+      for (const second of followups.suggestions) {
+        const { next } = second;
+        if (second.kind !== "target" || next.amounts[first.id] < minSuggestionGrams ||
+            next.amounts[second.id] < minSuggestionGrams) continue;
+        const final = assess(catalog, next, goals, options);
+        if (final.hits !== axes.length || final.total >= before.total - .1 ||
+            axes.some((k,i) => goals[k] === 0 && final.errors[i] > before.errors[i])) continue;
+        const reason = "Para alcanzar las metas juntas, añade también " +
+          byId.get(second.id)!.nombre + " (" + next.amounts[second.id] + " g).";
+        consider({ id: first.id, kind: "target", next, reason });
+      }
+    }
+  }
   // A pepper-led recipe may hit the numeric heat target before the cook
   // chooses chile. Offer the swap explicitly; never modify on selection.
   if (preferred && currentShare < .5 && !needsDilution) {

@@ -3,7 +3,7 @@ import { ingredients, type Ingredient } from "../data/ingredients";
 import { familyLabel } from "./ingredient-family-presentation";
 import { createLabSearch, sensoryAxes, validAmounts, type LabIntent, type LabSelection } from "./lab-formula";
 import { excludedIngredient, type BalanceOptions } from "./lab-adjust";
-import { recoverExclusion, type SourceFilter, type ExclusionPreview } from "./lab-exclusion";
+import { exclusionGaps, recoverExclusion, type SourceFilter, type ExclusionPreview } from "./lab-exclusion";
 import { foods } from "./lab-bases";
 import { labPreset, labPresets } from "./lab-presets";
 import { recipeDraft } from "./lab-preset-editor";
@@ -12,9 +12,10 @@ import { toBatch } from "./lab-scale";
 import { addToMix, designMix, designStarter, initialGoals, removeFromMix, simplifyMix, sourceShare, withinBlendLimits, type Goals } from "./lab-design";
 import LabGoals from "./lab-goals";
 import LabImpact from "./lab-impact";
+import { inGoal } from "./lab-goal-status";
 import { culinaryReview } from "./lab-culinary";
 import { alternatives, comparePriorities } from "./lab-alternatives";
-import LabReformulation from "./lab-reformulation";
+import LabReformulation, { type ComparisonHandle } from "./lab-reformulation";
 import { emptyTrial, hasFirstUseDose, kitchenDose, suggestionDose, type KitchenTrial } from "./lab-kitchen";
 import LabScalePanel from "./lab-scale-panel";
 import ModalBackdrop from "./modal-backdrop";
@@ -62,9 +63,11 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
   const [undo, setUndo] = useState<Snapshot>();
   const gesture = useRef<{ axis: string; base: Snapshot } | null>(null);
   const plots = useRef<HTMLDivElement>(null);
+  const [focusRequest, setFocusRequest] = useState<{ axis: string }>();
   const output = useRef<HTMLDivElement>(null);
   const suggestions = useRef<HTMLDivElement>(null);
   const confirmation = useRef<HTMLDivElement>(null);
+  const comparison = useRef<ComparisonHandle>(null);
   const applied = useRef(false);
   // The accepted card is removed. Move focus to a stable confirmation
   // instead of leaving the next keystroke at the top of the document.
@@ -97,7 +100,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
   const result = useMemo(() => designMix(ingredients, legacy ? empty : selection, goals,
     { ...options, priorities, heat, keepWeights: true }, food.value),
     [selection, goals, options, priorities, heat, food.value, legacy]);
-  const review = ready ? culinaryReview(ingredients, selection, goals, priorities, food.value, heat) : undefined;
+  const review = ready ? culinaryReview(ingredients, selection, goals, priorities, food.value, heat, baseline) : undefined;
   const canApply = ready && !review?.weak && withinBlendLimits(ingredients, selection, goals, { ...options, priorities, heat });
   const reached = ready && !review?.weak && result.reached;
   const proposed = useMemo(() => alternatives(ingredients, selection, goals,
@@ -109,10 +112,10 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
   const missingSource = ready && heatSource && priorities.includes("picante") && goals.picante > 0 &&
     sourceShare(ids.map(id => catalog.get(id)!), selection, heatSource) < .5;
   const note = proposals.length ? result.guidance ?? result.note : declined
-    ? [result.guidance, "El cambio afectaría demasiado otros sabores para la mejora que aporta. Conserva la mezcla o compara otra base."].filter(Boolean).join(" ")
+    ? [result.guidance, "El cambio afectaría demasiado otros sabores para la mejora que aporta."].filter(Boolean).join(" ")
     : result.note;
   const gaps = actual.filter(row => priorities.includes(row.axis) && row.score !== null &&
-    (goals[row.axis] === 0 ? row.score > 0 : Math.abs(row.score - goals[row.axis]) > .100001))
+    !inGoal(row.score, goals[row.axis]))
     .sort((a, b) => Math.abs(b.score! - goals[b.axis]) - Math.abs(a.score! - goals[a.axis]));
   const displaced = preset && ready && Object.entries(preset.amounts)
     .filter(([id, g]) => amounts[id] > 0 && catalog.get(id)?.familia !== "Sal" && amounts[id] <= g * .6 && g - amounts[id] >= 5)
@@ -139,7 +142,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
   const simpler = ready && simplifyMix(ingredients, selection, goals, { ...options, priorities });
   const simplerDose = simpler ? suggestionDose(selection, simpler.next, ingredients, trial, food.value, step, preset?.recipeId, priorities) : undefined;
   const showGuidance = !legacy && (hasTarget || ids.length > 0);
-  const canCompare = preset && !onlySelected && ready && gaps.length > 0 && priorities.some(k => goals[k] > 0);
+  const canCompare = (preset || !proposals.length) && !onlySelected && ready && gaps.length > 0 && priorities.some(k => goals[k] > 0);
   const showSuggestions = showGuidance && !onlySelected && (ids.length < 12 || proposals.length > 0) && (!simpler || proposals.length > 0);
   // Preview a complete batch without mutating the user's tray. Only explicit
   // acceptance makes it a draft. No automatic counterpoint once a pair exists.
@@ -211,13 +214,22 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
     const next = { ...options, [key]: true };
     const { targets, kept } = restrictedGoals(next);
     const plan = recoverExclusion(ingredients, selection, targets, { ...next, priorities: kept, heat });
-    if (plan === undefined) return;
+    if (!ready) return;
+    const batch = plan ?? filtered(selection, next);
+    const pending = batch && plan !== null ? exclusionGaps(ingredients, batch, targets, kept) : [];
+    const axis = key === "noSalt" ? "salado" : "picante";
+    const compare = canCompare && priorities.includes(axis) && goals[axis] === 0 &&
+      (plan === null || pending.some(r => !(next.noHeat && r.axis === "ahumado")))
+      ? () => comparison.current?.compare(key) : undefined;
+    if (plan === undefined && !pending.length) return;
     const added = plan?.ids.filter(id => !ids.includes(id)) ?? [];
-    const detail = !plan ? "Al excluir no se podrán completar 100 g dentro de los límites recomendados. Podrás seguir editando el lote."
-      : added.length ? "Para completar 100 g, al excluir también añadirás " +
+    const change = plan === null ? "Al excluir no se podrán completar 100 g dentro de los límites recomendados. Podrás seguir editando el lote."
+      : !plan ? "" : added.length ? "Para completar 100 g, al excluir también añadirás " +
         added.map(id => catalog.get(id)!.nombre + " (" + grams.format(plan.amounts[id]) + " g)").join(", ") + "."
       : "Se ajustarán los gramos de los ingredientes restantes para respetar sus límites.";
-    return { detail, apply: () => configure(next, plan ?? undefined) };
+    const effect = pending.map(r => r.label + " quedará en " + grams.format(r.score) +
+      " (meta " + grams.format(targets[r.axis]) + ").").join(" ");
+    return { detail: [change, effect].filter(Boolean).join(" "), apply: () => configure(next, plan ?? undefined), compare };
   }
 
   function configure(next: BalanceOptions, recovery?: LabSelection) {
@@ -320,7 +332,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
           onPointerCancel={() => { gesture.current = null; }}
           onKeyUp={() => { gesture.current = null; }}
           onBlur={() => { gesture.current = null; }}>
-          <LabGoals goals={goals} actual={actual} baseline={baseline} priorities={priorities} onChange={move}
+          <LabGoals goals={goals} actual={actual} baseline={baseline} priorities={priorities} onChange={move} focusRequest={focusRequest}
             previewExclusion={previewExclusion}
             onExclude={(axis, enabled) => configure({ ...options, ...(axis === "salado" ? { noSalt: enabled } : { noHeat: enabled }) })}
             onHeatSource={source => commit(selection, { ...current, heatSource: source })}
@@ -407,22 +419,31 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
                   (simplerDose ? " " + simplerDose.text : ""));
               }}>Aplicar sin {simpler.item.nombre}</button>
           </details>}
-          {showGuidance && (showSuggestions || result.note || reached || canCompare || (gaps.length > 0 && priorities.length > 1)) && <div className="design-suggestions" tabIndex={-1} ref={suggestions}
+          {showGuidance && (showSuggestions || result.note || reached || gaps.length > 0) && <div className="design-suggestions" tabIndex={-1} ref={suggestions}
             role="region" aria-label="Sugerencias">
             {reached && <p className="design-reached" role="status"><strong>Tu mezcla ya está en la meta.</strong>{" "}
-              Margen de 0.1 sobre 5. Puedes guardarla, {canEstimate ? "calcular la dosis" : "probar una porción"} o seguir ajustando.</p>}
+              Margen de 0.1 sobre 5; el cero debe ser exacto. Puedes guardarla, {canEstimate ? "calcular la dosis" : "probar una porción"} o seguir ajustando.</p>}
             {showSuggestions && (!reached || proposals.length > 0) &&
               <h4>{starter ? "Sugerencias individuales" : reached ? "Contraste opcional" : "Sugerencias"}</h4>}
-            {!reached && gaps.length > 0 && priorities.length > 1 && <div className="design-next">
+            {!reached && gaps.length > 0 && (priorities.length > 1 || !proposals.length) && <div className="design-next">
               <strong>{gaps.length === 1 ? "Meta pendiente" : gaps.length + " metas pendientes"} · </strong>
               {gaps[0].label} {grams.format(gaps[0].score!)} (meta {grams.format(goals[gaps[0].axis])}).
-              {" "}Los máximos individuales no siempre caben juntos en 100 g. «Quitar» deja libre una meta secundaria.
+              {priorities.length > 1 && " Los máximos individuales no siempre caben juntos en 100 g. «Quitar» deja libre una meta secundaria."}
               {gaps.length > 1 && <details>
                 <summary>Ver las demás metas pendientes</summary>
                 {gaps.slice(1).map(r => <div key={r.axis}>{r.label} {grams.format(r.score!)} (meta {grams.format(goals[r.axis])})</div>)}
               </details>}
+              {!proposals.length && !simpler && <div>
+                {onlySelected ? "«Solo mis ingredientes» limita las opciones. " : "Sin sugerencias individuales para este lote. "}
+                Puedes conservar la mezcla o ajustar la barra.
+                {" "}
+                <button className="design-link" type="button" onClick={() => setFocusRequest({ axis: gaps[0].axis })}>
+                  Ajustar {gaps[0].label} ↑
+                </button>
+              </div>}
             </div>}
-            {missingSource && <p className="design-warning">El picor de este lote aún no proviene principalmente de {heatSource}.
+            {missingSource && <p className="design-warning">{reached && <strong>Intensidad lograda, fuente pendiente. </strong>}
+              El picor de este lote aún no proviene principalmente de {heatSource}.
               {" "}La preferencia orienta las sugerencias sin cambiar la fórmula.</p>}
             {!starter && note && <p className="design-warning">{note}
               {ready && priorities.includes("terroso") && goals.terroso === 0 && goals.ahumado > 0 && <strong> Terroso en la mezcla: {actual.find(a => a.axis === "terroso")?.score ?? "sin dato"}/5.</strong>}
@@ -431,7 +452,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
               {proposals.map(({ id, reason, next, kind }) => {
                 const item = catalog.get(id)!;
                 const dose = suggestionDose(selection, next, ingredients, trial, food.value, step, preset?.recipeId, priorities);
-                const caution = next.ids.length >= 2 && culinaryReview(ingredients, next, goals, priorities, food.value, heat).caution;
+                const caution = next.ids.length >= 2 && culinaryReview(ingredients, next, goals, priorities, food.value, heat, baseline).caution;
                 return <div className="design-suggestion" data-ingredient-id={id} key={id}>
                   {art(item)}
                   <div><strong>{item.nombre}{next.ids.length > 1 ? " · " + grams.format(next.amounts[id]) + " g" : ""}</strong>
@@ -446,15 +467,23 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
                     onClick={() => add(id, next, dose?.text)}>{ready ? "Aplicar cambio" : "Añadir"}</button>
                 </div>;
               })}
-              {!reached && !proposals.length && !simpler && !note && !canCompare && <p>{result.minorOnly
+              {!reached && !gaps.length && !proposals.length && !simpler && !note && !canCompare && <p>{result.minorOnly
                 ? "No hay un cambio que justifique añadir otro ingrediente. Puedes conservar tu mezcla o ajustar las barras."
                 : preset && !freeBase && hasTarget && ready ? "Para dar más margen a las proporciones, desmarca «Conservar la sazón base»."
                 : "No hay otra sugerencia compatible. Puedes cambiar las restricciones o buscar un ingrediente."}</p>}
             </>}
-            {canCompare && <LabReformulation key={JSON.stringify([selection, current, heat, trial])}
+            {canCompare && <LabReformulation ref={comparison} key={JSON.stringify([selection, current, heat, trial])}
               selection={selection} goals={goals} options={{ ...options, priorities, heat, trial }} trial={trial}
-              accept={(next, doseText) => {
+              accept={(next, doseText, filter) => {
                 applied.current = true;
+                if (filter) {
+                  const prefs = { ...options, [filter]: true, freeBase: true };
+                  const { targets, kept } = restrictedGoals(prefs);
+                  commit(next, { ...current, ...prefs, targets, priorities: kept,
+                    axis: current.axis && kept.includes(current.axis) ? current.axis : kept.at(-1) },
+                    "Fórmula aplicada " + (filter === "noSalt" ? "sin sal." : "sin picante.") + (doseText ? " " + doseText : ""));
+                  return;
+                }
                 commit(next, { ...current, freeBase: true }, "Reformulación aplicada. Conservamos tus metas y restricciones." +
                   (doseText ? " " + doseText : ""));
               }} />}

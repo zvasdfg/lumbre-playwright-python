@@ -88,7 +88,7 @@
 .design-starter strong { white-space: nowrap; }
 .design-starter button { width: 100%; }
 .design-reformulate { border-top: 1px solid var(--ink); margin-top: 12px; padding-block: 8px; }
-.design-reformulate button { width: 100%; }
+.design-reformulate button { width: 100%; scroll-margin-top: calc(var(--portal-header-offset, 82px) + 8px); }
 .design-reformulate table { width: 100%; font-size: 13px; border-collapse: collapse; margin-block: 12px; }
 .design-reformulate :is(th, td) { border-bottom: 1px solid var(--line); padding: 5px 2px; text-align: right; }
 .design-reformulate th:first-child { text-align: left; overflow-wrap: anywhere; }

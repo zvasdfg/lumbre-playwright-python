@@ -1,5 +1,6 @@
 import { ingredients } from "../data/ingredients";
 import { minSuggestionGrams } from "./lab-design";
+import { goalImpact } from "./lab-goal-status";
 import type { LabSelection } from "./lab-formula";
 import { compareLabMixes, sensoryProfile } from "./lab-sensory";
 import type { suggestionDose } from "./lab-kitchen";
@@ -36,15 +37,12 @@ export default function LabImpact({ current, next, goals, active, dose }: Props)
   const changes = profile.flatMap(({ axis, label, a, b }) => {
     if (b === null) return [];
     const goal = active.includes(axis) ? goals[axis] : undefined;
-    const residual = goal === 0 && b > 0;
+    const impact = goalImpact(a, b, goal);
+    const { residual } = impact;
     if ((a === b && !residual) || (a === null && b === 0 && goal === undefined)) return [];
-    const gain = goal === undefined || a === null ? 0 :
-      Math.round(100 * (Math.abs(a - goal) - Math.abs(b - goal)));
-    const caption = gain < 0 ? (gain > -10 && !residual ? "Cambio leve" : "Se aleja") : gain > 0 ? (b === goal ? "Meta lograda" : "Se acerca") :
-      residual ? "Aún presente" : a === null ? "" : b > a ? "Sube" : "Baja";
     const delta = a === null ? 0 : Math.round((b - a) * 100) / 100;
     const reading = a === null || !delta ? fmt(b) : fmt(a) + " → " + fmt(b) + " (" + (delta > 0 ? "+" : "") + fmt(delta) + ")";
-    return [{ axis, label, caption, reading, after: b, gain, residual, goal, magnitude: Math.abs(b - (a ?? 0)) }];
+    return [{ axis, label, ...impact, reading, after: b, goal, magnitude: Math.abs(b - (a ?? 0)) }];
   }).sort((x, y) => Number(y.residual) - Number(x.residual) ||
     Number(y.goal !== undefined) - Number(x.goal !== undefined) || y.magnitude - x.magnitude);
 
@@ -64,7 +62,7 @@ export default function LabImpact({ current, next, goals, active, dose }: Props)
   const lines = weights.map(({ name, amount }) =>
     <div key={name}><span>{name}</span><span>{amount}</span></div>);
   const score = (row: typeof changes[number]) =>
-    <div key={row.axis} className={row.gain <= -10 || row.residual ? "impact-caution" : undefined}>
+    <div key={row.axis} className={row.caution ? "impact-caution" : undefined}>
       <span>{row.caption && row.caption + " · "}{row.label}{row.goal !== undefined && " (meta " + fmt(row.goal) + ")"}</span>
       <span className="impact-projection" data-rasgo={row.axis} data-after={row.after}>{row.reading}</span>
     </div>;

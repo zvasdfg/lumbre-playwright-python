@@ -7,12 +7,14 @@ import type { ExclusionPreview, SourceFilter } from "./lab-exclusion";
 import { type LabSelection, tasteAxes } from "./lab-formula";
 import LabLiveRadar from "./lab-live-radar";
 import { sensoryProfile } from "./lab-sensory";
+import { inGoal } from "./lab-goal-status";
 import "./lab-goals.css";
 
 type Profile = ReturnType<typeof sensoryProfile>;
 type Goals = Record<string, number>;
 type Props = {
   goals: Goals; actual: Profile; baseline?: Profile; priorities: string[]; lastAxis?: string;
+  focusRequest?: { axis: string };
   selection: LabSelection; options: BalanceOptions;
   suggestions: { id: string; next: LabSelection }[];
   onChange: (axis: string, value: number | null) => void;
@@ -29,11 +31,27 @@ const groups = [
 const number = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
 const thumbRadius = 9;
 
-export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, onExclude, previewExclusion, onHeatSource, baseline, suggestions }: Props) {
+export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, onExclude, previewExclusion, onHeatSource, baseline, suggestions, focusRequest }: Props) {
   const id = useId();
   const [bank, setBank] = useState(0);
   const [active, setActive] = useState<string>();
   const [view, setView] = useState<"weight" | "contributions">();
+  const banks = useRef<HTMLDivElement>(null);
+  // On narrow screens the pending target may be in the hidden radar.
+  // Reveal its bank before focusing, without changing a single target.
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    const index = groups.findIndex(g => g.axes.some(a => a.axis === focusRequest.axis));
+    if (index === -1) return;
+    setBank(index);
+    setView("weight");
+    const frame = requestAnimationFrame(() => {
+      const input = banks.current?.querySelector<HTMLInputElement>('[data-axis="' + focusRequest.axis + '"] input');
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRequest]);
   const thumbTap = useRef<{ pointer: number; axis: string; x: number; y: number; target: number } | null>(null);
   // Releasing an exclusion removes its button. Keep keyboard users on that axis.
   const released = useRef<HTMLInputElement | null>(null);
@@ -61,7 +79,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
   function preview(axis: string) {
     if (!chosen(axis) || blocked(axis)) return;
     const measured = byAxis.get(axis)?.score;
-    if (measured == null || Math.abs(measured - goals[axis]) < .05) return;
+    if (measured == null || inGoal(measured, goals[axis])) return;
     const best = suggestions.flatMap(({ id, next }) => {
       const score = sensoryProfile(ingredients.filter(item => next.ids.includes(item.id)),
         next.amounts).find(row => row.axis === axis)?.score;
@@ -81,6 +99,10 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
     if (!hasMix) return goals[key] === 0 ? "Intentaremos reducirlo. Un cero no excluye ingredientes." : "Elige dos ingredientes para ver el resultado.";
     if (!range) return "Este lote es muy concentrado. Prueba una base suave.";
     const measured = byAxis.get(key)?.score;
+    if (measured != null && inGoal(measured, goals[key])) {
+      return label + ": en meta (" + number.format(measured) + "/5). " +
+        (goals[key] === 0 ? "Sin aporte estimado." : "Margen de 0.1 sobre 5.");
+    }
     if (measured != null && (measured > range.max || measured < range.min)) {
       return label + ": tu fórmula supera el rango recomendado de " + number.format(range.min) + "–" + number.format(range.max) + ". Al ajustar, se redistribuyen los 100 g.";
     }
@@ -119,7 +141,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
       {groups.map(({ name }, i) => <button key={name} type="button" aria-pressed={bank === i}
         aria-controls={id + "-" + i} onClick={() => setBank(i)}>{name}</button>)}
     </div>
-    <div className="goal-banks">
+    <div className="goal-banks" ref={banks}>
       {groups.map(({ name, axes }, i) => {
         // Keep the same axis order on both traces even with an empty or partial catalog.
         const mix = axes.map(row => byAxis.get(row.axis) ?? row);
@@ -143,7 +165,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
             const source = axis === "salado" ? "sal" : "picante";
             const affected = restriction && !disabled ? ingredients.filter(item =>
               selection.ids.includes(item.id) && excludedIngredient(item, { noSalt: axis === "salado", noHeat: axis === "picante" })) : [];
-            const plan = affected.length ? previewExclusion(axis === "salado" ? "noSalt" : "noHeat") : undefined;
+            const plan = restriction && !disabled ? previewExclusion(axis === "salado" ? "noSalt" : "noHeat") : undefined;
             const initial = base?.[index].score;
             const max = ranges.get(axis)?.max;
             const min = ranges.get(axis)?.min;
@@ -259,6 +281,8 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                     if (plan) plan.apply();
                     else onExclude(restriction, !disabled);
                   }}>{disabled ? "Permitir" : "Excluir"} fuentes de {source}</button>
+                {plan?.compare && <button type="button" className="goal-action" onClick={plan.compare}>
+                  Comparar otra base sin {source}</button>}
               </div>}
             </div>;
           })}

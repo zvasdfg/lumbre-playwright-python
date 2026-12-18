@@ -7,6 +7,7 @@ import { labPreset, labPresets } from "./lab-presets.ts";
 import { foods } from "./lab-bases.ts";
 import { hasFirstUseDose } from "./lab-kitchen.ts";
 import { culinaryReview } from "./lab-culinary.ts";
+import { inGoal } from "./lab-goal-status.ts";
 
 type Item = LabIngredient & { nombre: string; compatibilidad?: Record<string, number | null> };
 export type Goals = Record<string, number>;
@@ -319,10 +320,10 @@ export function addToMix(catalog: Item[], base: LabSelection, id: string, option
 // Descend the squared distance to explicit targets only. Each move
 // transfers whole scale ticks between two *accepted* ingredients. Compute the
 // nearest improving transfer analytically instead of looping over 10,000 ticks.
-type FitOptions = { previous?: LabSelection; enforce?: boolean; recipe?: boolean; beforeAddition?: LabSelection;
+type FitOptions = { previous?: LabSelection; enforce?: boolean; recipe?: boolean; beforeAddition?: LabSelection; character?: boolean;
   emphasis?: { axes: string[]; weight: number } };
 function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rules: Bounds, axes: string[],
-  { previous, enforce, recipe, beforeAddition, emphasis }: FitOptions): LabSelection {
+  { previous, enforce, recipe, beforeAddition, emphasis, character }: FitOptions): LabSelection {
   if (items.length < 2 || !items.every(usable)) return base;
   const ticks = 100 / step;
   const weights = items.map(item => Math.round(base.amounts[item.id] / step));
@@ -511,6 +512,64 @@ function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rule
       transfer(from, to, amount);
     }
   }
+  // Among feasible multi-axis fits, keep the recipe's unrequested notes.
+  // Work in actual displayed intensities (including saturation and masking),
+  // never by normalizing the chart. Try bounded transfers towards the recipe,
+  // not every tick of a 0.01 g scale. No new ingredients or changed targets.
+  if (character && axes.length > 1 && axes.length < sensoryAxes.length && prior) {
+    const free = sensoryAxes.filter(k => !axes.includes(k));
+    const keys = [...axes, ...free];
+    const spice = items.map(i => keys.map(k => potency(i, k)));
+    const masks = items.map(i => masking(i, "amargo"));
+    const level = (w: number[], k: number) => {
+      let signal = 0, divisor = ticks;
+      for (let i = 0; i < w.length; i++) {
+        signal += w[i] * spice[i][k];
+        if (keys[k] === "amargo") divisor += w[i] * masks[i];
+      }
+      return intensity(signal / divisor);
+    };
+    const baseline = keys.map((_, k) => level(prior, k));
+    const starting = axes.map((_, k) => Math.abs(level(weights, k) - goals[axes[k]]));
+    const cost = () => {
+      let value = 0;
+      for (let k = 0; k < keys.length; k++) {
+        const score = level(weights, k);
+        if (k < axes.length) {
+          const gap = Math.abs(score - goals[keys[k]]);
+          const hit = inGoal(Math.round(Number((score * 100).toPrecision(13))) / 100, goals[keys[k]]);
+          if (!hit && gap > starting[k] + 1e-9) return Infinity;
+          // Prefer a simultaneous hit over gaining hundredths on one axis.
+          value += 20 * gap ** 2 + (hit ? 0 : 2);
+        } else {
+          const drift = Math.abs(score - baseline[k]);
+          value += drift ** 2 + 3 * Math.max(0, drift - 1) ** 2;
+        }
+      }
+      return value;
+    };
+    let current = cost();
+    for (let pass = 0; pass < 6; pass++) {
+      let best = current, from = -1, to = -1, amount = 0;
+      for (let i = 0; i < items.length; i++) for (let j = 0; j < items.length; j++) {
+        if (i === j) continue;
+        const room = available(i, j);
+        if (room < 1) continue;
+        const moves = new Set([1, Math.round(1 / step), Math.round(3 / step),
+          weights[i] - prior[i], prior[j] - weights[j], room]);
+        for (const n of moves) {
+          if (n <= 0 || n > room) continue;
+          weights[i] -= n; weights[j] += n;
+          const next = cost();
+          weights[i] += n; weights[j] -= n;
+          if (next < best - 1e-8) { best = next; from = i; to = j; amount = n; }
+        }
+      }
+      if (from < 0) break;
+      transfer(from, to, amount);
+      current = best;
+    }
+  }
   return { ids: base.ids, amounts: Object.fromEntries(items.map(({ id }, i) => [id, weights[i] / (1 / step)])) };
 }
 
@@ -567,6 +626,12 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
   }
   if (!saltId || axes.includes("salado") && goals.salado < 3) {
     seeds.push({ ajo_granulado: 20, paprika_dulce: 26, cebolla_granulada: 21, perejil_seco: 15 });
+    // A salt-free seafood blend can run out of room under the combined
+    // allium and chile caps. Coriander gives the acidifier a mild carrier
+    // without relying on a large dose of lemon peel or another hot chile.
+    if (food === "pescado" || food === "mariscos") {
+      seeds.push({ paprika_dulce: 20, cebolla_granulada: 24, ajo_granulado: 16, perejil_seco: 15, semilla_cilantro: 17 });
+    }
   }
   if (options.noHeat || options.noSalt || options.banned?.length || (axes.includes("salado") && goals.salado === 0)) {
     seeds.push({ sal_kosher: 30, paprika_dulce: 22, cebolla_tostada: 20, cascara_limon: 14, perejil_seco: 14 });
@@ -614,7 +679,7 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
     const mix = fit(items, seedBatch, goals, step, limits, axes, { previous: seedBatch, recipe: true });
     if (concentrated(items, mix, limits) || items.some(item => mix.amounts[item.id] < limits.min(item))) continue;
     const after = readings(items, mix);
-    const reached = axes.every(k => goals[k] === 0 ? after[k] === 0 : Math.abs(after[k] - goals[k]) <= .100001);
+    const reached = axes.every(k => inGoal(after[k], goals[k]));
     if (best?.reached && !reached) continue;
     const review = culinaryReview(items, mix, goals, axes, food, options.heat);
     if (review.weak) continue;
@@ -664,7 +729,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     goalRange(items, accepted, "amargo", wanted, options);
   const fitGoals = bitter && wanted.amargo < bitter.min ? { ...wanted, amargo: bitter.min } : wanted;
   const mix = options.keepWeights ? accepted : fit(items, accepted, fitGoals, step, rules, fittingAxes,
-    { previous: reference, recipe: !!reference, enforce: !!options.priorities });
+    { previous: reference, recipe: !!reference, enforce: !!options.priorities, character: !options.freeBase });
   const actual = readings(items, mix);
   const suggestions: Suggestion[] = [];
   let skippedMinor = false;
@@ -687,7 +752,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
   const needsBase = concentrated(items, accepted, rules) || concentrated(items, mix, rules);
   const needsAroma = items.length >= 2 && culinaryReview(items, mix, wanted, axes, food ?? "", options.heat).weak;
   const reached = !!options.priorities?.length && !needsBase && !needsAroma && items.length >= 2 &&
-    axes.every(k => wanted[k] === 0 ? actual[k] === 0 : Math.abs(actual[k] - wanted[k]) <= .100001);
+    axes.every(k => inGoal(actual[k], wanted[k]));
   // A free slider is not an instruction to minimize a flavor. Only protect
   // explicit reductions, comparing the entire proposed batch with the tray.
   // Legacy calls supply a rounded baseline rather than a list of active
@@ -739,7 +804,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
       return Math.max(floor, Math.min(proposed.max(candidate), Math.ceil(.6 * grams), grams));
     } };
     const solve = (emphasis?: FitOptions["emphasis"]) => fit(combined, added, wanted, step, proposalRules, fittingAxes,
-      { previous: reference ?? mix, recipe: !!reference, beforeAddition: mix, emphasis });
+      { previous: reference ?? mix, recipe: !!reference, beforeAddition: mix, emphasis, character: !!reference && !options.freeBase });
     let next = solve();
     if (options.priorities && fittingAxes.length > 1 && key && !needsBase && items.length >= 2) {
       // A least-squares optimum can spend an already achieved note to improve
@@ -863,14 +928,14 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
     // of filling the jar with an unrelated herb, sugar or sweet paprika.
     const reduceOnly = compareBatches && !needs.length && reductions.length > 0;
     if (reduceOnly && !suggestions.length) {
-      const axis = reductions.find(k => actual[k] - wanted[k] >= minGoalGain);
+      const axis = reductions.find(k => !inGoal(actual[k], wanted[k]));
       if (axis) {
-        const share = (item: Item) => potency(item, axis) * (preset?.amounts[item.id] ?? mix.amounts[item.id]);
+        const share = (item: Item) => potency(item, axis) * mix.amounts[item.id];
         const source = [...items].sort((a, b) => share(b) - share(a))[0];
         fallback = axis === "picante" && wanted[axis] === 0
           ? "Para eliminar el picor, activa «Sin picante» en Restricciones. Se retirarán los ingredientes que lo aportan."
-          : "Para reducir " + targets[axis][0] + ", revisa primero la cantidad de " + source.nombre +
-            ". Otros ingredientes también pueden aportar ese matiz.";
+          : "El ingrediente que más influye en " + targets[axis][0] + " es " + source.nombre +
+            ". Los gramos se reparten automáticamente al mover las barras.";
       }
     }
     if (!needsBase && !reduceOnly && (intense || items.length < 2 || !suggestions.length)) {

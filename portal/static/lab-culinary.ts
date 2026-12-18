@@ -6,7 +6,7 @@ type Review = { penalty: number; weak: boolean; dominant?: string; caution?: str
 // Editorial checks for comparing dry batches, not taste measurements or
 // application doses. Never promote a background note to a primary source.
 export function culinaryReview(items: LabIngredient[], selection: LabSelection, goals: Record<string, number>,
-  axes: string[], food: string, heat?: string): Review {
+  axes: string[], food: string, heat?: string, baseline?: ReturnType<typeof sensoryProfile>): Review {
   const { ids, amounts } = selection;
   const batch = items.filter(item => ids.includes(item.id));
   if (!validAmounts(ids, amounts, "g") || batch.length !== ids.length) {
@@ -61,7 +61,11 @@ export function culinaryReview(items: LabIngredient[], selection: LabSelection, 
       review.penalty += Math.max(0, score - Math.max(3, high + .5)) ** 2;
       if (score >= 4 && score >= high + 1 && !review.dominant) {
         review.dominant = axis;
-        flag(2, label + " llega a " + score + "/5 sin pedirlo y podría dominar la mezcla. Prueba una porción antes de usarla.");
+        const initial = baseline?.find(row => row.axis === axis)?.score;
+        const message = initial == null ? label + " está en " + score + "/5"
+          : initial === score ? label + " se mantiene en " + score + "/5, como en la receta original,"
+          : label + (initial < score ? " sube" : " baja") + " de " + initial + " a " + score + "/5 frente a la receta original";
+        flag(2, message + " y podría dominar la mezcla. Prueba una porción antes de usarla.");
       }
     }
   }
