@@ -9,6 +9,7 @@ import { labSteps, fitsScale } from "../static/lab-scale.ts";
 import { validAmounts } from "../static/lab-formula.ts";
 import { sensoryProfile } from "../static/lab-sensory.ts";
 import { excludedIngredient } from "../static/lab-adjust.ts";
+import { compareExclusion, exclusionGaps, recoverExclusion } from "../static/lab-exclusion.ts";
 
 const dir = new URL("../data/ingredientes/", import.meta.url);
 const catalog = readdirSync(dir).filter(f => f.endsWith(".json"))
@@ -81,6 +82,51 @@ test("Zero, exclusions and only-selected mode survive both paths", () => {
   assert.ok(ribs.cards.every(c => c.next.amounts.paprika_ahumada && c.id !== "perejil_seco"));
 });
 
+test("Exclusion fits remaining goals even when a proportional batch already passes ingredient limits", () => {
+  const amounts = { sal_kosher: 5, paprika_ahumada: 18, chile_guajillo: 23, ajo_granulado: 15, cebolla_tostada: 14, paprika_dulce: 25 };
+  const mix = { ids: Object.keys(amounts), amounts };
+  const goals = { salado: 0, ahumado: 3 };
+  const options = { recipeId: 112, food: "pollo", heat: "indirecto", noSalt: true, priorities: ["ahumado"], onlySelected: true };
+  for (const step of labSteps) {
+    const next = recoverExclusion(catalog, mix, goals, { ...options, step });
+    assert.deepEqual(next.ids, mix.ids.slice(1));
+    assert.ok(fitsScale(next, step));
+    assert.deepEqual(exclusionGaps(catalog, next, goals, Object.keys(goals)), []);
+  }
+});
+
+test("R045: a better base is available explicitly, without replacing the ordinary exclusion or mutating the recipe", () => {
+  for (const [recipeId, goals, amounts] of [
+    [103, { salado: 0, ahumado: 3 }, { ajo_granulado: 30, pimienta_negra: 25, oregano_mexicano: 15, paprika_ahumada: 30 }],
+    [110, { salado: 0, dulce: 3 }, { azucar_morena: 11, chile_ancho: 34, chile_guajillo: 5, mostaza_polvo: 20, ajo_granulado: 30 }],
+    [112, { salado: 0, ahumado: 3 }, { sal_kosher: 12, paprika_ahumada: 18, chile_guajillo: 25, ajo_granulado: 30, oregano_mexicano: 15 }],
+    [108, { dulce: 3, picante: 0 }, { sal_kosher: 38, azucar_morena: 12, paprika_ahumada: 35, chile_ancho: 6, ajo_granulado: 9 }],
+  ]) for (const step of labSteps) {
+    const mix = { ids: Object.keys(amounts), amounts };
+    const { food, heat } = labPreset(recipeId);
+    const key = goals.salado === 0 ? "noSalt" : "noHeat";
+    const options = { recipeId, food, heat, priorities: Object.keys(goals), step, banned: ["levadura_nutricional"] };
+    const original = structuredClone({ mix, goals, options });
+    const comparison = compareExclusion(catalog, mix, goals, options, key);
+    assert.deepEqual({ mix, goals, options }, original);
+    assert.equal(comparison.hits, 2);
+    assert.ok(fitsScale(comparison.next, step));
+    assert.deepEqual(profile(comparison.next), comparison.scores);
+    const active = { ...options, [key]: true, freeBase: true, priorities: options.priorities.filter(k => goals[k] !== 0) };
+    assert.ok(withinBlendLimits(catalog, comparison.next, goals, active));
+    assert.ok(designMix(catalog, comparison.next, goals, { ...active, keepWeights: true }).reached);
+    assert.equal(compareExclusion(catalog, mix, goals, { ...options, onlySelected: true }, key), undefined);
+  }
+});
+
+test("Do not offer another base when removing heat already meets the remaining target", () => {
+  const amounts = { sal_kosher: 51, paprika_ahumada: 22, ajo_granulado: 15, shiitake_seco: 12 };
+  const mix = { ids: Object.keys(amounts), amounts };
+  const goals = { picante: 0, umami: 4 };
+  const options = { recipeId: 106, food: "res", heat: "indirecto", step: 1, priorities: Object.keys(goals) };
+  assert.equal(compareExclusion(catalog, mix, goals, options, "noHeat"), undefined);
+});
+
 test("Conflicting extremes: compare, don't promise a perfect score or add brown sugar on direct heat", () => {
   const targets = { dulce: 5, picante: 5, salado: 5, ahumado: 5, acido: 0, amargo: 0, umami: 0,
     herbal: 0, citrico: 0, terroso: 0 };
@@ -96,6 +142,38 @@ test("A small gain in bitterness must not turn a hamburger rub into a citrus rub
     for (const card of cards) {
       assert.ok(profile(card.next).citrico - profile(mix).citrico < 1.5);
     }
+  }
+});
+
+test("A single reversible offer can cover both missing notes without changing the original tray", () => {
+  const goals = { ahumado: 2, acido: 2 };
+  for (const step of labSteps) {
+    const { mix, cards } = preview(109, goals, { step });
+    const { next, reason } = cards[0];
+    const added = next.ids.filter(id => !mix.ids.includes(id));
+    assert.equal(added.length, 2);
+    assert.ok(added.includes("paprika_ahumada"));
+    assert.ok(added.some(id => ["sumac", "limon_negro"].includes(id)));
+    assert.ok(reason.includes(catalog.find(i => i.id === added[1]).nombre));
+    assert.ok(reason.includes(next.amounts[added[1]] + " g"));
+    for (const axis in goals) assert.ok(Math.abs(profile(next)[axis] - goals[axis]) <= .100001);
+    assert.ok(hasFirstUseDose(next, catalog, "cerdo"));
+    const blocked = preview(109, goals, { step, banned: ["sumac", "limon_negro"] });
+    assert.ok(blocked.cards.every(c => !c.next.amounts.sumac && !c.next.amounts.limon_negro));
+    assert.deepEqual(preview(109, goals, { step, onlySelected: true }).cards, []);
+  }
+});
+
+test("Chicken: preserve the recipe's herb note while adding citrus and tuning smoke", () => {
+  const goals = { ahumado: 3, citrico: 2 };
+  const amounts = labPreset(112).amounts;
+  const original = profile({ ids: Object.keys(amounts), amounts });
+  for (const step of labSteps) {
+    const { cards } = preview(112, goals, { step });
+    assert.ok(cards.length);
+    const after = profile(cards[0].next);
+    assert.ok(Math.abs(after.herbal - original.herbal) < .5);
+    for (const axis in goals) assert.ok(Math.abs(after[axis] - goals[axis]) <= .100001);
   }
 });
 

@@ -96,11 +96,17 @@ Para reforzar o equilibrar el
 perfil se anticipan los gramos y la lectura antes → después (diferencia);
 «Aplicar cambio» confirma la propuesta completa. Una preferencia de chile o
 pimienta orienta las sugerencias sin cambiar la fórmula ni actuar como veto.
-Si hace falta otro ingrediente para una segunda meta, la misma tarjeta explica
-ambos cambios. Se penalizan las desviaciones en sabores no pedidos; para
+Cuando una incorporación deja otra meta pendiente, se evalúa un segundo
+ingrediente compatible. La propuesta conjunta muestra ambos cambios antes
+de aceptarlos. Las tarjetas, barras y confirmación usan el mismo margen
+(±0.1 sobre 5; para un cero se exige 0.00). El ajuste de varias metas
+busca conservar los rasgos libres de la receta dentro de los límites del lote.
+Los avisos distinguen una nota ya dominante de una que sube con el cambio. Para
 acidez se priorizan sumac y limón negro sobre el aroma de la cáscara.
+Si no queda una sugerencia viable se puede volver a la barra pendiente.
 «Comparar desde cero» conserva el vínculo y los límites de la receta al
-liberar la base. También se puede buscar un ingrediente por nombre o familia.
+liberar la base y también está disponible sin receta cuando faltan propuestas.
+También se puede buscar un ingrediente por nombre o familia.
 La selección de un solo componente es provisional. Con 2–12, los gramos se
 reparten en un lote de **100 g** (1 g = 1 %). El selector de báscula usa pasos
 de 1, 0.1 y 0.01 g. Las fórmulas comerciales no se usan como ejemplos.
@@ -112,6 +118,9 @@ filtran por el perfil del catálogo. También se puede vetar un ingrediente conc
 antes de diseñar: al aplicar un veto a un componente presente, se retira y se
 reparten los pesos restantes. Si al excluir sal o picante se necesitan nuevas
 bases compatibles, se anticipan sus nombres y gramos antes de aceptar.
+Si la exclusión deja otras metas pendientes, «Comparar otra base sin…»
+permite contrastar una reformulación con el veto aplicado. La comparación
+no modifica la mezcla: aceptar el cambio de base es una acción separada.
 «Solo mis ingredientes» impide añadirlas. Se puede deshacer el cambio.
 Una base incompatible con los vetos no sustituye el borrador; un lote
 concentrado o sin aromáticos se puede editar pero no aplicar a la receta.

@@ -322,6 +322,15 @@ test("all recipes: base protection survives suggestions without overriding expli
   assert.equal(readLabIntent({ food: "res", freeBase: true }, ids).freeBase, undefined);
 });
 
+test("Salt-free shellfish: acid and umami can coexist without a heavy citrus peel base", () => {
+  const goals = { umami: 3, acido: 2 };
+  const mix = designStarter(catalog, goals, { priorities: Object.keys(goals), noSalt: true, heat: "directo" }, "mariscos");
+  checkBatch(mix);
+  assert.equal(score(mix, "salado"), 0);
+  for (const k in goals) assert.ok(Math.abs(score(mix, k) - goals[k]) <= .100001);
+  assert.ok(mix.ids.every(id => !id.startsWith("cascara_") || mix.amounts[id] < 25));
+});
+
 test("smoke without heat keeps a mild dry base, not 35 g of onion or peel", () => {
   for (const { value: food } of foods) for (const step of labSteps) for (const noSalt of [true, false]) {
     const opts = { noHeat: true, noSalt, food, step, priorities: ["ahumado"] };

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { culinaryReview } from "../static/lab-culinary.ts";
+import { comparePriorities } from "../static/lab-alternatives.ts";
+import { goalImpact, inGoal } from "../static/lab-goal-status.ts";
 import { designMix, designStarter } from "../static/lab-design.ts";
 import { readLabIntent, recoverLabEditorDraft, validAmounts } from "../static/lab-formula.ts";
 import { recipeDraft } from "../static/lab-preset-editor.ts";
@@ -16,6 +18,45 @@ const batch = amounts => ({ ids: Object.keys(amounts), amounts });
 const review = (mix, goals, food, heat = "directo") =>
   culinaryReview(catalog, mix, goals, Object.keys(goals), food, heat);
 const scores = mix => Object.fromEntries(sensoryProfile(catalog, mix.amounts).map(row => [row.axis, row.score]));
+
+test("R045 · preview, active goals and accepted batches use the same margin, never for a zero", () => {
+  for (const value of [1.9, 2, 2.03, 2.1]) {
+    assert.ok(inGoal(value, 2));
+    assert.equal(goalImpact(0, value, 2).caption, "Meta lograda");
+  }
+  assert.equal(goalImpact(2, 2.1, 2).caption, "Sigue en meta");
+  assert.equal(goalImpact(2, 2.1, 2).caution, false);
+  assert.equal(goalImpact(0, 1.89, 2).caption, "Se acerca");
+  assert.equal(goalImpact(1, 0, 0).caption, "Meta lograda");
+  assert.equal(goalImpact(1, .01, 0).caption, "Aún presente");
+  assert.equal(goalImpact(1, .01, 0).caution, true);
+  assert.equal(inGoal(.01, 0), false);
+});
+
+test("R045 P013 · two in-range peppers differ in earthiness, not success", () => {
+  const original = sensoryProfile(catalog, labPreset(115).amounts);
+  const cards = [
+    { id: "pimienta_blanca", kind: "target", next: batch({ sal_kosher: 42, cascara_limon: 22, eneldo_seco: 15, perejil_seco: 11, pimienta_blanca: 10 }) },
+    { id: "pimienta_negra", kind: "target", next: batch({ sal_kosher: 42, cascara_limon: 21, eneldo_seco: 14, perejil_seco: 12, pimienta_negra: 11 }) },
+  ];
+  for (const { next } of cards) {
+    assert.equal(designMix(catalog, next, { picante: 2 }, { priorities: ["picante"], keepWeights: true, recipeId: 115 }).reached, true);
+    const verdict = culinaryReview(catalog, next, { picante: 2 }, ["picante"], "pescado", "directo", original);
+    assert.match(verdict.caution, /Herbal se mantiene en 5/);
+  }
+  assert.deepEqual(comparePriorities(catalog, cards, original, { picante: 2 }, ["picante"]), {
+    pimienta_blanca: "En meta · Terroso 0.87/5", pimienta_negra: "En meta · Terroso 0.65/5",
+  });
+});
+
+test("R045 P074 · warn about a newly dominant note without changing the culinary ranking", () => {
+  const original = sensoryProfile(catalog, labPreset(112).amounts);
+  const mix = batch({ sal_kosher: 41, paprika_ahumada: 13, chile_guajillo: 15, ajo_granulado: 11, oregano_mexicano: 15, cascara_naranja: 5 });
+  const goals = { ahumado: 3, citrico: 2 };
+  const verdict = culinaryReview(catalog, mix, goals, Object.keys(goals), "pollo", "indirecto", original);
+  assert.match(verdict.caution, /Herbal sube de 3.41 a 5/);
+  assert.equal(verdict.penalty, review(mix, goals, "pollo", "indirecto").penalty);
+});
 
 test("P054 · a preferred source changes the picor, not the targets or the accepted ingredients", () => {
   const goals = { picante: 3, umami: 2 };
