@@ -40,8 +40,11 @@ def test_lab_search_recalculation_and_alias(portal):
     lab.show_group("Sabores")
     salt = lab.slider("Salado")
     goals = lab.goals()
+    # This salt-heavy starting mix already reaches the top of the dry scale.
+    expect(salt).to_have_attribute("data-score", "5")
     salt.press("End")
     expect(salt).to_have_value("5")
+    assert lab.weights() == before
     expect(lab.editor.locator('svg[data-view="weight"]')).to_have_count(2)
     expect(lab.editor.locator('.live-goal[data-target="salado"]')).to_have_count(1)
     lab.editor.get_by_role("button", name="Por ingrediente", exact=True).click()
@@ -53,7 +56,8 @@ def test_lab_search_recalculation_and_alias(portal):
     assert lab.goals() == {**goals, "Salado": 5}
     after = lab.weights()
     assert after.keys() == before.keys() and sum(after.values()) == 100
-    assert after["sal_kosher"] > before["sal_kosher"]
+    expect(salt).to_have_attribute("data-score", "5")
+    assert after["sal_kosher"] <= before["sal_kosher"]
     lab.remove("ajo_granulado")
     assert set(lab.weights()) == {"sal_kosher", "pimienta_negra"}
     assert sum(lab.weights().values()) == 100

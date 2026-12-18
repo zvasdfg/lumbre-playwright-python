@@ -144,10 +144,16 @@ def check_smoke_and_earth(lab):
     expect(lab.row(ingredient)).to_be_visible()
     expect(lab.rows).to_have_count(1)
     lab.add("sal_kosher")
-    assert set(batch(lab)) == {"sal_kosher", ingredient}
+    amounts = batch(lab)
+    assert set(amounts) == {"sal_kosher", ingredient}
     assert lab.goals() == goals
     score = Decimal(earth.get_attribute("data-score"))
-    assert score > 0 and Decimal(smoke.get_attribute("data-score")) < 5
+    # The smoke axis can now saturate without eliminating its earthy residual.
+    anchor = {"paprika_ahumada": 26, "chile_morita": 15, "chipotle_seco": 15}[ingredient]
+    grams = amounts[ingredient]
+    expected_smoke = min(Decimal(5), 15 * grams / (2 * anchor + grams))
+    observed_smoke = Decimal(smoke.get_attribute("data-score"))
+    assert score > 0 and abs(observed_smoke - expected_smoke) <= Decimal(".005")
     expect(advice).to_contain_text(f"Terroso en la mezcla: {score}/5")
     expect(chart.locator("desc")).to_contain_text(f"Terroso: objetivo 0, mezcla por peso {score}")
     expect(earth).to_have_attribute(
@@ -166,7 +172,7 @@ def check_smoke_and_earth(lab):
     sheet = lab.page.get_by_test_id("hypothesis-print-preview")
     actual_smoke = sheet.locator('.lab-sheet-goals tr[data-axis="ahumado"] td')
     actual_earth = sheet.locator('.lab-sheet-goals tr[data-axis="terroso"] td')
-    expect(actual_smoke.first).to_have_text("5")
+    expect(actual_smoke).to_have_text(["5", str(observed_smoke)])
     expect(actual_earth).to_have_text(["0", str(score)])
     lab.page.emulate_media(media="print")
     expect(actual_earth.first).to_be_visible()
@@ -240,10 +246,11 @@ def check_restrictions_and_scale(lab):
     scale.select_option("0.1")
     editor.get_by_role("checkbox", name="Solo mis ingredientes", exact=True).check()
     expect(lab.suggestions).to_have_count(0)
-    lab.slider("Salado").press("End")
+    # Salty is already at 5; ask for less to exercise redistribution and undo.
+    lab.slider("Salado").press("ArrowRight")
     adjusted = batch(lab, Decimal("0.1"))
-    assert original != adjusted and adjusted.keys() == original.keys()
-    assert lab.goals() == {**goals, "Salado": 5}
+    assert adjusted.keys() == original.keys() and adjusted["sal_kosher"] < original["sal_kosher"]
+    assert lab.goals() == {**goals, "Salado": Decimal("0.1")}
     lab.undo()
     assert batch(lab) == original and lab.goals() == goals
     no_salt = editor.get_by_role("checkbox", name="Sin sal", exact=True)

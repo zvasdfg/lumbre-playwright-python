@@ -56,9 +56,23 @@ def check_save_position(panel):
     }""")
 
 
+def editor_scores(page):
+    scores = page.locator(".lab-goals .mix-row").evaluate_all("""rows => Object.fromEntries(
+        rows.map(r => [r.dataset.axis, r.querySelector('input').dataset.score]))""")
+    assert len(scores) == 10 and all(0 <= float(v) <= 5 for v in scores.values()), scores
+    return scores
+
+
+def check_saved_scores(sheet, scores):
+    displayed = sheet.locator(".lab-sheet-goals tbody tr").evaluate_all("""rows => Object.fromEntries(
+        rows.map(r => [r.dataset.axis, r.cells[r.cells.length - 1].textContent.trim()]))""")
+    assert displayed == scores, (displayed, scores)
+
+
 def save(page, title):
     page.get_by_label("Nombre de tu mezcla", exact=True).fill(title)
     check_save_position(page.locator(".lab-designer"))
+    scores = editor_scores(page)
     button(page, "Guardar mezcla").click()
     sheet = page.get_by_test_id("hypothesis-print-preview")
     expect(sheet.get_by_role("heading", name=title, exact=True)).to_be_visible()
@@ -67,9 +81,11 @@ def save(page, title):
     expect(sheet.locator(".lab-sheet-quantities tfoot")).to_contain_text("100 g")
     expect(sheet.locator(".lab-sheet-goals tbody tr")).to_have_count(10)
     expect(sheet.locator(".lab-live-radar")).to_have_count(2)
+    check_saved_scores(sheet, scores)
     button(sheet, "Cerrar ficha técnica").click()
     expect(sheet).to_have_count(0)
     expect(card(page, title)).to_have_count(1)
+    return scores
 
 
 def check_journal(panel):
@@ -102,7 +118,7 @@ def run(context):
     food.select_option("pollo")
     button(panel, "Usar ejemplo").click()
     heat.select_option("indirecto")
-    save(page, A)
+    first = save(page, A)
     # Change an independent goal and explicitly add one ingredient.
     panel.locator(".mix-preferences summary").click()
     panel.get_by_label("Buscar ingrediente para excluir").fill("levadura")
@@ -113,7 +129,8 @@ def run(context):
     panel.get_by_label("Buscar ingrediente", exact=True).fill("paprika dulce")
     button(panel, "Agregar paprika dulce").click()
     panel.locator(".design-search summary").click()
-    save(page, B)
+    second = save(page, B)
+    assert first != second
 
     library = page.locator(".session-blend-library")
     expect(library.locator(".session-blend-card")).to_have_count(2)
@@ -125,8 +142,13 @@ def run(context):
     expect(right).to_have_value("SES-002")
     expect(comparison.locator(".lab-comparison-traits tbody tr")).to_have_count(10)
     expect(comparison.locator(".lab-comparison-grams")).to_contain_text("paprika dulce")
-    left.select_option("SES-002")
-    expect(right).to_have_value("SES-001")
+    for a, b in ((first, second), (second, first)):
+        if a == second:
+            left.select_option("SES-002")
+            expect(right).to_have_value("SES-001")
+        compared = comparison.locator(".lab-comparison-traits tbody tr").evaluate_all("""rows => Object.fromEntries(
+            rows.map(r => [r.dataset.axis, [r.cells[1].textContent.trim(), r.cells[2].textContent.trim()]]))""")
+        assert compared == {key: [a[key], b[key]] for key in a}, compared
     button(comparison, "Cerrar").click()
     button(card(page, A), "Bitácora (0)").click()
     journal = dialog(page, "Bitácora de pruebas")
@@ -341,6 +363,7 @@ def check_recipe_tuning(context):
     page.emulate_media(media="screen")
     button(recipe, "Volver al Laboratorio").click()
     expect(panel.locator(".design-recipe td[data-grams]")).to_have_text(amounts)
+    scores = editor_scores(page)
     button(panel, "Guardar mezcla").click()
     sheet = page.get_by_test_id("hypothesis-print-preview")
     expect(sheet.locator(".live-baseline")).to_have_count(2)
@@ -352,6 +375,7 @@ def check_recipe_tuning(context):
     page.emulate_media(media="print")
     for table in tables.all():
         expect(table).to_be_visible()
+    check_saved_scores(sheet, scores)
     assert not errors, errors
 
 

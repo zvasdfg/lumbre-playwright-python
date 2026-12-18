@@ -67,29 +67,34 @@ def test_profile_editor_follows_selection(portal):
     lab.editor.locator(".design-search summary").press("Enter")
     expect(lab.search).not_to_be_visible()
 
-    # Move one physical slider, check the entire 100 g batch, and undo the whole gesture.
-    lab.show_group("Sabores")
-    salt = lab.slider("Salado")
-    salt.scroll_into_view_if_needed()
-    expect(salt).to_be_in_viewport(ratio=0.99)
-    assert salt.evaluate("""el => {
+    # Salt is already saturated. Heat has room to move without adding ingredients.
+    lab.show_group("Picor y aromas")
+    heat = lab.slider("Picante")
+    assert Decimal(heat.get_attribute("data-score")) < 5
+    heat.scroll_into_view_if_needed()
+    expect(heat).to_be_in_viewport(ratio=0.99)
+    assert heat.evaluate("""el => {
         const r = el.getBoundingClientRect();
         return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
     }""")
-    box = salt.bounding_box()
+    box = heat.bounding_box()
     y = box["y"] + box["height"] / 2
     page.mouse.move(box["x"] + 4, y)
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] - 3, y, steps=10)
     page.mouse.up()
-    expect(salt).to_have_value("5")
-    assert lab.goals() == {**goals, "Salado": 5}
-    assert lab.weights()["sal_kosher"] > before["sal_kosher"]
+    expect(heat).to_have_value("5")
+    expect(heat).to_have_attribute("data-score", "5")
+    expect(lab.slider("Salado")).to_have_attribute("data-score", "5")
+    assert lab.goals() == {**goals, "Picante": 5}
+    assert lab.weights()["pimienta_negra"] > before["pimienta_negra"]
     assert sum(lab.weights().values()) == 100
     lab.undo()
     assert lab.weights() == before and lab.goals() == goals
 
     # A keyboard edit also preserves the other nine axes. The dose is not an editable row.
+    lab.show_group("Sabores")
+    salt = lab.slider("Salado")
     salt.press("ArrowRight")
     expect(salt).to_be_focused()
     expect(salt).to_have_value("0.1")

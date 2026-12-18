@@ -48,7 +48,7 @@ def check(page, width, via_meat):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(6500)
     # Capture the native print call in the isolated context, not the user's printer.
-    page.add_init_script("window.print = () => {window.printRequested = true}")
+    page.add_init_script("window.print = () => {document.documentElement.dataset.printRequested = 'yes'}")
     page.goto(BASE + "/#laboratorio")
     lab = page.locator(".lab-designer")
     lab.get_by_role("combobox", name="Receta de partida", exact=True).select_option("103")
@@ -103,7 +103,7 @@ def check(page, width, via_meat):
     expect(recipe.locator(".recipe-version")).to_have_text("Cantidades ajustadas · Mezcla personalizada")
     button(recipe, "Volver al calculador").click()
     button(meat, "Imprimir lista").click()
-    page.wait_for_function("window.printRequested")
+    expect(page.locator("html")).to_have_attribute("data-print-requested", "yes")
     page.emulate_media(media="print")
     printed = page.locator(".shopping-print .shopping-mix")
     expect(printed).to_be_visible()

@@ -178,23 +178,38 @@ Los conteos no deben intercambiarse con el número de comportamientos.
 ## Contratos y límites actuales
 
 Laboratorio: se parte de cero o de un ejemplo explícito. El cambio de un objetivo
-no mueve los otros nueve ni incorpora ingredientes por sí solo. Se contrastan
-los diez valores deseados con los promedios calculados por peso; las fichas
-sin cantidades conservan dos diagramas cualitativos. El primer ingrediente es
-provisional. Con 2–12 seleccionados se comprueba el reparto de exactamente
+no mueve los otros nueve ni incorpora ingredientes por sí solo. «Por peso»
+contrasta los objetivos con las diez intensidades estimadas en seco. El
+[modelo sensorial](../../../portal/data/ingredientes/METHODOLOGY.md#sensory-model)
+usa la proporción y la potencia de cada ingrediente por rasgo, una curva de
+saturación de 0 a 5 y una ligera atenuación del amargor por salado y dulce.
+La escala es fija: ni se exige un 5 por mezcla ni se impide que haya varios.
+«Por ingrediente» y las fichas sin cantidades conservan dos diagramas
+cualitativos. Cambiar de lectura debe conservar los gramos y los objetivos.
+Las restricciones y la dosis no se deducen del radar. Estas comprobaciones
+verifican el comportamiento del portal, no la percepción en una cata.
+
+El primer ingrediente es provisional. Con 2–12 seleccionados se comprueba
+el reparto de exactamente
 100 g según la báscula, incluidos retiros, vetos y deshacer. También se prueba
 la actualización voluntaria de objetivos sin duplicar los mismos gramos, y la
 conservación del alias y la bitácora. Los pesos de prueba no son recomendaciones.
 
-Con el preview local en 3001, desde la raíz:
+Con el preview local en 3001 (o con `BASE_URL` apuntando al puerto elegido), desde la raíz:
 - `python portal/scripts/test-lab-guided.py`: lectura por ingrediente y por peso sin alterar la fórmula, ejemplo, dosis, dos mezclas,
   posición de «Guardar mezcla» bajo el total, comparación de diez rasgos,
   notas, restauración y reapertura en otra pestaña.
 - `python portal/scripts/test-lab-mixer.py`: acciones con mouse, pantalla táctil,
   teclado y movimiento reducido, aceptación de sugerencias, aporte terroso
-  residual, exclusiones, conservación de 100 g y recarga. La variable opcional
+  residual, exclusiones, protección y liberación de la sazón base, conservación
+  de 100 g y recarga. La variable opcional
   `LAB_SCREENSHOTS` indica dónde guardar capturas de ambos tamaños.
-
+- `python portal/scripts/test-lab-range-precision.py`: clic junto al tirador,
+  décimas, extremos y arrastres táctiles y de escritorio en tres motores.
+- `python portal/scripts/test-lab-radar-drag.py`: precisión por eje y estabilidad
+  del arrastre al cambiar el contenido del panel.
+- `python portal/scripts/test-lab-dose-guide.py`: diferencia de pesos del frasco,
+  validaciones, repetición de una prueba y traspaso a receta e impresión.
 - `python portal/scripts/test-recipe-continuity.py`: receta con mezcla por carne
   y combustible, equivalencia de dosis, cambio de peso, precisión de la báscula,
   lista imprimible, invalidación de pruebas ocultas y desvinculación de la mezcla.

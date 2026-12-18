@@ -21,6 +21,36 @@ AXES = {
 }
 
 
+# Independent dry-blend references for this fixture only. The four peppers
+# have different heat potencies, even when their catalog ratings coincide.
+HEAT_GRAMS = {
+    "pimienta_negra": 35,
+    "pimienta_blanca": 32,
+    "pimienta_rosa": 75,
+    "pimienta_verde": 47,
+}
+BACKGROUND = tuple(map(Decimal, ("0", ".055", ".21", ".49", ".85", "1.3")))
+
+
+def pepper_profile(catalog, amounts):
+    loads = {axis: Decimal(0) for axis in AXES}
+    for key, grams in amounts.items():
+        for axis, value in catalog[key]["perfil_sensorial"].items():
+            if axis == "picante" and key in HEAT_GRAMS:
+                loads[axis] += grams / HEAT_GRAMS[key]
+            elif axis == "salado" and key == "sal_mar_gruesa":
+                loads[axis] += grams / 50
+            else:
+                loads[axis] += grams * BACKGROUND[value] / 100
+    loads["amargo"] /= 1 + loads["salado"] / 10 + loads["dulce"] * Decimal(".08")
+    return {
+        axis: min(Decimal(5), 15 * load / (2 + load)).quantize(
+            Decimal(".01"), rounding=ROUND_HALF_UP
+        )
+        for axis, load in loads.items()
+    }
+
+
 def check_weighted_profile(lab, catalog, amounts, *, requested=None):
     requested = requested or {}
     total = sum(amounts.values())
@@ -29,12 +59,9 @@ def check_weighted_profile(lab, catalog, amounts, *, requested=None):
     expect(lab.editor.locator("svg.lab-live-radar")).to_have_count(2)
     lab.editor.get_by_role("button", name="Por peso", exact=True).click()
     expect(lab.editor.locator('svg[data-view="weight"] polygon[data-proposal]')).to_have_count(2)
+    scores = pepper_profile(catalog, amounts)
     for axis, label in AXES.items():
-        weighted = sum(
-            Decimal(str(catalog[key]["perfil_sensorial"][axis])) * grams
-            for key, grams in amounts.items()
-        )
-        score = (weighted / total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        score = scores[axis]
         slider = lab.slider(label)
         assert Decimal(slider.get_attribute("data-score")) == score, axis
         goal = requested.get(axis)

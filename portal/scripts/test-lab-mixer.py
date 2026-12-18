@@ -179,19 +179,64 @@ def run(context, touch):
     assert not errors, errors
 
 
+def check_conflicting_goals(context, touch):
+    """Four 5s plus six explicit zeros: never present a compromise as success."""
+    page = context.new_page()
+    page.set_default_timeout(6500)
+    page.goto(BASE_URL + "/#laboratorio")
+    editor = page.locator(".lab-designer")
+    editor.get_by_label("¿Qué vas a cocinar?").select_option(label="Res")
+    editor.get_by_label("Tipo de fuego", exact=True).select_option("directo")
+    for group, names in (("Sabores", TASTES), ("Picor y aromas", AROMAS)):
+        switch = button(editor, group)
+        if switch.is_visible():
+            switch.click()
+        for name in names[:2]:
+            slider(editor, name).press("End")
+        for name in names[2:]:
+            button(editor, "Evitar " + name).click()
+    button(editor, "Usar esta propuesta").click()
+    expect(editor.locator(".design-reached")).to_have_count(0)
+    expect(editor.locator(".design-recipe [data-ingredient-id=azucar_morena]")).to_have_count(0)
+    weights = editor.locator(".design-recipe td[data-grams]")
+    assert sum(Decimal(g) for g in weights.evaluate_all("cells => cells.map(c => c.dataset.grams)")) == 100
+    expect(editor.locator(".mix-row input")).to_have_count(10)
+    for bank in editor.locator(".goal-bank").all():
+        controls = bank.locator(".mix-row input")
+        assert controls.evaluate_all("rows => rows.map(r => r.valueAsNumber)") == [5, 5, 0, 0, 0]
+        assert controls.evaluate_all("rows => rows.every(r => +r.dataset.score >= 0 && +r.dataset.score <= 5)")
+    earth = editor.locator('[data-axis="terroso"] input')
+    assert Decimal(earth.get_attribute("data-score")) > 0
+    expect(editor.locator(".design-warning")).to_contain_text("ahumar durante la cocción")
+    gaps = editor.locator(".design-next")
+    expect(gaps).to_contain_text("máximos individuales")
+    gaps.locator("summary").click()
+    expect(gaps).to_contain_text("Terroso " + earth.get_attribute("data-score") + " (meta 0)")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    button(editor, "Quitar objetivo Terroso").click()
+    expect(earth).to_have_attribute("aria-valuetext", re.compile("^Sin preferencia"))
+    expect(slider(editor, "Ahumado")).to_have_value("5")
+    page.close()
+
+
 def check_small_changes(context, touch):
     """Near the goal, skip the extra spice but retain the exact batch."""
     page = context.new_page()
     page.goto(BASE_URL + "/#laboratorio")
     editor = page.locator(".lab-designer")
     editor.get_by_role("combobox", name="Receta de partida", exact=True).select_option("105")
+    expect(page.locator("#design-start")).to_be_focused()
     bar = slider(editor, "Amargo")
+    # Garlic, porcini and toasted onion are background notes here. The
+    # salt/sweetness mask puts the dry base at 0.53.
+    expect(bar).to_have_attribute("data-score", "0.53")
     bar.press("Home")
-    for _ in range(10):
+    for _ in range(5):
         bar.press("ArrowRight")
-    expect(bar).to_have_value("1")
-    expect(bar).to_have_attribute("data-score", "0.98")
-    expect(editor.locator(".design-suggestions")).to_contain_text("No hay un cambio que justifique")
+    expect(bar).to_have_value("0.5")
+    assert abs(Decimal(bar.get_attribute("data-score")) - Decimal("0.5")) <= Decimal("0.1")
+    expect(editor.locator(".design-reached")).to_contain_text("Tu mezcla ya está en la meta")
+    expect(editor.locator(".design-suggestions")).not_to_contain_text("cambiar las restricciones")
     expect(editor.locator(".design-suggestion,.design-go-suggestions")).to_have_count(0)
     weights = editor.locator("td[data-grams]")
     assert sum(Decimal(g) for g in weights.evaluate_all("cells => cells.map(c => c.dataset.grams)")) == 100
@@ -200,6 +245,40 @@ def check_small_changes(context, touch):
     for card in editor.locator(".design-suggestion").all():
         title = card.locator("strong").filter(has_text=re.compile(r" · \d+(?:\.\d+)? g$"))
         assert Decimal(title.inner_text().split(" · ")[-1].removesuffix(" g")) >= 3
+
+
+def check_base_protection(context, touch):
+    page = context.new_page()
+    page.goto(BASE_URL + "/#laboratorio")
+    editor = page.locator(".lab-designer")
+    editor.get_by_role("combobox", name="Receta de partida", exact=True).select_option("116")
+    expect(page.locator("#design-start")).to_be_focused()
+    protect = editor.get_by_role("checkbox", name="Conservar la sazón base")
+    expect(protect).to_be_checked()
+    group = button(editor, "Picor y aromas")
+    if group.is_visible():
+        group.click()
+    citrus = slider(editor, "Cítrico")
+    # Lemon peel and coriander now make this base intensely citrusy. At 3/5
+    # the protected recipe cannot dilute them enough, but the free base can.
+    expect(citrus).to_have_attribute("data-score", "5")
+    citrus.press("Home")
+    for _ in range(30):
+        citrus.press("ArrowRight")
+    expect(citrus).to_have_value("3")
+    rows = editor.locator(".design-recipe td[data-grams]")
+    protected = rows.all_text_contents()
+    assert float(citrus.get_attribute("data-score")) > 3.1
+    protect.uncheck()
+    expect(citrus).to_have_value("3")
+    assert abs(float(citrus.get_attribute("data-score")) - 3) < .1
+    expect(editor.locator(".design-reached")).to_be_visible()
+    assert sum(Decimal(g.removesuffix(" g")) for g in rows.all_text_contents()) == 100
+    button(editor, "Deshacer").click()
+    expect(protect).to_be_checked()
+    expect(rows).to_have_text(protected)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.close()
 
 
 def check_simplification(context, touch):
@@ -240,7 +319,7 @@ def check_simplification(context, touch):
 
 
 def check_readings(context, touch):
-    """Two strong ingredients can reach the rim without being two 5/5 doses."""
+    """Compare ingredient tiers to dry intensity and reach two independent 5s."""
     page = context.new_page()
     page.set_default_timeout(6500)
     page.goto(BASE_URL + "/#laboratorio")
@@ -253,6 +332,10 @@ def check_readings(context, touch):
     expect(svg).to_have_attribute("data-view", "contributions")
     expect(svg.locator(".live-ring")).to_have_count(2)
     expect(svg.locator("desc")).to_contain_text("Aporte destacado")
+    # Both ingredients reach the rim in this mode; by weight only sugar
+    # saturates initially (32 g salt / 50 g anchor gives 3.64).
+    expect(slider(editor, "Salado")).to_have_attribute("data-score", "3.64")
+    expect(slider(editor, "Dulce")).to_have_attribute("data-score", "5")
     # Match the actual drawn points to the outer ring, not just metadata.
     page.wait_for_function("""() => {
         const s = document.querySelector('.lab-goals svg[data-group="Sabores"]');
@@ -260,14 +343,32 @@ def check_readings(context, touch):
         const shape = s.querySelector('polygon[data-proposal]')?.points;
         return shape && [0, 1].every(i => Math.hypot(shape[i].x-rim[i].x, shape[i].y-rim[i].y) < .1);
     }""")
+    button(editor, "Por peso").click()
+    expect(svg).to_have_attribute("data-view", "weight")
+    page.wait_for_function("""() => {
+        const s = document.querySelector('.lab-goals svg[data-group="Sabores"]');
+        const rim = s.querySelectorAll('.live-ring')[4].points;
+        const shape = s.querySelector('polygon[data-proposal]').points;
+        const center = s.querySelector('circle.live-handle').cy.baseVal.value;
+        return Math.abs(shape[0].y - (center + (rim[0].y - center) * 3.64 / 5)) < .1 &&
+          Math.hypot(shape[1].x-rim[1].x, shape[1].y-rim[1].y) < .1;
+    }""")
+    button(editor, "Por ingrediente").click()
     for name in ("Salado", "Dulce"):
-        slider(editor, name).press("End")
+        control = slider(editor, name)
+        # A free thumb may already be at the end; the browser will not
+        # dispatch a change for End in that case. Explicitly pin its value.
+        if control.input_value() == "5":
+            button(editor, "Fijar objetivo " + name).click()
+        else:
+            control.press("End")
     expect(svg).to_have_attribute("data-view", "weight")
     expect(svg.locator(".live-goal")).to_have_count(2)
     for name in ("Salado", "Dulce"):
         bar = slider(editor, name)
         expect(bar).to_have_value("5")
-        assert 0 < float(bar.get_attribute("data-score")) < 5
+        expect(bar).to_have_attribute("data-score", "5")
+    expect(editor.locator(".design-reached")).to_be_visible()
     amounts = editor.locator("td[data-grams]").all_inner_texts()
     assert sum(Decimal(x.removesuffix(" g")) for x in amounts) == 100
     for title, view in (("Por ingrediente", "contributions"), ("Por peso", "weight")):
@@ -344,7 +445,8 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(**browser_launch_options())
         for width, height, touch in ((1280, 800, False), (320, 640, True)):
-            for scenario in (check_radar, check_readings, check_small_changes, check_simplification, run):
+            for scenario in (check_radar, check_readings, check_small_changes, check_base_protection,
+                             check_simplification, check_conflicting_goals, run):
                 context = browser.new_context(
                     viewport={"width": width, "height": height}, is_mobile=touch, has_touch=touch,
                     reduced_motion="reduce" if touch else "no-preference",

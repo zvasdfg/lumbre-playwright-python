@@ -57,13 +57,18 @@ def check(page, food, axis, target, touch):
             page.mouse.up()
     expect(slider).to_have_value(str(target))
     slider.press("ArrowRight")
-    expect(slider).to_have_value(str(target + 0.1))
+    expect(slider).to_have_value(f"{target + 0.1:g}")
 
 
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         for engine, width, height, food, axis, target, touch in (
             ("webkit", 390, 844, "Cerdo", "citrico", 2, False),
+            ("webkit", 768, 1024, "Res", "terroso", 1, False),
+            ("webkit", 768, 1024, "Mariscos", "herbal", 2, False),
+            ("firefox", 320, 640, "Res", "terroso", 1, False),
+            ("firefox", 320, 640, "Res", "terroso", 1.1, False),
+            ("webkit", 393, 873, "Mariscos", "citrico", 2.3, False),
             ("chromium", 1280, 720, "Pollo", "ahumado", 3, False),
             ("chromium", 390, 844, "Cerdo", "citrico", 2, True),
         ):
