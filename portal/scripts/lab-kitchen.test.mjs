@@ -2,14 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { clearTrialMeasurements, emptyTrial, firstUse, hasFirstUseDose, kitchenDose, kitchenEstimate,
-  recipeSeasoning, suggestionDose } from "../static/lab-kitchen.ts";
+  doseImpact, recipeSeasoning, suggestionDose } from "../static/lab-kitchen.ts";
 import { QUICK_COOKS } from "../data/quick-cooks.ts";
 import { labPreset } from "../static/lab-presets.ts";
 
 const catalog = [
   "sal_kosher", "flor_sal", "sal_mar_gruesa", "sal_colima", "ajo_granulado", "paprika_ahumada",
   "pimienta_negra", "pimienta_blanca", "chile_arbol", "nuez_moscada", "semilla_apio",
-  "romero", "cascara_limon", "tomillo",
+  "romero", "cascara_limon", "tomillo", "cebolla_tostada", "cebolla_granulada",
+  "paprika_dulce", "perejil_seco", "semilla_cilantro",
 ].map(id => JSON.parse(readFileSync(new URL(`../data/ingredientes/${id}.json`, import.meta.url), "utf8")));
 const mix = amounts => ({ ids: Object.keys(amounts), amounts });
 const selection = mix({ sal_kosher: 50, ajo_granulado: 25, paprika_ahumada: 25 });
@@ -19,12 +20,12 @@ test("a suggestion previews the dose that the kitchen and recipe actually use af
   const herbal = mix({ sal_kosher: 30, ajo_granulado: 15, paprika_ahumada: 20, romero: 35 });
   const target = { ...emptyTrial, target: "800" };
   const preview = suggestionDose(selection, herbal, catalog, target, "cerdo", 1, 109);
-  assert.deepEqual(preview, { caution: false, text: "Dosis para 800 g netos: 8 g → 5 g." });
+  assert.deepEqual(preview, { caution: true, text: "Dosis para 800 g netos: 8 g → 5 g. Sal: 4 → 1.5 g." });
   assert.match(recipeSeasoning(herbal, catalog, target, "cerdo", 1, 109).dose, /5 g de mezcla para 800 g/);
   const boneIn = { ...target, target: "2500.5" };
   const before = kitchenDose(selection, catalog, boneIn, "res", .01, 106);
   const after = kitchenDose(herbal, catalog, boneIn, "res", .01, 106);
-  assert.equal(suggestionDose(selection, herbal, catalog, boneIn, "res", .01, 106).text,
+  assert.equal(suggestionDose(selection, herbal, catalog, boneIn, "res", .01, 106, ["salado"]).text,
     "Dosis para 2,500.5 g con hueso: " + before.grams + " g → " + after.grams + " g.");
   assert.match(suggestionDose(herbal, selection, catalog, target, "cerdo", 1, 109).text, /5 g → 8 g/);
   assert.match(suggestionDose(selection, herbal, catalog, { ...target, cut: "neto" }, "res", 1, 106).text,
@@ -32,6 +33,38 @@ test("a suggestion previews the dose that the kitchen and recipe actually use af
   assert.equal(suggestionDose(selection, herbal, catalog, { ...target, salted: true }, "cerdo", 1, 109), undefined);
   assert.equal(suggestionDose(selection, herbal, catalog, { ...target, target: "abc" }, "cerdo", 1), undefined);
   assert.equal(suggestionDose(selection, selection, catalog, target, "cerdo", 1), undefined);
+});
+
+test("less pepper per jar can give more pepper on brisket; show both directions at the actual scale", () => {
+  const original = mix({ sal_kosher: 60, pimienta_negra: 13, ajo_granulado: 10, cebolla_tostada: 17 });
+  const other = mix({ sal_kosher: 42, paprika_dulce: 20, cebolla_tostada: 16, perejil_seco: 11, pimienta_negra: 11 });
+  const options = { recipeId: 107, food: "res", priorities: ["picante"] };
+  const reference = doseImpact(catalog, original, other, options);
+  assert.equal(reference.penalty, 1);
+  assert.match(reference.warning, /1 kg neto · pimienta negra: 1.04 → 1.1 g. Baja en el lote/);
+  const target = { ...emptyTrial, target: "1000" };
+  const preview = suggestionDose(original, other, catalog, target, "res", 1, 107, options.priorities);
+  assert.equal(preview.caution, true);
+  assert.match(preview.text, /8 g → 10 g. pimienta negra: 1.04 → 1.1 g/);
+  assert.match(doseImpact(catalog, other, original, options, target).warning, /Sube en el lote, pero baja/);
+  assert.equal(doseImpact(catalog, original, other, { ...options, priorities: ["herbal"] }).penalty, 0);
+  for (const value of [{ repeat: true }, { salted: true }, { target: "mal" }, { cut: "otro" }]) {
+    assert.equal(doseImpact(catalog, original, other, options, { ...target, ...value }).penalty, 0);
+  }
+});
+
+test("salt is checked on the food even at an unchanged dose, unless the user requested salinity", () => {
+  const fish = mix({ sal_kosher: 55, cascara_limon: 14, perejil_seco: 9, cebolla_granulada: 22 });
+  const other = mix({ sal_kosher: 23, paprika_dulce: 19, cebolla_tostada: 34, perejil_seco: 8,
+    cascara_limon: 9, semilla_cilantro: 7 });
+  const options = { recipeId: 115, food: "pescado", priorities: ["acido", "citrico", "herbal"] };
+  assert.match(doseImpact(catalog, fish, other, options).warning, /Sal: 4.95 → 2.3 g/);
+  assert.match(doseImpact(catalog, other, fish, options).warning, /Sal: 2.3 → 4.95 g/);
+  assert.equal(doseImpact(catalog, fish, other, { ...options, priorities: ["salado"] }).penalty, 0);
+  const mild = mix({ sal_kosher: 25, ajo_granulado: 25, cebolla_tostada: 25, paprika_ahumada: 25 });
+  const oneKg = { ...emptyTrial, target: "1000" };
+  assert.match(suggestionDose(selection, mild, catalog, oneKg, "res", 1).text, /Sal: 5 → 2.5 g/);
+  assert.equal(suggestionDose(selection, mild, catalog, oneKg, "res", 1, 107, ["salado"]), undefined);
 });
 
 test("the preview distinguishes scale limits, unsupported ingredients and invalidated personal measurements", () => {

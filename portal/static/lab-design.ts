@@ -1,5 +1,5 @@
 import { excludedIngredient, type BalanceOptions } from "./lab-adjust.ts";
-import { labGramTotal, sensoryAxes, type LabIngredient, type LabSelection } from "./lab-formula.ts";
+import { labGramTotal, sensoryAxes, validAmounts, type LabIngredient, type LabSelection } from "./lab-formula.ts";
 import { labSteps, toBatch } from "./lab-scale.ts";
 import { sensoryProfile } from "./lab-sensory.ts";
 import { intensity, masking, potency, targetLoad } from "./lab-intensity.ts";
@@ -10,7 +10,7 @@ import { culinaryReview } from "./lab-culinary.ts";
 
 type Item = LabIngredient & { nombre: string; compatibilidad?: Record<string, number | null> };
 export type Goals = Record<string, number>;
-export type Suggestion = { id: string; next: LabSelection; reason: string; kind: "target" | "balance" };
+export type Suggestion = { id: string; next: LabSelection; reason: string; standaloneReason?: string; kind: "target" | "balance" };
 type Design = { mix: LabSelection; suggestions: Suggestion[]; note?: string; guidance?: string; minorOnly?: boolean; reached?: boolean };
 
 // Recommendation thresholds for a 100 g batch, not weighing precision or
@@ -33,7 +33,7 @@ function preferredHeat(item: Item, source: BalanceOptions["heatSource"]) {
   return !!source && item.familia === (source === "chile" ? "Chile" : "Pimienta") &&
     (item.perfil_sensorial.picante ?? 0) >= 2;
 }
-function sourceShare(items: Item[], mix: LabSelection, source: BalanceOptions["heatSource"]) {
+export function sourceShare(items: Item[], mix: LabSelection, source: BalanceOptions["heatSource"]) {
   if (!source) return 0;
   let chosen = 0, total = 0;
   for (const item of items) {
@@ -71,6 +71,12 @@ function bounds(goals: Goals, options: BalanceOptions, selection: LabSelection) 
     !(options.priorities.includes("picante") && goals.picante >= 2) &&
     hot(item) && !recipe.amounts[item.id] && (item.perfil_sensorial.ahumado ?? 0) >= 4;
   function maximum(item: Item) {
+    // Lemon peel is an aroma, not the acidifier. Don't increase it just
+    // to fill an acidity target; propose sumac or black lime instead.
+    if (item.id === "cascara_limon" && options.priorities?.includes("acido") && goals.acido >= 2 &&
+        !options.priorities.includes("citrico") && !selection.ids.some(id => id === "sumac" || id === "limon_negro")) {
+      return Math.min(cap(item), recipe?.amounts[item.id] ?? selection.amounts[item.id] ?? 15);
+    }
     if (black(item)) return seafood ? 15 : pepper;
     if (seafood && item.familia === "Chile") return Math.min(cap(item), hot(item) ? 10 : 20);
     if (salt(item)) {
@@ -189,6 +195,15 @@ function cap(item: Item) {
 function concentrated(items: Item[], mix: LabSelection, { max, limits }: Bounds) {
   return items.length > 1 && (items.some(item => mix.amounts[item.id] > max(item)) ||
     limits.some(({ test, grams }) => labGramTotal(items.filter(test).map(item => mix.amounts[item.id])) > grams));
+}
+
+// Validate in the context the editor will actually keep after accepting a
+// preview. A free recipe variant still has a food, recipe and family limits.
+export function withinBlendLimits(catalog: Item[], mix: LabSelection, goals: Goals, options: BalanceOptions) {
+  if (!validAmounts(mix.ids, mix.amounts, "g")) return false;
+  const items = catalog.filter(item => mix.ids.includes(item.id));
+  return items.length === mix.ids.length && items.every(item => usable(item) && !excludedIngredient(item, options))
+    && !concentrated(items, mix, bounds(goals, options, mix));
 }
 
 // The groups are disjoint or nested (e.g. hot, hot except black pepper).
@@ -504,7 +519,7 @@ function fit(items: Item[], base: LabSelection, goals: Goals, step: number, rule
 const targets: Record<string, [string, string[]]> = {
   salado: ["la nota salada", ["sal_kosher", "sal_mar_gruesa", "sal_colima"]],
   dulce: ["el dulzor", ["azucar_morena", "cebolla_tostada", "paprika_dulce"]],
-  acido: ["la acidez", ["sumac", "limon_negro", "cascara_limon"]],
+  acido: ["la acidez", ["sumac", "limon_negro"]],
   amargo: ["el amargor", ["cacao_puro", "cafe_molido"]],
   umami: ["el umami", ["levadura_nutricional", "shiitake_seco", "porcini_seco", "ajo_negro"]],
   picante: ["el picor", ["chile_arbol", "pimienta_negra", "chile_morita", "chile_guajillo", "chile_ancho", "pimienta_rosa"]],
@@ -516,7 +531,8 @@ const targets: Record<string, [string, string[]]> = {
 
 // Score complete, uncommitted batches, not the first two individually
 // compatible ingredients. A starter is a practice blend, never a food dose.
-export function designStarter(catalog: Item[], goals: Goals, options: BalanceOptions, food: string) {
+export function designStarter(catalog: Item[], goals: Goals, options: BalanceOptions, food: string,
+  candidateCost?: (mix: LabSelection) => number) {
   const active = options.priorities ?? [];
   if (!active.some(k => goals[k] > 0) || options.onlySelected) return;
   // Without heat there is no primary smoke source in this catalog.
@@ -589,7 +605,7 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
       ...rules,
       limits: [...rules.limits, { test: (item: Item) => item.familia === "Hierba", grams: 40 }],
       min: (item: Item) => salt(item) ? (axes.includes("salado") ? 1 : 20) : Math.min(minSuggestionGrams, rules.max(item)),
-      max: (item: Item) => salt(item) ? (axes.includes("salado") ? 60 : 50)
+      max: (item: Item) => salt(item) ? Math.min(rules.max(item), axes.includes("salado") ? 60 : 50)
         : smokeInCook && onion(item) ? 20
         : smokeInCook && item.familia === "Citrico" && !requested.includes("citrico") && !requested.includes("acido") ? 15
         : item.familia === "Hierba" ? Math.min(20, rules.max(item)) : rules.max(item),
@@ -608,7 +624,8 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
     const drift = items.reduce((sum, item) => sum + ((mix.amounts[item.id] - seedBatch.amounts[item.id]) / 100) ** 2, 0);
     const affinity = items.reduce((sum, item) => sum + (5 - (item.compatibilidad?.[food] ?? 3)) * mix.amounts[item.id] / 100, 0);
     const cost = error + .12 * drift + .025 * affinity + .004 * ids.length + (reached ? .08 : .012) * review.penalty
-      - .2 * sourceShare(items, mix, source);
+      - .2 * sourceShare(items, mix, source) + (candidateCost?.(mix) ?? 0);
+    if (!Number.isFinite(cost)) continue;
     if (!best || (reached && !best.reached) || cost < best.cost) best = { batch: mix, cost, reached };
   }
   return best?.batch;
@@ -920,6 +937,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
           .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))[0];
         if (Math.abs(contrast.delta) >= .05) {
           suggestions.forEach((s, i) => {
+            s.standaloneReason = s.reason;
             s.reason = "Mismo resultado en " + profiles[i][chosen].label +
               ". " + contrast.label + ": " + profiles[i][contrast.i].score +
               " frente a " + profiles[1 - i][contrast.i].score + " de la otra opción.";
@@ -961,7 +979,7 @@ export function designMix(catalog: Item[], base: LabSelection, goals: Goals,
 // scale limits as the sliders. Evaluate the final ingredient set, not a
 // transient 13th ingredient or the reduced list before the swap.
 export function fitExchange(items: Item[], mix: LabSelection, incoming: Item, outgoing: Item | undefined,
-  goals: Goals, options: BalanceOptions) {
+  goals: Goals, options: BalanceOptions, sourceRequest = false) {
   const step = gramStep(options.step);
   const axes = options.priorities ?? [];
   if (options.onlySelected || !axes.length || mix.ids.includes(incoming.id) ||
@@ -973,8 +991,21 @@ export function fitExchange(items: Item[], mix: LabSelection, incoming: Item, ou
     : addToMix(combined, mix, incoming.id, options);
   if (!seed) return;
   const rules = bounds(goals, options, { ids: seed.ids, amounts: mix.amounts });
-  const limits = { ...rules, min: (item: Item, grams: number) => item === incoming
-    ? Math.min(1, rules.max(item)) : rules.min(item, grams) };
+  // A requested source should be the lead, not a token addition. Search
+  // above a meaningful minimum, then recheck the actual share and all goals.
+  const minimum = sourceRequest ? Math.max(minSuggestionGrams,
+    Math.ceil(50 * targetLoad(goals.picante) / potency(incoming, "picante") / step) * step) : 1;
+  if (minimum > rules.max(incoming)) return;
+  const limits = { ...rules, min: (item: Item, grams: number) => {
+    if (item === incoming) return minimum;
+    // When explicitly switching heat sources the original lead may now
+    // play a supporting role. Keep it measurable, without raising any cap.
+    if (sourceRequest && item.familia !== incoming.familia && (item.perfil_sensorial.picante ?? 0) >= 2 &&
+        (item.familia === "Pimienta" || item.familia === "Chile")) {
+      return Math.min(minSuggestionGrams, rules.min(item, grams));
+    }
+    return rules.min(item, grams);
+  } };
   const next = fit(combined, seed, goals, step, limits, axes,
     { previous: mix, recipe: true, beforeAddition: mix, enforce: true });
   if (next.amounts[incoming.id] < minSuggestionGrams || concentrated(combined, next, rules) ||

@@ -94,7 +94,13 @@ siempre se pueden alcanzar juntos. Si se pide más picor, la pimienta negra
 puede ocupar hasta 50 g del lote, sin ampliar el límite de los chiles.
 Para reforzar o equilibrar el
 perfil se anticipan los gramos y la lectura antes → después (diferencia);
-«Añadir» los aplica. También se puede buscar un ingrediente por nombre o familia.
+«Aplicar cambio» confirma la propuesta completa. Una preferencia de chile o
+pimienta orienta las sugerencias sin cambiar la fórmula ni actuar como veto.
+Si hace falta otro ingrediente para una segunda meta, la misma tarjeta explica
+ambos cambios. Se penalizan las desviaciones en sabores no pedidos; para
+acidez se priorizan sumac y limón negro sobre el aroma de la cáscara.
+«Comparar desde cero» conserva el vínculo y los límites de la receta al
+liberar la base. También se puede buscar un ingrediente por nombre o familia.
 La selección de un solo componente es provisional. Con 2–12, los gramos se
 reparten en un lote de **100 g** (1 g = 1 %). El selector de báscula usa pasos
 de 1, 0.1 y 0.01 g. Las fórmulas comerciales no se usan como ejemplos.
@@ -104,7 +110,12 @@ debajo del total, antes de calcular la dosis o ver más sugerencias.
 «Solo mis ingredientes» desactiva las sugerencias. «Sin sal» y «Sin picante»
 filtran por el perfil del catálogo. También se puede vetar un ingrediente concreto
 antes de diseñar: al aplicar un veto a un componente presente, se retira y se
-reparten los pesos restantes. Se puede deshacer el cambio. Los objetivos,
+reparten los pesos restantes. Si al excluir sal o picante se necesitan nuevas
+bases compatibles, se anticipan sus nombres y gramos antes de aceptar.
+«Solo mis ingredientes» impide añadirlas. Se puede deshacer el cambio.
+Una base incompatible con los vetos no sustituye el borrador; un lote
+concentrado o sin aromáticos se puede editar pero no aplicar a la receta.
+Los objetivos,
 restricciones, alimento y precisión se conservan en borradores y fichas personales.
 Si cambian las preferencias sin cambiar los gramos, «Actualizar perfil guardado»
 las registra sin duplicar la fórmula, renombrarla ni eliminar notas. Los lotes
@@ -118,6 +129,11 @@ respectivamente. Son límites de prueba de Lumbre, no dosis validadas: se toma
 el menor límite entre mezcla total, sal y cada ingrediente con referencia aplicable
 y se redondea hacia abajo a la división de la báscula. Fuentes
 y criterios en `portal/static/lab-kitchen.ts` y en «¿Cómo se calculó?».
+Al comparar variantes, la dosis aplicada se evalúa sobre el mismo peso del
+alimento o sobre 1 kg de referencia si no se indicó peso. Se advierte si la
+cantidad de una fuente de picor cambia de sentido al aplicarla o si, sin
+pedirlo, la sal por peso se reduce a la mitad o se duplica. Los límites y
+guías para probar una porción siguen teniendo prioridad sobre el objetivo.
 Para otros mariscos, cocidos o salmueras no se extrapola esa proporción.
 «Repetir mi prueba» extrapola una proporción ya probada sin
 redimensionar la mezcla. Cambiar la fórmula invalida los pesos de la prueba

@@ -1,5 +1,6 @@
 import { excludedIngredient, type BalanceOptions } from "./lab-adjust.ts";
-import { designMix, goalRange, initialGoals } from "./lab-design.ts";
+import { designMix, initialGoals, withinBlendLimits } from "./lab-design.ts";
+import { culinaryReview } from "./lab-culinary.ts";
 import { sensoryAxes, type LabEditorDraft, type LabIngredient, type LabSelection } from "./lab-formula.ts";
 import type { LabPreset } from "./lab-presets.ts";
 import { toBatch } from "./lab-scale.ts";
@@ -20,19 +21,30 @@ export function recipeDraft(preset: LabPreset, catalog: Catalog, options: Balanc
     omitted.push(item?.nombre ?? id);
     return false;
   });
-  const base = toBatch({ ids, amounts: preset.amounts }, step);
-  if (!base || !goalRange(catalog, base, "salado", {}, options)) return {
-    error: "No se puede formar la base de " + preset.title + " con tus restricciones. " +
+  // Keep explicit restrictions, not the previous dish's caps, priorities or
+  // free-base mode. Validate with the neutral sliders the editor will load.
+  const context = { recipeId: preset.recipeId, food: preset.food, heat, step,
+    banned, noHeat, noSalt, onlySelected, priorities: [] };
+  const unavailable = (reason: string) => ({
+    error: "No se puede formar la base de " + preset.title + " con tus restricciones. " + reason + " " +
       (onlySelected ? "Revisa «Solo mis ingredientes» o elige otra receta." : "Revisa los ingredientes excluidos o elige otra receta.") +
       " Tu mezcla no cambió.",
-  };
+  });
+  const base = toBatch({ ids, amounts: preset.amounts }, step);
+  if (!base) return unavailable("Se necesitan al menos dos ingredientes compatibles.");
   const selection = omitted.length ? designMix(catalog, base, initialGoals(catalog, base),
-    { ...options, priorities: sensoryAxes, onlySelected: true }, preset.food).mix : base;
+    { ...context, priorities: sensoryAxes, onlySelected: true }, preset.food).mix : base;
+  const targets = initialGoals(catalog, selection);
+  const review = culinaryReview(catalog, selection, targets, [], preset.food, heat);
+  if (review.weak) return unavailable(review.caution ?? "Falta una base aromática compatible.");
+  if (!withinBlendLimits(catalog, selection, targets, context)) {
+    return unavailable("La base queda demasiado concentrada para completar 100 g dentro de los límites recomendados.");
+  }
   return { omitted, draft: {
     selection, heat, title: "Mi mezcla · " + preset.title,
     intent: { recipeId: preset.recipeId, food: preset.food, step, banned, noSalt, noHeat, onlySelected,
       ...(options.heatSource && { heatSource: options.heatSource }),
-      targets: initialGoals(catalog, selection), priorities: [] },
+      targets, priorities: [] },
   } };
 }
 

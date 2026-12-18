@@ -149,7 +149,12 @@ def run(context, touch):
     if switch.is_visible():
         button(switch, "Picor y aromas").click()
     slider(goals, "Picante").press("End")
-    expect(panel.locator(".design-suggestions")).to_contain_text("Para equilibrar")
+    # Do not offer a large dose of lemon peel to balance salt and heat.
+    salt_card = panel.locator('.design-suggestion[data-ingredient-id="sal_kosher"]')
+    expect(salt_card).to_be_visible()
+    expect(salt_card).to_contain_text("Para reforzar la nota salada")
+    expect(salt_card.locator('.impact-projection[data-rasgo="salado"]')).to_be_visible()
+    expect(panel.locator('.design-suggestion[data-ingredient-id="cascara_limon"]')).to_have_count(0)
     expect(rows).to_have_count(2)
     expect(smoke).to_have_value("5")
     expect(earth).to_have_value("0")
@@ -207,7 +212,10 @@ def check_conflicting_goals(context, touch):
         assert controls.evaluate_all("rows => rows.every(r => +r.dataset.score >= 0 && +r.dataset.score <= 5)")
     earth = editor.locator('[data-axis="terroso"] input')
     assert Decimal(earth.get_attribute("data-score")) > 0
-    expect(editor.locator(".design-warning")).to_contain_text("ahumar durante la cocción")
+    # The culinary review may also warn about sweetness on direct heat.
+    advice = editor.locator(".design-suggestions > .design-warning").filter(has_text="ahumar durante la cocción")
+    expect(advice).to_be_visible()
+    expect(advice).to_contain_text("Terroso en la mezcla: " + earth.get_attribute("data-score"))
     gaps = editor.locator(".design-next")
     expect(gaps).to_contain_text("máximos individuales")
     gaps.locator("summary").click()

@@ -2,6 +2,8 @@ import {
   LAB_BATCH_MAX_GRAMS, parseLabGrams, validAmounts, type LabIngredient, type LabSelection,
 } from "./lab-formula.ts";
 import { labPreset } from "./lab-presets.ts";
+import type { BalanceOptions } from "./lab-adjust.ts";
+import { potency } from "./lab-intensity.ts";
 
 export type WeightField = "blend" | "food" | "target";
 export type JarField = "jarBefore" | "jarAfter";
@@ -218,11 +220,69 @@ export function kitchenDose(
     boneIn, cutLabel, matchesRecipe, edibleGrams, guide, grams };
 }
 
+type DoseImpact = { penalty: number; warning?: string };
+const gramsLabel = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
+
+// Rank the amount that lands on the food, not just the dry percentage.
+// Never turn this comparison into a new dose or a prediction of tasted heat.
+export function doseImpact(catalog: readonly KitchenIngredient[], current: LabSelection, next: LabSelection,
+  options: BalanceOptions, trial?: KitchenTrial): DoseImpact {
+  if (trial?.repeat || trial?.salted) return { penalty: 0 };
+  const reference = !trial?.target.trim();
+  const sample = reference ? { ...emptyTrial, ...trial, target: "1000" } : trial;
+  const estimate = (mix: LabSelection) =>
+    kitchenDose(mix, catalog, sample, options.food, options.step, options.recipeId);
+  const before = estimate(current);
+  if (before.guide.reason !== "estimate") return { penalty: 0 };
+  const change = compareApplication(catalog, current, next, options, before.guide, estimate(next).guide);
+  if (!change) return { penalty: 0 };
+  const weight = reference ? "1 kg" : before.targetGrams!.toLocaleString("es-MX") + " g";
+  const basis = before.boneIn ? " con hueso" : reference ? " neto" : " netos";
+  return { penalty: 1, warning: (reference ? "Referencia para " : "Sobre ") + weight + basis + " · " + change };
+}
+
+type Guide = ReturnType<typeof kitchenDose>["guide"];
+function compareApplication(catalog: readonly KitchenIngredient[], current: LabSelection, next: LabSelection,
+  options: BalanceOptions, a: Guide, b: Guide) {
+  if (a.reason !== "estimate" || b.reason !== "estimate") return;
+  const changes: string[] = [];
+  const compare = (label: string, from: number, to: number) =>
+    label + ": " + gramsLabel.format(from) + " → " + gramsLabel.format(to) + " g.";
+  if (!options.priorities?.includes("salado") && !options.noSalt &&
+      (b.saltGrams * 2 <= a.saltGrams || b.saltGrams >= 2 * a.saltGrams)) {
+    changes.push(compare("Sal", a.saltGrams, b.saltGrams));
+  }
+  if (options.priorities?.includes("picante") && a.grams !== b.grams) {
+    // The same pepper or chile can decrease in the jar yet increase on
+    // the food, or vice versa. Compare like ingredients, not grams of
+    // different chiles. Ignore changes smaller than the displayed unit.
+    let strongest = 0;
+    let reversal = "";
+    for (const id of current.ids) {
+      if (!next.ids.includes(id)) continue;
+      const item = catalog.find(i => i.id === id);
+      if (!item || (item.perfil_sensorial.picante ?? 0) < 2) continue;
+      const x = current.amounts[id], y = next.amounts[id];
+      const from = a.grams * x / 100, to = b.grams * y / 100;
+      if ((y - x) * (to - from) >= 0 || Math.abs(to - from) < .01 - 1e-8) continue;
+      const weight = potency(item, "picante") * Math.abs(to - from);
+      if (weight > strongest) {
+        strongest = weight;
+        reversal = compare(item.nombre ?? id, from, to) +
+          (y < x ? " Baja en el lote, pero sube en el alimento." : " Sube en el lote, pero baja en el alimento.");
+      }
+    }
+    if (reversal) changes.push(reversal);
+  }
+  return changes.join(" ");
+}
+
 // Applying a suggestion changes the formula. Preview the same transition as
 // the editor: retain the target/cut but never reuse a measured blend ratio.
 export function suggestionDose(
   current: LabSelection, next: LabSelection, catalog: readonly KitchenIngredient[],
   trial: KitchenTrial | undefined, food: string, step: number, recipeId?: number,
+  priorities: string[] = [],
 ) {
   if (!completeBatch(current) || !completeBatch(next) || trial?.salted) return;
   if (trial?.repeat) {
@@ -236,20 +296,24 @@ export function suggestionDose(
     if (hasFirstUseDose(current, catalog, dish) && !hasFirstUseDose(next, catalog, dish)) return {
       caution: true, text: "Con este cambio no hay dosis automática. Prueba primero en una porción pequeña.",
     };
-    return;
+    const { warning } = doseImpact(catalog, current, next, { food, recipeId, step, priorities }, trial);
+    return warning ? { caution: true, text: warning } : undefined;
   }
   const before = kitchenDose(current, catalog, trial, food, step, recipeId);
   const after = kitchenDose(next, catalog, clearTrialMeasurements(trial), food, step, recipeId);
-  if (!before.targetGrams || before.grams === after.grams) return;
+  if (!before.targetGrams) return;
+  const warning = compareApplication(catalog, current, next, { priorities }, before.guide, after.guide);
   const weight = before.targetGrams.toLocaleString("es-MX") + " g" + (before.boneIn ? " con hueso" : " netos");
   const label = (recipeId && !before.matchesRecipe ? "Solo en la calculadora. " : "") + "Dosis para " + weight + ": ";
+  if (before.grams === after.grams) return warning ? { caution: true, text: label + warning } : undefined;
   if (after.grams === null) return {
     caution: true, text: label + (after.guide.reason === "scale"
       ? "por debajo de la precisión de tu báscula. No redondees hacia arriba."
       : "ya no hay dosis automática. Prueba primero en una porción pequeña."),
   };
   const was = before.grams === null ? "sin estimación" : before.grams.toLocaleString("es-MX") + " g";
-  return { caution: false, text: label + was + " → " + after.grams.toLocaleString("es-MX") + " g." };
+  return { caution: !!warning, text: label + was + " → " + after.grams.toLocaleString("es-MX") + " g." +
+    (warning ? " " + warning : "") };
 }
 
 // Snapshot only the trial for this cut. Re-evaluate the original ratio or

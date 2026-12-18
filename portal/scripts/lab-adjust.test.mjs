@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { excludedIngredient } from "../static/lab-adjust.ts";
-import { designMix, initialGoals, goalRange } from "../static/lab-design.ts";
+import { designMix, initialGoals, goalRange, withinBlendLimits } from "../static/lab-design.ts";
+import { recoverExclusion } from "../static/lab-exclusion.ts";
 import { foods } from "../static/lab-bases.ts";
 import { labGramTotal, readLabIntent, sensoryAxes, validAmounts, validStoredAmounts } from "../static/lab-formula.ts";
 import { fitsScale, labSteps } from "../static/lab-scale.ts";
@@ -18,6 +19,45 @@ const chicken = selection({ sal_kosher: 40, ajo_granulado: 30, paprika_ahumada: 
 const beef = selection({ sal_kosher: 40, pimienta_negra: 15, paprika_ahumada: 30, cascara_limon: 15 });
 const score = (mix, axis) => sensoryProfile(mix.ids.map(id => byId.get(id)), mix.amounts)
   .find(row => row.axis === axis).score;
+
+test("a heat veto can rescue a salt-only remainder without claiming smoke or introducing forbidden ingredients", () => {
+  const base = selection({ sal_kosher: 51, pimienta_negra: 6, paprika_ahumada: 19, ajo_granulado: 24 });
+  const original = structuredClone(base);
+  const goals = Object.freeze({ picante: 0, ahumado: 3 });
+  for (const step of labSteps) for (const banned of [[], ["paprika_dulce"]]) {
+    const options = { noHeat: true, recipeId: 106, food: "res", step, banned, priorities: ["ahumado"] };
+    const batch = recoverExclusion(catalog, base, goals, options);
+    assert.ok(batch && batch.ids.length >= 3 && batch.ids.includes("sal_kosher"));
+    assert.ok(withinBlendLimits(catalog, batch, goals, options));
+    assert.ok(fitsScale(batch, step));
+    assert.equal(score(batch, "picante"), 0);
+    assert.ok(batch.ids.every(id => !excludedIngredient(byId.get(id), options)));
+    const response = designMix(catalog, batch, goals, { ...options, keepWeights: true });
+    assert.equal(response.reached, false);
+    assert.match(response.note, /ahumar durante la cocción/);
+    assert.equal(recoverExclusion(catalog, base, goals, { ...options, onlySelected: true }), null);
+    assert.equal(recoverExclusion(catalog, base, goals, { ...options, banned: [...ids] }), null);
+  }
+  assert.deepEqual(base, original);
+});
+
+test("redistribute after a veto before introducing supports, and skip healthy batches", () => {
+  const goals = { dulce: 5, picante: 0 };
+  const options = { noHeat: true, recipeId: 108, food: "cerdo", step: 1, priorities: ["dulce"], onlySelected: true };
+  const base = selection({ sal_kosher: 38, azucar_morena: 40, paprika_ahumada: 11, ajo_granulado: 3, paprika_dulce: 8 });
+  const batch = recoverExclusion(catalog, base, goals, options);
+  assert.deepEqual(batch.ids, ["sal_kosher", "azucar_morena", "paprika_dulce"]);
+  assert.ok(withinBlendLimits(catalog, batch, goals, options));
+  assert.equal(score(batch, "picante"), 0);
+  assert.equal(score(batch, "dulce"), 5);
+  assert.equal(recoverExclusion(catalog, batch, goals, options), undefined);
+  const unsalted = { noSalt: true, recipeId: 107, food: "res", step: 1, priorities: ["picante"] };
+  const pepper = selection({ sal_kosher: 10, pimienta_negra: 40, ajo_granulado: 30, paprika_dulce: 20 });
+  const newBatch = recoverExclusion(catalog, pepper, { picante: 4, salado: 0 }, unsalted);
+  assert.ok(withinBlendLimits(catalog, newBatch, { picante: 4, salado: 0 }, unsalted));
+  assert.equal(score(newBatch, "salado"), 0);
+  assert.ok(pepper.ids.slice(1).every(id => newBatch.ids.includes(id)));
+});
 
 function checkDesign(base, goals, options, food) {
   const result = designMix(catalog, base, goals, options, food);

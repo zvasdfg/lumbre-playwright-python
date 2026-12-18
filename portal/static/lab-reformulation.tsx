@@ -10,7 +10,7 @@ type Props = {
   goals: Record<string, number>;
   options: Parameters<typeof reformulate>[3];
   trial?: KitchenTrial;
-  accept: (next: LabSelection) => void;
+  accept: (next: LabSelection, doseText?: string) => void;
 };
 
 const grams = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
@@ -19,7 +19,8 @@ const names = new Map(ingredients.map(i => [i.id, i.nombre]));
 export default function LabReformulation({ selection, goals, options, trial, accept }: Props) {
   const id = useId();
   const [preview, setPreview] = useState<ReturnType<typeof reformulate> | null>(null);
-  const dose = preview && suggestionDose(selection, preview.next, ingredients, trial, options.food, options.step ?? 1, options.recipeId);
+  const dose = preview && suggestionDose(selection, preview.next, ingredients, trial, options.food, options.step ?? 1,
+    options.recipeId, options.priorities);
   const current = sensoryProfile(ingredients.filter(i => selection.ids.includes(i.id)), selection.amounts);
   const changes = preview && [...new Set([...selection.ids, ...preview.next.ids])];
   return <div className="design-reformulate">
@@ -52,9 +53,9 @@ export default function LabReformulation({ selection, goals, options, trial, acc
           </tr>)}</tbody>
         </table>
         {preview.review.caution && <p className="design-warning">{preview.review.caution}</p>}
-        {dose && <p>{dose.text}</p>}
+        {dose && <p className={dose.caution ? "design-warning" : undefined}>{dose.text}</p>}
         <p>Al aplicar se reemplaza el lote y se libera la base. Conservas el vínculo con la receta y puedes deshacer.</p>
-        <button type="button" className="action-red action-ink" onClick={() => accept(preview.next)}>Usar esta reformulación</button>
+        <button type="button" className="action-red action-ink" onClick={() => accept(preview.next, dose?.text)}>Usar esta reformulación</button>
       </>}
     </div>
   </div>;

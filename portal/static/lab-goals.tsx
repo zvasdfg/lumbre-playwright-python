@@ -3,6 +3,7 @@ import { ingredients } from "../data/ingredients";
 import { sliderRange } from "./lab-design";
 import { ingredientContributions } from "./ingredient-contributions";
 import { excludedIngredient, type BalanceOptions } from "./lab-adjust";
+import type { ExclusionPreview, SourceFilter } from "./lab-exclusion";
 import { type LabSelection, tasteAxes } from "./lab-formula";
 import LabLiveRadar from "./lab-live-radar";
 import { sensoryProfile } from "./lab-sensory";
@@ -16,6 +17,7 @@ type Props = {
   suggestions: { id: string; next: LabSelection }[];
   onChange: (axis: string, value: number | null) => void;
   onExclude: (axis: "salado" | "picante", enabled: boolean) => void;
+  previewExclusion: (key: SourceFilter) => ExclusionPreview | undefined;
   onHeatSource: (source: BalanceOptions["heatSource"]) => void;
 };
 
@@ -27,7 +29,7 @@ const groups = [
 const number = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
 const thumbRadius = 9;
 
-export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, onExclude, onHeatSource, baseline, suggestions }: Props) {
+export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, onExclude, previewExclusion, onHeatSource, baseline, suggestions }: Props) {
   const id = useId();
   const [bank, setBank] = useState(0);
   const [active, setActive] = useState<string>();
@@ -141,6 +143,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
             const source = axis === "salado" ? "sal" : "picante";
             const affected = restriction && !disabled ? ingredients.filter(item =>
               selection.ids.includes(item.id) && excludedIngredient(item, { noSalt: axis === "salado", noHeat: axis === "picante" })) : [];
+            const plan = affected.length ? previewExclusion(axis === "salado" ? "noSalt" : "noHeat") : undefined;
             const initial = base?.[index].score;
             const max = ranges.get(axis)?.max;
             const min = ranges.get(axis)?.min;
@@ -246,13 +249,15 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                     <strong>Minimizar:</strong> meta 0 sin retirar ingredientes.
                     {value != null && value > 0 && <> Queda {reading}/5.</>}
                     {affected.length > 0 && <span>Al excluir quitarás: {affected.map(item => item.nombre).join(", ")}.</span>}
+                    {plan && <span>{plan.detail}</span>}
                   </>}
                 </div>
                 <button type="button" className="goal-action" aria-describedby={id + axis + "-effect"}
                   onClick={event => {
                     if (disabled) released.current = event.currentTarget.closest(".goal-control")?.querySelector("input") ?? null;
                     setActive(axis);
-                    onExclude(restriction, !disabled);
+                    if (plan) plan.apply();
+                    else onExclude(restriction, !disabled);
                   }}>{disabled ? "Permitir" : "Excluir"} fuentes de {source}</button>
               </div>}
             </div>;

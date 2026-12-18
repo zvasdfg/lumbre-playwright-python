@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { QUICK_COOKS } from "../data/quick-cooks.ts";
 import { labPresets, labPreset } from "../static/lab-presets.ts";
-import { designMix, initialGoals } from "../static/lab-design.ts";
+import { designMix, initialGoals, withinBlendLimits } from "../static/lab-design.ts";
+import { culinaryReview } from "../static/lab-culinary.ts";
 import { labGramTotal, sensoryAxes, validAmounts } from "../static/lab-formula.ts";
 import { firstUse } from "../static/lab-kitchen.ts";
 import { fitsScale, labSteps } from "../static/lab-scale.ts";
@@ -122,6 +123,42 @@ test("loading and restoring presets preserve exclusions or decline an impossible
   assert.ok(fitsScale(draft.selection, 0.1));
   assert.match(recipeDraft(fish, catalog, { onlySelected: true }, []).error, /Solo mis ingredientes/);
   assert.match(recipeDraft(labPreset(107), catalog, { noHeat: true }, []).error, /Tu mezcla no cambió/);
+});
+
+test("an exclusion cannot load a weak or concentrated preset under another recipe's limits", () => {
+  const prior = { recipeId: 115, food: "pescado", priorities: ["picante"], freeBase: true };
+  for (const step of labSteps) {
+    const restricted = { ...prior, step, banned: ["ajo_granulado"] };
+    const selected = ["sal_kosher", "pimienta_negra"];
+    const before = structuredClone(restricted);
+    const brisket = recipeDraft(labPreset(107), catalog, restricted, selected);
+    assert.match(brisket.error, /concentrada.*límites.*Tu mezcla no cambió/);
+    assert.equal(brisket.draft, undefined);
+    assert.deepEqual(restricted, before);
+    assert.deepEqual(selected, ["sal_kosher", "pimienta_negra"]);
+    const ribs = recipeDraft(labPreset(108), catalog, { ...prior, step, noHeat: true }, []);
+    assert.match(ribs.error, /sal o azúcar.*Tu mezcla no cambió/);
+    assert.equal(ribs.draft, undefined);
+    const restrictedRibs = recipeDraft(labPreset(108), catalog, { ...prior, step, onlySelected: true },
+      ["sal_kosher", "azucar_morena"]);
+    assert.match(restrictedRibs.error, /Solo mis ingredientes.*Tu mezcla no cambió/);
+  }
+});
+
+test("every accepted filtered preset is viable in the editor without inherited flavor priorities", () => {
+  for (const preset of labPresets) for (const filter of [{ noHeat: true }, { noSalt: true },
+    ...Object.keys(preset.amounts).map(id => ({ banned: [id] }))]) {
+    const expected = recipeDraft(preset, catalog, filter, []);
+    const actual = recipeDraft(preset, catalog, { ...filter, recipeId: 108, food: "cerdo",
+      priorities: ["picante"], freeBase: true, keepWeights: true }, []);
+    assert.deepEqual(actual, expected);
+    if ("error" in actual) continue;
+    const { selection, intent, heat } = actual.draft;
+    assert.deepEqual(intent.priorities, []);
+    assert.ok(withinBlendLimits(catalog, selection, intent.targets, intent));
+    assert.ok(!culinaryReview(catalog, selection, intent.targets, [], preset.food, heat).weak);
+    assert.ok(selection.ids.every(id => id in preset.amounts));
+  }
 });
 
 test("tuning one recipe note does not drain the salt to chase an unreachable goal", () => {

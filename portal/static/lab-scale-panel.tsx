@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react";
 import { ingredients } from "../data/ingredients";
 import { familyLabel } from "./ingredient-family-presentation";
 import type { BalanceOptions } from "./lab-adjust";
+import type { ExclusionPreview, SourceFilter } from "./lab-exclusion";
 import { createLabSearch } from "./lab-formula";
 import { labSteps } from "./lab-scale";
 import "./lab-scale.css";
@@ -15,13 +16,20 @@ const filters = [
 const search = createLabSearch(ingredients, familyLabel);
 const names = new Map(ingredients.map(item => [item.id, item.nombre]));
 
-export default function LabScalePanel({ options, onChange, showFilters, selectedIds = [] }: {
+export default function LabScalePanel({ options, onChange, showFilters, selectedIds = [], previewExclusion }: {
   options: BalanceOptions; onChange: (options: BalanceOptions) => void; showFilters?: boolean;
+  previewExclusion: (key: SourceFilter) => ExclusionPreview | undefined;
   selectedIds?: string[];
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(Boolean(showFilters));
+  const previews = expanded ? {
+    noSalt: !options.noSalt ? previewExclusion("noSalt") : undefined,
+    noHeat: !options.noHeat ? previewExclusion("noHeat") : undefined,
+    onlySelected: undefined,
+  } : undefined;
   const banned = options.banned ?? [];
   const enabled = filters.filter(([key]) => options[key]).length + banned.length;
   const searching = Boolean(query.trim());
@@ -44,15 +52,23 @@ export default function LabScalePanel({ options, onChange, showFilters, selected
         {labSteps.map(unit => <option key={unit} value={unit}>{unit} g</option>)}
       </select>
     </label>
-    <details open={showFilters}>
+    <details open={showFilters} onToggle={e => setExpanded(e.currentTarget.open)}>
       <summary>Restricciones{enabled ? ` (${enabled})` : ""}</summary>
       <div>
         {filters.map(([key, label]) => <label key={key}>
           <input type="checkbox" checked={!!options[key]}
-            onChange={event => onChange({ ...options, [key]: event.target.checked })} />
+            aria-describedby={previews?.[key] ? id + "-" + key : undefined}
+            onChange={event => {
+              const plan = previews?.[key];
+              if (plan && event.target.checked) plan.apply();
+              else onChange({ ...options, [key]: event.target.checked });
+            }} />
           {label}
         </label>)}
       </div>
+      {filters.map(([key, label]) => previews?.[key] && <p key={key} id={id + "-" + key}>
+        <strong>{label}:</strong> {previews[key].detail}
+      </p>)}
       <p>Sin sal excluye sales e ingredientes con sabor salado. Sin picante excluye todo picor del catálogo, incluso ajo y paprika ahumada.</p>
       <section className="mix-exclusions" aria-labelledby={id}>
         <h5 id={id}>Excluir ingredientes</h5>
