@@ -1,3 +1,5 @@
+from decimal import ROUND_HALF_UP, Decimal
+
 import pytest
 from playwright.sync_api import expect
 
@@ -14,6 +16,15 @@ def test_registry_opens_complete_hypothesis(lab, test_log):
             lab.add(ingredient)
         amounts = lab.weights()
         assert sum(amounts.values()) == 100
+        # Only kosher salt contributes salinity here. The dry-blend scale
+        # saturates at 50 g per 100 g, not at 100% salt.
+        load = amounts["sal_kosher"] / 50
+        salt = min(Decimal(5), 15 * load / (2 + load)).quantize(
+            Decimal(".01"), rounding=ROUND_HALF_UP
+        )
+        expect(lab.slider("Salado")).to_have_attribute("data-score", f"{salt.normalize():f}")
+        heat = lab.slider("Picante").get_attribute("data-score")
+        assert heat is not None and 0 < Decimal(heat) < 5
         lab.save("BIRRIA de prueba")
         lab.close_sheet()
     with test_log.step("Reopen the locally saved sheet"):
@@ -36,6 +47,7 @@ def test_registry_opens_complete_hypothesis(lab, test_log):
             expect(group.locator("text[data-axis]")).to_have_count(5)
             expect(group.locator("polygon[data-proposal]")).to_have_count(1)
         tastes = sheet.locator('svg.lab-live-radar[data-group="Sabores"]')
-        salt = amounts["sal_kosher"] * 5 / 100
-        expect(tastes.locator("desc")).to_contain_text(f"Salado: {salt}.")
+        expect(tastes.locator("desc")).to_contain_text(f"Salado: {salt.normalize():f}.")
+        aromas = sheet.locator('svg.lab-live-radar[data-group="Picor y aromas"]')
+        expect(aromas.locator("desc")).to_contain_text(f"Picante: {heat}.")
         expect(tastes.locator("desc")).not_to_contain_text("propuesta")
