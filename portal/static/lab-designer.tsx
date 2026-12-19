@@ -461,15 +461,24 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
               Margen de 0.1 sobre 5; el cero debe ser exacto. Puedes guardarla, {canEstimate ? "calcular la dosis" : "probar una porción"} o seguir ajustando.</p>}
             {showSuggestions && (!reached || proposals.length > 0) &&
               <h4>{starter ? "Sugerencias individuales" : reached ? "Contraste opcional" : "Sugerencias"}</h4>}
+            {best && <div className="design-best">
+              <strong>Otra fórmula · {best.hits} de {priorities.length} metas en rango</strong>
+              <p>{actual.filter(r => priorities.includes(r.axis)).map(r => `${r.label} ${grams.format(r.score ?? 0)} → ${grams.format(best.scores[r.axis])} (meta ${grams.format(goals[r.axis])})`).join(" · ")}</p>
+              <p>{best.next.ids.map(id => catalog.get(id)!.nombre + " " + grams.format(best.next.amounts[id]) + " g").join(" · ")}</p>
+              {bestDose && <p>{bestDose.text}</p>}
+              <button type="button" className="design-link" onClick={() => comparison.current?.compare()}>
+                Ver qué cambia antes de reemplazar el lote ↓
+              </button>
+            </div>}
             {!reached && gaps.length > 0 && (priorities.length > 1 || !proposals.length) && <div className="design-next">
               <strong>{gaps.length === 1 ? "Meta pendiente" : gaps.length + " metas pendientes"} · </strong>
               {gaps[0].label} {grams.format(gaps[0].score!)} (meta {grams.format(goals[gaps[0].axis])}).
-              {priorities.length > 1 && " Los máximos individuales no siempre caben juntos en 100 g. «Quitar» deja libre una meta secundaria."}
+              {priorities.length > 1 && " Son valores de tu lote actual, no de las propuestas."}
               {gaps.length > 1 && <details>
                 <summary>Ver las demás metas pendientes</summary>
                 {gaps.slice(1).map(r => <div key={r.axis}>{r.label} {grams.format(r.score!)} (meta {grams.format(goals[r.axis])})</div>)}
               </details>}
-              {!proposals.length && !simpler && <div>
+              {!best && !proposals.length && !simpler && <div>
                 {onlySelected ? "«Solo mis ingredientes» limita las opciones. " : "Sin sugerencias individuales para este lote. "}
                 Puedes conservar la mezcla o ajustar la barra.
                 {" "}
@@ -486,14 +495,6 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
             {!starter && note && <p className="design-warning">{note}
               {ready && priorities.includes("terroso") && goals.terroso === 0 && goals.ahumado > 0 && <strong> Terroso en la mezcla: {actual.find(a => a.axis === "terroso")?.score ?? "sin dato"}/5.</strong>}
             </p>}
-            {best && <div className="design-best">
-              <strong>Otra fórmula · {best.hits} de {priorities.length} metas en rango</strong>
-              <p>{best.next.ids.map(id => catalog.get(id)!.nombre + " " + grams.format(best.next.amounts[id]) + " g").join(" · ")}</p>
-              {bestDose && <p>{bestDose.text}</p>}
-              <button type="button" className="design-link" onClick={() => comparison.current?.compare()}>
-                Ver qué cambia antes de reemplazar el lote ↓
-              </button>
-            </div>}
             {showSuggestions && <>
               {proposals.map(({ id, reason, next, kind }) => {
                 const item = catalog.get(id)!;

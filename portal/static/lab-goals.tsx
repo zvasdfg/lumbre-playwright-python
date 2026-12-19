@@ -285,13 +285,17 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
               {restriction && <div className="goal-exclusion">
                 <div id={id + axis + "-effect"}>
                   {disabled ? "Permitir estas fuentes no restaura los ingredientes retirados." : <>
-                    <strong>Mínimo:</strong> conserva los ingredientes.
+                    <strong>Mínimo con tu mezcla:</strong> conserva los ingredientes.
                     {value != null && <> {value > 0 ? "Queda " + reading + "/5." : "Sin aporte estimado."}</>}
-                    <span><strong>Sin {source}:</strong> excluye y bloquea todas las fuentes de {source}.</span>
+                    <span><strong>Sin fuentes de {source}:</strong> las retira del lote y bloquea su uso.</span>
                     {affected.length > 0 && <span>Al excluir quitarás: {affected.map(item => item.nombre).join(", ")}.</span>}
                     {plan && <span>{plan.detail}</span>}
                   </>}
                 </div>
+                {plan?.comparisonDetail && <div className="design-exclusion">
+                  <span>{plan.comparisonDetail}</span>
+                  <button type="button" className="goal-action" onClick={plan.compare}>Comparar otra base sin {source}</button>
+                </div>}
                 <button type="button" className="goal-action" aria-describedby={id + axis + "-effect"}
                   onClick={event => {
                     if (disabled) released.current = event.currentTarget.closest(".goal-control")?.querySelector("input") ?? null;
@@ -299,8 +303,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
                     if (plan) plan.apply();
                     else onExclude(restriction, !disabled);
                   }}>{disabled ? "Permitir" : "Excluir"} fuentes de {source}</button>
-                {plan?.comparisonDetail && <span className="design-exclusion">{plan.comparisonDetail}</span>}
-                {plan?.compare && <button type="button" className="goal-action" onClick={plan.compare}>
+                {!plan?.comparisonDetail && plan?.compare && <button type="button" className="goal-action" onClick={plan.compare}>
                   Comparar otra base sin {source}</button>}
               </div>}
             </div>;
