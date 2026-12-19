@@ -1,5 +1,5 @@
 import { excludedIngredient, type BalanceOptions } from "./lab-adjust.ts";
-import { citrusShare, designMix, designStarter, fitExchange, minSuggestionGrams, sourceShare, withinBlendLimits, type Goals, type Suggestion } from "./lab-design.ts";
+import { citrusShare, designMix, designStarter, fitExchange, jointRecipeChanges, minSuggestionGrams, sourceShare, withinBlendLimits, type Goals, type Suggestion } from "./lab-design.ts";
 import { doseImpact, hasFirstUseDose, type KitchenTrial } from "./lab-kitchen.ts";
 import { labPreset } from "./lab-presets.ts";
 import { sensoryAxes, validAmounts, type LabIngredient, type LabSelection } from "./lab-formula.ts";
@@ -54,7 +54,8 @@ export function comparePriorities(catalog: Item[], cards: Suggestion[], original
       return [{ label, left: score, right: other, delta: Math.abs(score - other) }];
     }).sort((x, y) => y.delta - x.delta)[0];
     if (!contrast || contrast.delta < .1 - 1e-8) return {};
-    const label = "En meta · " + contrast.label + " ";
+    const targets = a.profile.filter(r => axes.includes(r.axis)).map(r => `${r.label} ${goals[r.axis]}/5`).join(", ");
+    const label = `En rango para ${targets}. Otra nota: ${contrast.label} `;
     return { [a.id]: label + contrast.left + "/5", [b.id]: label + contrast.right + "/5" };
   }
   if (!original) return {};
@@ -88,7 +89,7 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
     (i.perfil_sensorial[k]! >= 3 || !items.some(j => j.perfil_sensorial[k]! >= 3))) &&
     (i.familia !== "Sal" || (lower.includes("salado") && goals.salado === 0)));
   const pool: { card: Suggestion; cost: number; losesDose: boolean; error: number; hits: number; matches: boolean; largest: number }[] = [];
-  function consider(card: Suggestion, exchange = false, sourceSwap?: "picante" | "citrico") {
+  function consider(card: Suggestion, exchange = false, sourceSwap?: "picante" | "citrico", joint = false) {
     const { next } = card;
     if (!withinBlendLimits(catalog, next, goals, options)) return;
     const after = assess(catalog, next, goals, options);
@@ -127,9 +128,12 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
     const removed = mix.ids.some(id => !next.ids.includes(id));
     const dose = doseImpact(catalog, mix, next, options, options.trial);
     const losesDose = guided && !hasFirstUseDose(next, catalog, options.food);
+    if (joint && (losesDose || dose.penalty || (preferred && share < .5) || (citrus && aroma < .5) ||
+        (after.review.dominant && after.review.dominant !== before.review.dominant))) return;
+    const additions = next.ids.filter(id => !mix.ids.includes(id)).length;
     pool.push({ card, losesDose, error: after.total, hits: after.hits,
       matches: !!(preferred || citrus) && (!preferred || share >= .5) && (!citrus || aroma >= .5), largest,
-      cost: after.total + .32 * (axes.length - after.hits) + drift +
+      cost: after.total + .32 * (axes.length - after.hits) + drift + (joint ? .12 * (additions - 1) : 0) +
       .06 * after.review.penalty + (removed ? .07 : 0) + dose.penalty + (losesDose ? .35 : 0) -
       (preferred && share >= .5 ? .4 : 0) - (aroma >= .5 ? .4 : 0) });
   }
@@ -214,6 +218,15 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
       : "Diluye la mezcla: baja " + reduced.nombre + " sin quitar ingredientes.";
     consider({ id: item.id, next, reason, kind: "target" }, true);
   }
+  // A pair of adjustments can succeed even when neither would be a good
+  // first step. Don't promote a numerical hit at the expense of a usable
+  // dose, the chosen source or an unsolicited new dominant flavor.
+  if (recipe && before.hits < axes.length && !needsDilution && !pool.some(p => p.hits === axes.length && !p.losesDose)) {
+    const carriers = supports.filter(id => !["paprika_ahumada", "sumac", "chile_ancho"].includes(id));
+    for (const card of jointRecipeChanges(catalog, mix, goals, options, carriers)) {
+      consider(card, false, undefined, true);
+    }
+  }
   // Don't trade a usable dose for less than a slider step if an equally
   // suitable source keeps the same number of goals. Stronger alternatives
   // remain available when they offer a meaningful advantage.
@@ -224,7 +237,11 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
   const ordered = guidedPool.filter(p => !(recipe && p.matches && axes.length === 1 && p.hits === 1 &&
     p.largest >= 1.5 && guidedPool.some(q => q.matches && q.hits === 1 && q.error <= p.error + 1e-8 &&
       q.largest < 1 && q.cost < p.cost && (!q.losesDose || p.losesDose))))
-    .sort((a,b) => a.cost - b.cost).map(p => p.card);
+    .sort((a,b) => {
+      const complete = (p: typeof a) => recipe && axes.length > 1 && !p.losesDose &&
+        p.hits === axes.length && (!(preferred || citrus) || p.matches);
+      return Number(complete(b)) - Number(complete(a)) || a.cost - b.cost;
+    }).map(p => p.card);
   const shown = ordered.filter((s,i) => ordered.findIndex(t => t.id === s.id) === i).slice(0,2);
   // A comparison is only true for the exact two formulas it described.
   if (shown.length === 2 && shown.every(s => ordinary.includes(s))) return shown;

@@ -20,6 +20,30 @@ const review = (mix, goals, food, heat = "directo") =>
   culinaryReview(catalog, mix, goals, Object.keys(goals), food, heat);
 const scores = mix => Object.fromEntries(sensoryProfile(catalog, mix.amounts).map(row => [row.axis, row.score]));
 
+test("R050 · salt-free starters keep their targets and sources without a dominant filler", () => {
+  for (const [food, heat, goals, preferences] of [
+    ["res", "directo", { picante: 3, herbal: 2 }, { heatSource: "chile" }],
+    ["res", "indirecto", { picante: 2, ahumado: 2 }, { heatSource: "pimienta" }],
+    ["cerdo", "directo", { herbal: 3, citrico: 3 }, { citrusSource: "naranja" }],
+    ["cordero", "directo", { acido: 3, herbal: 2 }, {}],
+    ["pollo", "indirecto", { ahumado: 3, citrico: 3 }, {}],
+    ["cordero", "indirecto", { acido: 2, umami: 4 }, {}],
+  ]) {
+    const options = { food, heat, step: 1, priorities: Object.keys(goals), noSalt: true, ...preferences };
+    const mix = designStarter(catalog, goals, options, food);
+    assert.ok(validAmounts(mix.ids, mix.amounts, "g") && fitsScale(mix, options.step));
+    const actual = scores(mix);
+    assert.equal(actual.salado, 0);
+    for (const [axis, target] of Object.entries(goals)) assert.ok(inGoal(actual[axis], target), food + ": " + axis);
+    if (options.heatSource) assert.ok(sourceShare(catalog, mix, options.heatSource) >= .5);
+    if (options.citrusSource) assert.ok(citrusShare(catalog, mix, options.citrusSource) >= .5);
+    assert.ok(actual.dulce < 3.25, JSON.stringify(mix.amounts));
+    for (const [axis, value] of Object.entries(actual)) {
+      if (!(axis in goals)) assert.ok(value < 3.5, food + ": " + axis + " " + value);
+    }
+  }
+});
+
 test("R047 P027, P023 · a capped radar still reports the ingredient and grams per comparable kg", () => {
   const before = batch(labPreset(108).amounts);
   const after = batch({ sal_kosher: 30, azucar_morena: 40, paprika_ahumada: 12, chile_ancho: 15, ajo_granulado: 3 });
@@ -79,7 +103,7 @@ test("R045 P013 · two in-range peppers differ in earthiness, not success", () =
     assert.match(verdict.caution, /Herbal se mantiene en 5/);
   }
   assert.deepEqual(comparePriorities(catalog, cards, original, { picante: 2 }, ["picante"]), {
-    pimienta_blanca: "En meta · Terroso 0.87/5", pimienta_negra: "En meta · Terroso 0.65/5",
+    pimienta_blanca: "En rango para Picante 2/5. Otra nota: Terroso 0.87/5", pimienta_negra: "En rango para Picante 2/5. Otra nota: Terroso 0.65/5",
   });
 });
 

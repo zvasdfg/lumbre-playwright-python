@@ -598,6 +598,80 @@ const targets: Record<string, [string, string[]]> = {
   terroso: ["la nota terrosa", ["comino", "porcini_seco", "chile_pasilla"]],
 };
 
+// A spice that helps a joint brief may look unhelpful on its own, so it
+// can disappear before the two single-ingredient cards are shortlisted.
+// Fit a small set of complementary changes together, under the same caps
+// and scale limits. The only lower floor is for a source the cook
+// explicitly wants to reduce; even then, keep a measurable accent.
+export function jointRecipeChanges(catalog: Item[], mix: LabSelection, goals: Goals,
+  options: BalanceOptions, supports: string[]): Suggestion[] {
+  const axes = options.priorities ?? [];
+  if (options.onlySelected || !labPreset(options.recipeId) || options.freeBase ||
+      axes.length < 2 || axes.length > 3 || axes.some(k => !goals[k] || !targets[k])) return [];
+  const current = readings(catalog.filter(i => mix.ids.includes(i.id)), mix);
+  const index = byId(catalog);
+  const step = gramStep(options.step);
+  const deficits = axes.filter(k => goals[k] > current[k] + .100001);
+  const lower = axes.filter(k => goals[k] < current[k] - .100001);
+  const eligible = (id: string) => {
+    const i = index.get(id);
+    return i && !mix.ids.includes(id) && usable(i) && !excludedIngredient(i, options) &&
+      (i.compatibilidad?.[options.food ?? ""] ?? 3) >= 3 &&
+      !(salt(i) && mix.ids.some(key => salt(index.get(key)!))) &&
+      !(id === "azucar_morena" && options.heat === "directo") &&
+      !(hot(i) && !axes.includes("picante"));
+  };
+  // One culinary lead per missing trait. If a note is too high, try
+  // dilution first, then replacing a concentrated source with a milder one.
+  const groups = deficits.map(k => targets[k][1].filter(id => eligible(id) &&
+    (k !== "picante" || !options.heatSource || preferredHeat(index.get(id)!, options.heatSource))));
+  if (lower.length) groups.push(supports.filter(eligible));
+  const results: Suggestion[] = [];
+  const sources = mix.ids.filter(id => {
+    const item = index.get(id)!;
+    return !salt(item) && lower.some(k => potency(item, k) > targetLoad(goals[k]));
+  });
+  for (const out of [undefined, ...sources]) {
+    const retained = mix.ids.filter(id => id !== out);
+    const choices = [...groups];
+    if (out) choices.push(lower.filter(k => potency(index.get(out)!, k) > targetLoad(goals[k]))
+      .flatMap(k => targets[k][1]).filter(eligible));
+    const sets = new Map<string, string[]>([["", []]]);
+    for (const group of choices) {
+      for (const previous of [...sets.values()]) for (const id of group) {
+        if (previous.includes(id) || previous.length >= (out ? 2 : 3)) continue;
+        const added = [...previous, id];
+        sets.set([...added].sort().join(","), added);
+      }
+    }
+    for (const added of sets.values()) {
+      if (!added.length || retained.length + added.length > 12) continue;
+      const ids = [...retained, ...added];
+      const combined = ids.map(id => index.get(id)!);
+      if (combined.filter(onion).length > 1) continue;
+      const seed = batch(ids, { ...mix.amounts, ...Object.fromEntries(added.map(id => [id, 8])) }, step);
+      const rules = bounds(goals, options, { ids, amounts: mix.amounts });
+      // A preset's signature floor can itself overshoot a requested
+      // reduction. Prefer keeping a measurable accent over removing it.
+      const adjusted = { ...rules, min: (item: Item, grams: number) =>
+        sources.includes(item.id) ? Math.min(grams, minSuggestionGrams) : rules.min(item, grams) };
+      const next = fit(combined, seed, goals, step, adjusted, axes,
+        { previous: mix, recipe: true, beforeAddition: mix, enforce: true });
+      if (added.some(id => next.amounts[id] < minSuggestionGrams) || concentrated(combined, next, rules) ||
+          (added.includes("perejil_seco") && !axes.includes("herbal") && next.amounts.perejil_seco > 12) ||
+          (added.includes("shiitake_seco") && !axes.includes("umami") && next.amounts.shiitake_seco > 15)) continue;
+      const after = readings(combined, next);
+      if (!axes.every(k => inGoal(after[k], goals[k]))) continue;
+      const also = added.slice(1).map(id => index.get(id)!.nombre + " (" + next.amounts[id] + " g)");
+      const change = out ? "Sustituye " + index.get(out)!.nombre + " por " + index.get(added[0])!.nombre + "."
+        : "Ajusta los gramos sin quitar ingredientes.";
+      results.push({ id: added[0], next, kind: "target",
+        reason: change + (also.length ? " Añade también " + also.join(" y ") + "." : "") });
+    }
+  }
+  return results;
+}
+
 // Score complete, uncommitted batches, not the first two individually
 // compatible ingredients. A starter is a practice blend, never a food dose.
 export function designStarter(catalog: Item[], goals: Goals, options: BalanceOptions, food: string,
@@ -706,7 +780,13 @@ export function designStarter(catalog: Item[], goals: Goals, options: BalanceOpt
     // variety with a lost dose, a dominant side note or a relaxed veto.
     const matched = reached && specific.includes(seed) && !review.dominant &&
       (!saltId || food === "vegetales" || hasFirstUseDose(mix, items, food));
+    // Salt-free batches are all aromatics. Among on-target alternatives
+    // discourage dominant side notes, especially unsolicited heat. Bound
+    // this tie-breaker so it cannot outweigh an explicit source preference.
+    const background = !saltId && reached ? sensoryAxes.reduce((sum, k) =>
+      axes.includes(k) ? sum : sum + Math.max(0, after[k] - (k === "picante" ? 2 : 2.75)) ** 2, 0) : 0;
     const cost = error + .12 * drift + .025 * affinity + .004 * ids.length + (reached ? .08 : .012) * review.penalty
+      + Math.min(.09, .14 * background)
       - (matched ? .06 : 0) - .2 * sourceShare(items, mix, source) - .25 * citrusShare(items, mix, citrus)
       + (candidateCost?.(mix) ?? 0);
     if (!Number.isFinite(cost)) continue;

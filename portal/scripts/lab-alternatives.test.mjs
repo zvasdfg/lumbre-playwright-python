@@ -185,6 +185,39 @@ test("A single reversible offer can cover both missing notes without changing th
   }
 });
 
+test("Joint recipe previews cover the whole brief, disclose other changes and retain a usable dose", () => {
+  for (const [recipeId, goals, options] of [
+    [108, { dulce: 3, picante: 3 }, { heatSource: "chile" }],
+    [109, { ahumado: 3, acido: 2 }, {}],
+    [111, { herbal: 3, salado: 2 }, {}],
+    [112, { ahumado: 2, citrico: 2 }, {}],
+    [106, { ahumado: 3, salado: 2, terroso: 2 }, {}],
+    [110, { ahumado: 3, herbal: 2, acido: 2 }, {}],
+  ]) {
+    const { food, heat } = labPreset(recipeId);
+    const { mix, cards } = preview(recipeId, goals, options);
+    const { next, id, reason } = cards[0];
+    const context = { ...options, food, heat, recipeId, priorities: Object.keys(goals), step: 1 };
+    assert.ok(hasFirstUseDose(next, catalog, food), recipeId);
+    assert.equal(doseImpact(catalog, mix, next, context).penalty, 0);
+    assert.ok(withinBlendLimits(catalog, next, goals, context));
+    assert.deepEqual(exclusionGaps(catalog, next, goals, context.priorities), [], recipeId);
+    assert.ok(designMix(catalog, next, goals, { ...context, keepWeights: true }).reached);
+    if (options.heatSource) assert.ok(sourceShare(catalog, next, options.heatSource) >= .5);
+    for (const item of catalog) {
+      if (mix.ids.includes(item.id) && !next.ids.includes(item.id)) assert.ok(reason.includes(item.nombre));
+      if (!mix.ids.includes(item.id) && next.ids.includes(item.id) && item.id !== id) {
+        assert.ok(reason.includes(item.nombre));
+        assert.ok(reason.includes(next.amounts[item.id] + " g"));
+      }
+    }
+  }
+  const goals = { ahumado: 3, herbal: 2, acido: 2 };
+  const veto = preview(110, goals, { banned: ["sumac", "limon_negro"] });
+  assert.ok(veto.cards.every(c => !c.next.amounts.sumac && !c.next.amounts.limon_negro));
+  assert.deepEqual(preview(110, goals, { onlySelected: true }).cards, []);
+});
+
 test("Chicken: preserve the recipe's herb note while adding citrus and tuning smoke", () => {
   const goals = { ahumado: 3, citrico: 2 };
   const amounts = labPreset(112).amounts;
