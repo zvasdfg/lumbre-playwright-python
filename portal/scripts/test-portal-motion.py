@@ -103,8 +103,16 @@ def verify(browser, width, reduced):
     if width < 600:
         aromas = lab.get_by_role("button", name="Picor y aromas", exact=True)
         aromas.tap()
+        # No snapshot is allowed to postpone the very first slider action.
+        assert aromas.get_attribute("aria-pressed") == "true"
+        assert page.locator("html[data-lumbre-panel]").count() == 0
         expect(lab.get_by_role("slider", name="Ahumado", exact=True)).to_be_visible()
-        expect(page.locator("html[data-lumbre-panel]")).to_have_count(0)
+        heat = lab.get_by_role("slider", name="Picante", exact=True)
+        heat.scroll_into_view_if_needed()
+        assert heat.evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) === el;
+        }""")
     assert before == weights.all_text_contents()
     state = page.evaluate("motionChecks")
     if reduced:

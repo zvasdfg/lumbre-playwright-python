@@ -18,6 +18,16 @@
   .goal-switch button, .goal-mode button, .meat-modes span, .filter-group button {
     transition: color 140ms, background-color 140ms, border-color 140ms;
   }
+  /* Switching mobile banks reveals live controls immediately. A view
+     transition here would delay keyboard focus and intercept hit tests. */
+  @container goals (width < 580px) {
+    .lab-goals .goal-bank[data-current=true] .lab-live-radar {
+      animation: lumbre-radar-in 160ms ease-out;
+    }
+  }
+  @keyframes lumbre-radar-in {
+    from { opacity: .25; }
+  }
   .store-tool-links a, .store-tool-arrow, .site-header nav a, .quick-recipe-illustration {
     transition: scale 175ms cubic-bezier(.2,.75,.25,1), translate 175ms ease-out;
   }

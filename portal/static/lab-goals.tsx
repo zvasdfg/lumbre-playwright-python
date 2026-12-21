@@ -142,7 +142,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
     <span className="sr-only" id={id + "-minimize"}>Minimizar fija la meta en cero sin excluir ingredientes. Puede quedar un aporte residual.</span>
     <div className="goal-switch" role="group" aria-label="Elige una gráfica">
       {groups.map(({ name }, i) => <button key={name} type="button" aria-pressed={bank === i}
-        aria-controls={id + "-" + i} onClick={() => crossfade("goals", () => setBank(i), i === bank)}>{name}</button>)}
+        aria-controls={id + "-" + i} onClick={() => setBank(i)}>{name}</button>)}
     </div>
     <div className="goal-banks" ref={banks}>
       {groups.map(({ name, axes }, i) => {
