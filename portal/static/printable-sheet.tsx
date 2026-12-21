@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import SheetAction from "./sheet-action";
 import PrintIcon from "./print-icon";
+import { carryTitle } from "./portal-motion";
 import "./product-sheet.css";
 
 export type SheetPosition = { scrollTop: number; focusSelector: string };
@@ -48,7 +49,9 @@ export default function PrintableSheet({ titleId, closeLabel, children, onClose,
       focusSheetSection(element, initialFocusSelector);
     }
     document.body.style.overflow = "hidden";
+    const movement = !back && !restore && !initialFocusSelector ? carryTitle(trigger, element, titleId) : undefined;
     return () => {
+      movement?.cancel();
       element.close();
       document.body.style.overflow = overflow;
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });

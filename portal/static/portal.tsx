@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "./image";
+import { crossfade } from "./portal-motion";
 import { PRODUCT_SHEET_PARAM, productStoreUrl } from "./store-links";
 import "./store-links.css";
 import AsyncBoundary from "./async-boundary";
@@ -401,7 +402,9 @@ export default function StaticPortal() {
           <div className="filter-group" role="group" aria-label="Filtrar recetas">
             {(["todas", ...QUICK_COOK_GROUPS] as const).map(value => (
               <button key={value} type="button" aria-pressed={recipeFilter === value} onClick={() => {
-                setRecipeFilter(value); setRecipePage(1); browsingRecipePage.current = 1;
+                crossfade("recipes", () => {
+                  setRecipeFilter(value); setRecipePage(1); browsingRecipePage.current = 1;
+                }, value === recipeFilter && recipePage === 1);
               }}>{value === "todas" ? "Todas" : value}</button>
             ))}
           </div>

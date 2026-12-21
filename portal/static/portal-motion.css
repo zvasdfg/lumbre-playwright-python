@@ -1,0 +1,42 @@
+/* Local motion only: never animate the viewport, the fixed header or a printout. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root[data-lumbre-panel] { view-transition-name: none; }
+  :root[data-lumbre-panel="recipes"] #recetas :is(.recipe-grid, .recipe-search-empty),
+  :root[data-lumbre-panel="goals"] .lab-goals .goal-banks {
+    view-transition-name: lumbre-panel;
+  }
+  :root[data-lumbre-panel]::view-transition { pointer-events: none; }
+  ::view-transition-group(lumbre-panel) { animation: none; pointer-events: none; }
+  ::view-transition-old(lumbre-panel), ::view-transition-new(lumbre-panel) {
+    animation-duration: 160ms;
+    animation-timing-function: ease-out;
+    object-fit: none;
+    object-position: left top;
+    pointer-events: none;
+  }
+
+  .goal-switch button, .goal-mode button, .meat-modes span, .filter-group button {
+    transition: color 140ms, background-color 140ms, border-color 140ms;
+  }
+  .store-tool-links a, .store-tool-arrow, .site-header nav a, .quick-recipe-illustration {
+    transition: scale 175ms cubic-bezier(.2,.75,.25,1), translate 175ms ease-out;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .site-header nav a:is(:hover, :focus-visible) { scale: 1.045; }
+    .store-tool-links a:is(:hover, :focus-visible) { scale: 1.02; }
+    .store-tool-links a:is(:hover, :focus-visible) .store-tool-arrow { translate: 2px; }
+    .quick-recipe-card:is(:hover, :focus-within) .quick-recipe-illustration { scale: 1.045; }
+  }
+  .store-tool-links a:active, .site-header nav a:active { scale: .97; }
+  .store-tool-links a:active .store-tool-arrow { scale: 1.22; }
+  .product-sheet[open]::backdrop, dialog.modal-backdrop[open], dialog.almanac-backdrop[open] {
+    animation: lumbre-focus 180ms ease-out;
+  }
+  @keyframes lumbre-focus {
+    from { backdrop-filter: blur(0); background-color: transparent; }
+  }
+}
+
+@media screen and (prefers-reduced-motion: reduce) {
+  .product-card:hover .product-art img { transform: none; }
+}

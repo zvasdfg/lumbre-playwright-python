@@ -6,6 +6,7 @@ import { excludedIngredient, type BalanceOptions } from "./lab-adjust";
 import type { ExclusionPreview, SourceFilter } from "./lab-exclusion";
 import { type LabSelection, tasteAxes } from "./lab-formula";
 import LabLiveRadar from "./lab-live-radar";
+import { crossfade } from "./portal-motion";
 import { sensoryProfile } from "./lab-sensory";
 import { inGoal } from "./lab-goal-status";
 import "./lab-goals.css";
@@ -126,8 +127,8 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
   return <section className="lab-goals lab-radar" aria-label="Perfil deseado"
     style={{ "--thumb-radius": thumbRadius + "px" } as CSSProperties}>
     {hasMix && <div className="goal-mode" role="group" aria-label="Lectura de las gráficas">
-      <button type="button" aria-pressed={!weighted} onClick={() => setView("contributions")}>Por ingrediente</button>
-      <button type="button" aria-pressed={weighted} onClick={() => setView("weight")}>Por peso</button>
+      <button type="button" aria-pressed={!weighted} onClick={() => crossfade("goals", () => setView("contributions"), !weighted)}>Por ingrediente</button>
+      <button type="button" aria-pressed={weighted} onClick={() => crossfade("goals", () => setView("weight"), weighted)}>Por peso</button>
     </div>}
     <div className="goal-key" aria-live="polite" aria-atomic="true">
       {contributions ? <span>Aporte por ingrediente</span> : hasMix ? <>
@@ -141,7 +142,7 @@ export default function LabGoals({ goals, actual, priorities, lastAxis, selectio
     <span className="sr-only" id={id + "-minimize"}>Minimizar fija la meta en cero sin excluir ingredientes. Puede quedar un aporte residual.</span>
     <div className="goal-switch" role="group" aria-label="Elige una gráfica">
       {groups.map(({ name }, i) => <button key={name} type="button" aria-pressed={bank === i}
-        aria-controls={id + "-" + i} onClick={() => setBank(i)}>{name}</button>)}
+        aria-controls={id + "-" + i} onClick={() => crossfade("goals", () => setBank(i), i === bank)}>{name}</button>)}
     </div>
     <div className="goal-banks" ref={banks}>
       {groups.map(({ name, axes }, i) => {
