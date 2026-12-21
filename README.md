@@ -105,6 +105,9 @@ perfil se anticipan los gramos y la lectura antes → después (diferencia);
 pimienta orienta las sugerencias sin cambiar la fórmula ni actuar como veto.
 Con una meta de aroma cítrico también se puede elegir limón, naranja o
 mandarina. La preferencia de cáscara no equivale a fijar la acidez.
+Cumplir la intensidad no implica haber usado la fuente elegida. Si se alcanza
+el picor con pimienta cuando se pidió chile, el Laboratorio lo indica y permite
+revisar una alternativa antes de modificar la mezcla.
 Cuando una incorporación deja otra meta pendiente, se evalúa un segundo
 ingrediente compatible. La propuesta conjunta muestra ambos cambios antes
 de aceptarlos. Las tarjetas, barras y confirmación usan el mismo margen
@@ -182,6 +185,15 @@ offset, gas y pellets. Exige confirmar capacidades cuando corresponda; no todos
 los equipos admiten todos los objetivos. Weber aporta referencias, mientras que
 extrapolaciones y márgenes son supuestos explícitos de Lumbre, no mediciones del
 equipo del usuario. Ver [modelo de combustible](docs/PLANNER_MODEL.md).
+Si la preparación o el equipo del cálculo difieren del borrador avanzado, elige
+qué plan conservar antes de imprimir. La ficha identifica el plan utilizado.
+Al comprar piezas, manda el peso total crudo; el peso medio por pieza se
+redondea hacia arriba a decenas de gramos para no perder porciones.
+
+En el Recetario, las exclusiones se revisan también contra el sazonador
+declarado antes de ofrecer resultados o sugerencias. Esto no certifica la
+ausencia de alérgenos. Si una categoría oculta una coincidencia, se ofrece
+cambiarla. Una técnica del Almanaque se muestra como tal, no como receta.
 
 **Almanaque de Fuego · r030.** Las 27 láminas DOC. 106–132 se suman a las
 105 de [r023](docs/almanac-normalization-r023.md) sin sustituir ni renumerar
@@ -250,6 +262,12 @@ y [hallazgos resueltos y pendientes](docs/PORTAL_UX_DESIGN_STUDY.md#seguimiento-
 La navegación por anclas y la alineación al cargar el Laboratorio son inmediatas:
 no deben seguir moviendo un control mientras el usuario intenta pulsarlo. Las
 acciones explícitas de resultado/variante conservan su desplazamiento suave.
+Los cambios de categoría y de gráfica usan un fundido local cuando el navegador
+lo permite. El título acompaña la apertura de la ficha, el fondo se desenfoca
+y los accesos responden al puntero. Con movimiento reducido se omiten esas
+animaciones. Para comprobarlo en Chromium, Firefox y WebKit, ejecuta
+`BASE_URL=http://127.0.0.1:3001 python3 scripts/test-portal-motion.py` desde
+`portal/` con Playwright y el portal local en ese puerto.
 
 Las cuatro portadas comerciales usan JPEG versionados en
 `portal/public/editorial/products/r015/` (001–003) y `r016/` (004), con etiquetas blancas de **150 g**, referenciados desde el catálogo canónico
