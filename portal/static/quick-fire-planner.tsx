@@ -1,6 +1,7 @@
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { getQuickCook, QUICK_COOK_GROUPS, QUICK_COOKS } from "../data/quick-cooks";
-import { fuelLabels, goalLabels, methodLabels, type Configuration } from "./fire-plan-model";
+import { fuelLabels, goalLabels, methodLabels } from "./fire-plan-model";
+import FirePlanner from "./fire-planner";
 import { availableSummary, formatWeight, needsSeafoodCaution, rawDescription, SEAFOOD_SEASONING_CAUTION, type MeatPlan } from "./meat-portion";
 import type { RecipeVariant } from "./recipe-search";
 import {
@@ -22,7 +23,8 @@ type Props = {
   onCaseChange: (id: string, variant?: RecipeVariant) => void;
   onOpenMeat: () => void;
   onOpenRecipe: (id: number) => void;
-  onOpenAdvanced: (configuration: Configuration) => void;
+  hasCookPlan: boolean;
+  onOpenAdvanced: () => void;
 };
 
 const number = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 1 });
@@ -32,10 +34,13 @@ const durationLabel = (hours: number) => {
   return [whole ? `${whole} h` : "", minutes % 60 ? `${minutes % 60} min` : ""].filter(Boolean).join(" ");
 };
 
-export default function QuickFirePlanner({ selection, plan, cookTime, available, groupNeedsReview, mix, onCaseChange, onOpenMeat, onOpenRecipe, onOpenAdvanced }: Props) {
+export default function QuickFirePlanner({ selection, plan, cookTime, available, groupNeedsReview, mix, onCaseChange, onOpenMeat, onOpenRecipe, hasCookPlan, onOpenAdvanced }: Props) {
   const id = useId();
   const equipmentField = useRef<HTMLSelectElement>(null);
-  const [equipment, setEquipment] = useState<QuickFireEquipment>(DEFAULT_QUICK_FIRE_EQUIPMENT);
+  const [initialSelection] = useState(selection);
+  const [equipmentChoice, setEquipment] = useState<QuickFireEquipment>();
+  const equipment = equipmentChoice ?? DEFAULT_QUICK_FIRE_EQUIPMENT;
+  const [linkRequest, setLinkRequest] = useState(0);
   // A setup confirmation belongs to this selection, not a previous visit to the same cut.
   const [confirmed, setConfirmed] = useState<CookSelection>();
   function chooseEquipment(choice: QuickFireEquipment) {
@@ -46,9 +51,10 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
   const ribOptions = preparation?.id === "costilla-cerdo";
   const ovenVariant = ribOptions && selection.variant === "horno";
   const profile = ovenVariant ? PORK_RIB_OVEN_PROFILE : preparation?.fire;
-  const ungated = profile ? estimateQuickFire(profile, equipment) : undefined;
-  const result = profile && ungated?.kind === "confirmation" && selection === confirmed
-    ? estimateQuickFire(profile, equipment, true) : ungated;
+  const ungated = useMemo(() => profile && estimateQuickFire(profile, equipment), [profile, equipment]);
+  const verified = selection === confirmed;
+  const result = useMemo(() => profile && ungated?.kind === "confirmation" && verified
+    ? estimateQuickFire(profile, equipment, true) : ungated, [profile, equipment, ungated, verified]);
   const alternatives = profile && result?.kind === "unsupported" ? quickFireAlternatives(profile, equipment) : undefined;
   const budgetTime = profile ? durationLabel(profile.hours) : "";
   const cookWindow = ovenVariant ? PORK_RIB_OVEN_WINDOW_LABEL : cookTime ?? budgetTime;
@@ -58,7 +64,17 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
   const biggerBatch = plan && referenceGrams != null && plan.rawGrams > referenceGrams;
   const transfer = result?.kind === "budget" || result?.kind === "briquettes" || result?.kind === "confirmation" ? result.configuration : undefined;
 
-  return <div className="quick-fire" data-testid="quick-fire-planner">
+  // The editor remains a blank manual planner on a direct visit. Once a cook
+  // is chosen, both the disclosure and the batch link use the same live source.
+  const hasSelection = hasCookPlan || selection !== initialSelection || equipmentChoice !== undefined || linkRequest > 0;
+  const cookLabel = preparation && preparation.label + (ribOptions ? (ovenVariant ? " al horno" : " ahumado") : "");
+  const source = useMemo(() => {
+    if (!hasSelection || !cookLabel) return;
+    if (transfer) return { configuration: { ...transfer, cookLabel } };
+    return { unavailable: `${cookLabel} · ${QUICK_FIRE_EQUIPMENT[equipment].label}` };
+  }, [hasSelection, cookLabel, transfer, equipment, linkRequest]);
+
+  return <><div className="quick-fire" data-testid="quick-fire-planner">
     <div className="section-heading quick-fire-heading">
       <div><p className="section-index">02 — PREPARA TU ASADOR</p><h2>Calculador de combustible</h2></div>
       <p>Estima cuánto combustible tener a mano según la preparación y tu equipo.</p>
@@ -92,7 +108,7 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
         </label>}
       </div>
       <div className="quick-fire-output" aria-labelledby={`${id}-estimate`}>
-        <h3 id={`${id}-estimate`}>Tu estimación</h3>
+        <h3 id={`${id}-estimate`}>Tu estimación{hasBudget && " por tanda"}</h3>
         {!preparation || !profile || !result ? <p>Elige una preparación para calcular.</p> : <>
           <div aria-live="polite" aria-atomic="true" className="quick-fire-quantity">
             {needsSeafoodCaution(preparation, mix?.salted) && <p><strong>Solo para producto crudo.</strong> {SEAFOOD_SEASONING_CAUTION}</p>}
@@ -141,7 +157,7 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
           {!sameBatch && <p className="quick-fire-note">Tanda de referencia: {formatWeight(preparation.recipeBatch.rawGrams)} {rawDescription(preparation)}.
             {available && plan && <> El tiempo corresponde a la receta base, no se ajusta al peso.</>}
             {biggerBatch && (transfer ? <> Si no cabe {available ? "la carne" : "la compra"} en una tanda, <a href="#planificador-avanzado" onClick={event => {
-              event.preventDefault(); onOpenAdvanced({ ...transfer });
+              event.preventDefault(); setLinkRequest(n => n + 1); onOpenAdvanced();
             }}>ajusta la duración en el planificador avanzado</a>.</> : result.kind === "electric"
               ? " Para cocinar por tandas, revisa la capacidad de tu horno. El planificador avanzado no calcula hornos eléctricos."
               : " Para planear varias tandas, primero verifica un equipo compatible con esta preparación.")}</p>}
@@ -166,5 +182,9 @@ export default function QuickFirePlanner({ selection, plan, cookTime, available,
       <button type="button" className="action-red action-paper" onClick={onOpenMeat}>Calcular carne</button>
       {preparation && <button type="button" className="action-red action-inverse" onClick={() => onOpenRecipe(preparation.recipeId)}>Ver receta</button>}
     </div>
-  </div>;
+  </div>
+  <details id="planificador-avanzado" className="advanced-fire-editor">
+    <summary>Planificador avanzado</summary>
+    <FirePlanner sectionId="fire-plan-editor" source={source} />
+  </details></>;
 }

@@ -1,5 +1,5 @@
 "use client";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import PrintableSheet from "./printable-sheet";
 import PrintIcon from "./print-icon";
 import SheetMark from "./sheet-mark";
@@ -20,14 +20,20 @@ const quickPlans: Array<{
 const fuelResetReasons: Partial<Record<keyof Configuration, string>> = {
     equipment: "el equipo", fuelType: "el combustible", goal: "el objetivo", cookingStyle: "el montaje", temperature: "la temperatura", stages: "las etapas", kettleDiameter: "el diámetro",
 };
-export default function FirePlanner({ sectionId = "planificador", linkedConfiguration }: { sectionId?: string; linkedConfiguration?: Configuration } = {}) {
+type CalculatorSource = { configuration: Configuration } | { unavailable: string };
+
+function planLabel(c: Configuration) {
+    return [c.cookLabel, equipmentLabels[c.equipment], fuelLabels[c.fuelType]].filter(Boolean).join(" · ");
+}
+
+export default function FirePlanner({ sectionId = "planificador", source }: { sectionId?: string; source?: CalculatorSource } = {}) {
     const outputRef = useRef<HTMLElement>(null), errorRef = useRef<HTMLDivElement>(null), formRef = useRef<HTMLFormElement>(null), storedRaw = useRef<string | null>(null);
-    const protectedDraft = useRef(false), handledLink = useRef<Configuration | undefined>(undefined);
+    const protectedDraft = useRef(false);
     // Indexed with the stage list (move/remove update both). Not included in a
     // Configuration: a pause must never carry a temperature into a saved plan.
     const pauseTemperatureDraft = useRef<string[]>([]);
     const [configuration, setConfiguration] = useState<Configuration>(initialConfiguration);
-    const [incomingLink, setIncomingLink] = useState<Configuration | null>(null), [linkedNotice, setLinkedNotice] = useState<"loaded" | "kept" | null>(null);
+    const [incomingLink, setIncomingLink] = useState<CalculatorSource | null>(null), [linkedNotice, setLinkedNotice] = useState<"loaded" | "kept" | null>(null);
     const [generated, setGenerated] = useState(false), [errors, setErrors] = useState<PlanIssue[]>([]), [customize, setCustomize] = useState(false);
     const [unitNotice, setUnitNotice] = useState("");
     const [fuelNotice, setFuelNotice] = useState<{ rate: boolean; startup: boolean; reason: string } | null>(null);
@@ -55,12 +61,15 @@ export default function FirePlanner({ sectionId = "planificador", linkedConfigur
     }, []);
     // A link into an edited plan is a choice, never an overwrite. The imported
     // settings are a starting point and do not generate or save a plan by themselves.
-    useEffect(() => {
-        if (!linkedConfiguration || linkedConfiguration === handledLink.current) return;
-        handledLink.current = linkedConfiguration;
-        if (protectedDraft.current) setIncomingLink(linkedConfiguration);
-        else loadLinkedConfiguration(linkedConfiguration);
-    }, [linkedConfiguration]);
+    useLayoutEffect(() => {
+        if (!source) {
+            setIncomingLink(null);
+            setLinkedNotice(null);
+            return;
+        }
+        if (protectedDraft.current) setIncomingLink(source);
+        else loadLinkedConfiguration("configuration" in source ? source.configuration : initialConfiguration);
+    }, [source]);
 
     function loadLinkedConfiguration(next: Configuration) {
         protectedDraft.current = false;
@@ -76,15 +85,16 @@ export default function FirePlanner({ sectionId = "planificador", linkedConfigur
         setCustomize(false);
         if (!blocked) setMessage("");
         setIncomingLink(null);
-        setLinkedNotice("loaded");
+        setLinkedNotice(next.cookLabel ? "loaded" : null);
     }
     function resolveLinkedChoice(load: boolean) {
-        if (load && incomingLink) loadLinkedConfiguration(incomingLink);
+        if (load && incomingLink && "configuration" in incomingLink) loadLinkedConfiguration(incomingLink.configuration);
         else { setIncomingLink(null); setLinkedNotice("kept"); }
-        formRef.current?.querySelector<HTMLElement>("select")?.focus({ preventScroll: true });
+        window.requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("select")?.focus());
     }
     function update<Key extends keyof Configuration>(key: Key, value: Configuration[Key]) {
         protectedDraft.current = true;
+        setLinkedNotice(null);
         const reason = fuelResetReasons[key];
         if (reason && value !== configuration[key] && (configuration.fuelRate || configuration.fuelStartup))
             setFuelNotice({ rate: Boolean(configuration.fuelRate), startup: Boolean(configuration.fuelStartup), reason });
@@ -188,7 +198,7 @@ export default function FirePlanner({ sectionId = "planificador", linkedConfigur
         window.requestAnimationFrame(() => { outputRef.current?.focus({ preventScroll: true }); outputRef.current?.scrollIntoView({ behavior: "instant", block: "start" }); });
     } }
     function previewCurrentPlan() {
-        if (!generated || !validate()) return;
+        if (!generated || incomingLink || !validate()) return;
         setPrintPreset({ id: "unsaved-print-preview", name: presetName.trim() || "Mi plan de fuego", configuration });
     }
     function apply(next: Configuration, name = "", id: string | null = null) {
@@ -315,14 +325,23 @@ export default function FirePlanner({ sectionId = "planificador", linkedConfigur
     const fuelText = (value: FuelType) => fuelLabels[value] + (requiresFuelCheck(configuration.equipment, value) ? " · verificar modelo" : "");
     return <section className="fire-planner-section" id={sectionId} aria-labelledby="fire-planner-title" data-testid="fire-planner">
     <div className="planner-heading"><div><h2 id="fire-planner-title">Personaliza<br />tu plan de fuego.</h2></div><p>Configura el montaje y las etapas. Puedes guardar o imprimir tu plan.</p></div>
-    <div className="quick-plans" role="group" aria-label="Planes rápidos"><span>PUNTO DE PARTIDA</span>{quickPlans.map(p => <button className="action-red action-inverse" key={p.name} type="button" onClick={() => apply(p.configuration)}>{p.name}<small>{p.description}</small></button>)}</div>
-    <div className="planner-workspace"><form className="planner-controls" ref={formRef} onSubmit={build}>
+    {source && "unavailable" in source && <p className="planner-fuel-notice" role="status">No se puede importar {source.unavailable}. El editor funciona por separado para equipos compatibles.</p>}
+    {incomingLink && <div className="planner-fuel-notice planner-linked-choice" role="group" aria-label="Ajustes del calculador de combustible">
+      <p>Plan abierto: <strong>{planLabel(configuration)}</strong>.</p>
+      {"configuration" in incomingLink && <p>Calculador: <strong>{planLabel(incomingLink.configuration)}</strong>. Cargar sus ajustes reemplaza el borrador abierto, pero no modifica tus planes guardados.</p>}
+      <div>
+        {"configuration" in incomingLink && <button className="action-red action-paper" type="button" onClick={() => resolveLinkedChoice(true)}>Cargar ajustes del calculador</button>}
+        <button className="action-red action-inverse" type="button" onClick={() => resolveLinkedChoice(false)}>Conservar borrador</button>
+      </div>
+    </div>}
+    <div className="quick-plans" inert={!!incomingLink} role="group" aria-label="Planes rápidos"><span>PUNTO DE PARTIDA</span>{quickPlans.map(p => <button className="action-red action-inverse" key={p.name} type="button" onClick={() => apply(p.configuration)}>{p.name}<small>{p.description}</small></button>)}</div>
+    <div className="planner-workspace" inert={!!incomingLink}><form className="planner-controls" ref={formRef} onSubmit={build}>
       <div className="planner-panel-heading"><span>01</span><strong>PREPARA TU EQUIPO</strong></div>
-      {incomingLink && <div className="planner-fuel-notice planner-linked-choice" role="group" aria-label="Ajustes del calculador de combustible">
-        <p>El calculador usa <strong>{equipmentLabels[incomingLink.equipment]} · {fuelLabels[incomingLink.fuelType]}</strong>. Cargar sus ajustes reemplaza el borrador abierto, pero no modifica tus planes guardados.</p>
-        <div><button className="action-red action-paper" type="button" onClick={() => resolveLinkedChoice(true)}>Cargar ajustes del calculador</button><button className="action-red action-inverse" type="button" onClick={() => resolveLinkedChoice(false)}>Conservar borrador</button></div>
-      </div>}
-      {linkedNotice && !incomingLink && <p className="planner-help" role="status">{linkedNotice === "loaded" ? "Punto de partida del calculador cargado. Confirma el montaje y ajusta el tiempo si no cabe en una tanda." : "Se conservó tu borrador. No se aplicaron los ajustes del calculador."}</p>}
+      {!incomingLink && (configuration.cookLabel || linkedNotice) && <p className="planner-help" role="status">
+        <strong>Plan abierto: {planLabel(configuration)}.</strong>{" "}
+        {linkedNotice === "loaded" && "Punto de partida del calculador cargado. Ajusta el tiempo si necesitas varias tandas."}
+        {linkedNotice === "kept" && "Se conservó tu borrador. No se aplicaron los ajustes del calculador."}
+      </p>}
       <div className="planner-form-grid">
         <label>¿Qué quieres hacer?<select {...fieldProps("goal")} aria-label="Objetivo de cocción" name="goal" value={configuration.goal} onChange={e => update("goal", e.target.value as Goal)}>{Object.entries(goalLabels).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
         <label>Equipo
@@ -392,8 +411,17 @@ export default function FirePlanner({ sectionId = "planificador", linkedConfigur
       <fieldset className="planner-fuel-inputs"><legend>Consumo de combustible</legend><p>Si ingresas un consumo por hora, se usará en lugar de la referencia automática.</p><div className="planner-form-grid"><label>Consumo por hora ({configuration.fuelType === "gas_natural" ? "m³/h" : "kg/h"})<input {...fieldProps("fuelRate")} aria-label="Consumo por hora" inputMode="decimal" value={configuration.fuelRate} onChange={e => update("fuelRate", e.target.value)} placeholder="Del manual o de una sesión medida"/><small>Para gas LP introduce kg/h, no litros ni BTU/h. Usa una tasa para el equipo, combustible y montaje elegidos.</small></label><label>Precalentamiento (min)<input {...fieldProps("preheatMinutes")} aria-label="Precalentamiento" type="number" min="0" max="240" value={configuration.preheatMinutes} onChange={e => update("preheatMinutes", e.target.value)}/><small>30 min es un margen de tiempo editable, no una instrucción de encendido.</small></label></div><details><summary>Arranque adicional, si tu medición no lo incluye</summary><label>Combustible de arranque ({configuration.fuelType === "gas_natural" ? "m³" : "kg"})<input {...fieldProps("fuelStartup")} aria-label="Combustible de arranque" inputMode="decimal" value={configuration.fuelStartup} onChange={e => update("fuelStartup", e.target.value)}/><small>Déjalo vacío si ya queda incluido en el consumo horario durante el precalentamiento. No equivale a la capacidad de la cesta.</small></label></details></fieldset>
       </details>
       <button className="button planner-calculate action-red action-paper" type="submit">Construir plan de fuego</button>
-    </form><section className="planner-output" aria-label="Plan de fuego" ref={outputRef} tabIndex={-1}><div className="planner-panel-heading"><span>02</span><strong>PLAN DE CAMPO</strong></div>{generated ? <div className="planner-result"><p role="status" aria-label="Plan de fuego listo">Guía generada. Revisa los datos pendientes antes de encender.</p><button className="button action-red action-neutral" type="button" onClick={previewCurrentPlan}><PrintIcon /> Imprimir / PDF</button><p className="planner-help">No necesitas guardar el plan antes de imprimir.</p><PlanGuide configuration={configuration}/></div> : <div className="planner-empty"><span aria-hidden="true">↗</span><h3>Tu plan aparecerá aquí.</h3><p>Si cambias un dato, vuelve a construir el plan.</p></div>}</section></div>
-    <section className="preset-library" aria-labelledby="preset-title"><div className="preset-copy"><p className="section-index" data-testid="preset-storage-scope">MEMORIA LOCAL</p><h3 id="preset-title">Tus fuegos repetibles.</h3><p>Guarda, edita o duplica tu plan. Se conserva sólo en este navegador; no se sincroniza con otros dispositivos. Borrar los datos del navegador elimina los guardados.</p></div><div className="preset-create"><label>Nombre del plan<input maxLength={80} value={presetName} onChange={e => { protectedDraft.current = true; setPresetName(e.target.value); setReplacement(null); }} placeholder="Ej. Costillas del domingo"/></label><button className="action-red action-paper" type="button" onClick={save} disabled={!presetName.trim() || !ready || blocked}>Guardar plan</button></div>
+    </form>
+    <section className="planner-output" aria-label="Plan de fuego" ref={outputRef} tabIndex={-1}>
+      <div className="planner-panel-heading"><span>02</span><strong>PLAN DE CAMPO</strong></div>
+      {incomingLink ? <p>Elige qué plan conservar antes de continuar.</p> : generated ? <div className="planner-result">
+        <p role="status" aria-label="Plan de fuego listo"><strong>{planLabel(configuration)}</strong>. Revisa los datos pendientes antes de encender.</p>
+        <button className="button action-red action-neutral" type="button" onClick={previewCurrentPlan}><PrintIcon /> Imprimir / PDF</button>
+        <p className="planner-help">No necesitas guardar el plan antes de imprimir.</p>
+        <PlanGuide configuration={configuration}/>
+      </div> : <div className="planner-empty"><span aria-hidden="true">↗</span><h3>Tu plan aparecerá aquí.</h3><p>Si cambias un dato, vuelve a construir el plan.</p></div>}
+    </section></div>
+    <section className="preset-library" inert={!!incomingLink} aria-labelledby="preset-title"><div className="preset-copy"><p className="section-index" data-testid="preset-storage-scope">MEMORIA LOCAL</p><h3 id="preset-title">Tus fuegos repetibles.</h3><p>Guarda, edita o duplica tu plan. Se conserva sólo en este navegador; no se sincroniza con otros dispositivos. Borrar los datos del navegador elimina los guardados.</p></div><div className="preset-create"><label>Nombre del plan<input maxLength={80} value={presetName} onChange={e => { protectedDraft.current = true; setPresetName(e.target.value); setReplacement(null); }} placeholder="Ej. Costillas del domingo"/></label><button className="action-red action-paper" type="button" onClick={save} disabled={!presetName.trim() || !ready || blocked}>Guardar plan</button></div>
       {message && <p className="preset-message" role="status">{message}</p>}
       {replacement && <div className="preset-confirm" role="group" aria-label="Confirmar reemplazo"><p>Ya existe un plan que se actualizará: <strong>{presets.find(p => p.id === replacement.id)?.name}</strong>. ¿Reemplazarlo o conservar ambos?</p><button type="button" onClick={() => commit(replacement)}>Confirmar reemplazo</button><button className="action-red action-inverse" type="button" onClick={() => commit({ ...replacement, id: crypto.randomUUID(), name: copyName(replacement.name) })}>Guardar como copia</button><button type="button" onClick={() => setReplacement(null)}>Cancelar</button></div>}
       {deleted && <div className="preset-undo"><span>Último eliminado: {deleted.preset.name}. Puedes recuperarlo mientras sigas en esta página.</span><button className="action-red action-inverse" type="button" onClick={undo}>Deshacer eliminación</button></div>}
@@ -406,6 +434,14 @@ export default function FirePlanner({ sectionId = "planificador", linkedConfigur
         setMessage("Plan " + p.name + " eliminado. Puedes deshacerlo.");
     } }} aria-label={"Eliminar plan " + p.name}>Eliminar</button></div></article>)}{!presets.length && <p className="preset-empty">Aún no hay planes guardados. Dale nombre al primero para conservarlo.</p>}</div>
     </section>
-    {printPreset && <PrintableSheet titleId="fire-plan-title" closeLabel="Cerrar plan imprimible" onClose={() => setPrintPreset(null)}><article className="fire-plan-print"><header><SheetMark preview /><div><p>PLAN DE FUEGO / GUÍA PERSONAL</p><h2 id="fire-plan-title">{printPreset.name}</h2></div></header><PlanGuide configuration={printPreset.configuration}/><footer>REGISTRO EN CAMPO / Fecha: __________<br />Combustible utilizado: __________ Recargas: __________<br />Observaciones: __________________________________________________</footer></article></PrintableSheet>}
+    {printPreset && <PrintableSheet titleId="fire-plan-title" closeLabel="Cerrar plan imprimible" onClose={() => setPrintPreset(null)}>
+      <article className="fire-plan-print">
+        <header><SheetMark preview /><div><p>PLAN DE FUEGO / GUÍA PERSONAL</p><h2 id="fire-plan-title">{printPreset.name}</h2>
+          <p>{planLabel(printPreset.configuration)}</p>
+        </div></header>
+        <PlanGuide configuration={printPreset.configuration}/>
+        <footer>REGISTRO EN CAMPO / Fecha: __________<br />Combustible utilizado: __________ Recargas: __________<br />Observaciones: __________________________________________________</footer>
+      </article>
+    </PrintableSheet>}
   </section>;
 }

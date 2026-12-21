@@ -6,7 +6,7 @@ import type { QuickCook } from "../data/quick-cooks.ts";
 import {
   batchServings, formatWeight, isSideIncluded, MAX_GUESTS, MAX_PORTION_GRAMS,
   MAX_RAW_GRAMS, MEAT_CUTS, meatYield, MIN_PORTION_GRAMS, MIN_RAW_GRAMS, parseRawGrams, portionCount,
-  rawDescription, rawWeightValue, shoppingExtraKey, suggestedGrams, validGuestCount, validManualPortion,
+  purchasePieces, rawDescription, rawWeightValue, shoppingExtraKey, suggestedGrams, validGuestCount, validManualPortion,
   type MeatMode, type MeatPlan, type ShoppingList, type WeightDraft, type WeightUnit,
 } from "./meat-portion.ts";
 import "./meat-calculator.css";
@@ -88,7 +88,6 @@ export default function MeatCalculator({
   const recipeId = cut.recipeId;
   const productCode = cut.productCode;
   const product = productCode ? productionProducts.find(p => p.details.productCode === productCode) : undefined;
-  const piecesLabel = result?.pieces ? `${result.pieces.count} ${result.pieces.label}` : undefined;
   const rawLabel = rawDescription(cut, trimmed);
   const showRecipeBatch = !available && result && (guests !== servings || result.rawGrams !== cut.recipeBatch.rawGrams);
   const shoppingOptions = { variant, withSides, extras };
@@ -216,7 +215,7 @@ export default function MeatCalculator({
               ? guests ? <strong>{portionCount(guests)} {guests === 1 ? "completa" : "completas"}</strong> : "No alcanza para una porción completa."
               : <><strong>{result.purchaseLabel}</strong> {cut.purchaseCut && `de ${cut.purchaseCut} `}{rawLabel}</>}</p>
           {result && <>
-            {piecesLabel && <p className="meat-purchase-cut">{piecesLabel}{result.pieces && result.pieces.count > 1 && <> de {formatWeight(result.pieces.referenceGrams)} aprox.</>}</p>}
+            {result.pieces && <p className="meat-purchase-cut">{purchasePieces(result)}{result.pieces.count > 1 && ". Verifica el peso total de las piezas."}</p>}
             <dl className="meat-weight-facts">
               <div><dt>Carne cocida comestible</dt><dd><span>≈ {result.estimatedCookedLabel}</span>{cut.boneIn && " sin hueso"}</dd></div>
               {!available && <div><dt>Para servir a tu grupo</dt><dd><span>{result.cookedTargetLabel}</span> cocidos</dd></div>}

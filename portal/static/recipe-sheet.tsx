@@ -9,7 +9,7 @@ import SheetAction from "./sheet-action";
 import SheetMark from "./sheet-mark";
 import { recipeEditorialNote, recipeSafetyNote, recipeSources } from "../data/recipe-sources";
 import { productionProducts } from "../data/production-products";
-import { availableSummary, batchServings, formatWeight, MIN_RAW_GRAMS, needsSeafoodCaution, portionCount, rawDescription,
+import { availableSummary, batchServings, formatWeight, MIN_RAW_GRAMS, needsSeafoodCaution, portionCount, purchasePieces, rawDescription,
   SEAFOOD_SEASONING_CAUTION, type MeatPlan, type ShoppingList } from "./meat-portion";
 import { PORK_RIB_OVEN_PROFILE, PORK_RIB_OVEN_WINDOW_LABEL } from "./quick-fire-estimate";
 
@@ -119,7 +119,7 @@ export default function RecipeSheet({ cook, variant, onClose, onBack, onOpenBlen
         {guestPlan && <>
           {guestPlan.mode === "available" ? <p>{availableSummary(guestPlan, cook)} Rendimiento estimado: <strong>{guestPlan.estimatedCookedLabel} comestibles</strong>.</p> :
             <p><strong>{guestPlan.guests} {guestPlan.guests === 1 ? "persona" : "personas"}</strong> · {guestPlan.cookedTargetLabel} de carne cocida para servir. Compra sugerida: <strong>{guestPlan.purchaseLabel} {rawDescription(cook)}</strong>.</p>}
-          {guestPlan.pieces && <p>{guestPlan.pieces.count} {guestPlan.pieces.label} · {guestPlan.estimatedPortions === 1 ? "una porción" : `unas ${guestPlan.estimatedPortions} porciones`} del tamaño elegido.</p>}
+          {guestPlan.pieces && <p>{purchasePieces(guestPlan)} · {guestPlan.estimatedPortions === 1 ? "una porción" : `unas ${guestPlan.estimatedPortions} porciones`} del tamaño elegido.</p>}
           {guestPlan.mode === "buy" && <p>Porción por persona: {guestPlan.cookedGramsPerPerson} g de carne cocida.</p>}
         </>}
         <div className="connected-actions hide-in-print">

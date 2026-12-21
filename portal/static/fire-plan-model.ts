@@ -35,6 +35,7 @@ const surfaceSchema = z.enum(["rejilla", "plancha", "sarten", "bandeja", "sin_de
 export const stageSchema = z.object({ name: text(80), goal: goalSchema.optional(), method: z.enum(["directo", "indirecto"]), temperature: text(40), duration: text(80), notes: text(500), surface: surfaceSchema.optional(), kind: z.enum(["coccion", "pausa"]).optional() }).passthrough();
 export type Stage = z.infer<typeof stageSchema>;
 export const configurationSchema = z.object({
+    cookLabel: z.string().max(120).optional(),
     goal: goalSchema.optional(),
     equipment: z.enum(["abierta", "kettle", "kamado", "ahumador", "offset", "gas", "pellets", "no_soportado"]),
     fuelType: z.enum(["carbon", "briquetas", "lena", "gas_lp", "gas_natural", "pellets"]),

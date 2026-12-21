@@ -15,10 +15,8 @@ import type { IngredientLabProps } from "./ingredient-lab";
 const RecipeSheet = lazy(() => importWithRecovery("recipe-sheet", () => import("./recipe-sheet")));
 import { productionProducts } from "../data/production-products";
 import { productCardSrcSet } from "../data/card-images";
-import FirePlanner from "./fire-planner";
 import QuickFirePlanner, { type CookSelection } from "./quick-fire-planner";
 import { PORK_RIB_OVEN_WINDOW_LABEL } from "./quick-fire-estimate";
-import type { Configuration } from "./fire-plan-model";
 import IngredientLab from "./deferred-lab";
 import FireAlmanac, { type ReadingRequest } from "./deferred-almanac";
 import { batchServings, buildShoppingList, calculateAvailableMeat, calculateFreeMeat, isSideIncluded, parseRawGrams, validRawGrams, type MeatMode, type WeightDraft } from "./meat-portion";
@@ -81,7 +79,6 @@ export default function StaticPortal() {
   const [presetRequest, setPresetRequest] = useState<IngredientLabProps["presetRequest"]>();
   const presetSequence = useRef(0);
   const clearPresetRequest = useCallback(() => setPresetRequest(undefined), []);
-  const [linkedFireConfiguration, setLinkedFireConfiguration] = useState<Configuration>();
   // Until someone sets a group size, the selected recipe's reference batch is the plan.
   const [guestOverride, setGuests] = useState<string | null>(null);
   const [meatMode, setMeatMode] = useState<MeatMode>("buy");
@@ -502,15 +499,8 @@ export default function StaticPortal() {
         <QuickFirePlanner selection={selection} plan={purchase} cookTime={recipeTimes[activeCase.recipeId]}
           groupNeedsReview={customPlan && !purchase} available={available} mix={planMix}
           onCaseChange={chooseCook} onOpenMeat={() => openCookTool("carne")}
-          onOpenAdvanced={configuration => {
-            setLinkedFireConfiguration(configuration);
-            goToSection("planificador-avanzado");
-          }}
+          hasCookPlan={customPlan} onOpenAdvanced={() => goToSection("planificador-avanzado")}
           onOpenRecipe={openSelectedRecipe} />
-        <details id="planificador-avanzado" className="advanced-fire-editor">
-          <summary>Planificador avanzado</summary>
-          <FirePlanner sectionId="fire-plan-editor" linkedConfiguration={linkedFireConfiguration} />
-        </details>
       </section>
 
       <IngredientLab onOpenCookRecipe={openRecipe} presetRequest={presetRequest}

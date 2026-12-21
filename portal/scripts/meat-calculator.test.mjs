@@ -5,7 +5,7 @@ import { personalizeRecipe, quickRecipePreparations } from "../data/quick-recipe
 import { getQuickMarinade } from "../data/quick-marinades.ts";
 import { getQuickSideRecipe } from "../data/quick-sides.ts";
 import { calculateMeat, calculateSide, COOK_CASES, getCookCase, MAX_GUESTS } from "../static/cook-cases.ts";
-import { buildShoppingList, calculateAvailableMeat, calculateFreeMeat, DEFAULT_MEAT_CUT, getMeatCut, MAX_PORTION_GRAMS, MAX_RAW_GRAMS, MEAT_CUTS, MIN_PORTION_GRAMS, parseRawGrams, rawWeightValue, shoppingExtraKey } from "../static/meat-portion.ts";
+import { buildShoppingList, calculateAvailableMeat, calculateFreeMeat, DEFAULT_MEAT_CUT, getMeatCut, MAX_PORTION_GRAMS, MAX_RAW_GRAMS, MEAT_CUTS, MIN_PORTION_GRAMS, parseRawGrams, purchasePieces, rawWeightValue, shoppingExtraKey } from "../static/meat-portion.ts";
 import { recipeSeasoning } from "../static/lab-kitchen.ts";
 
 test("cook-case purchase inputs match the public recipe's weight and servings", () => {
@@ -105,6 +105,28 @@ test("whole brisket purchase separates the group's need, estimated portions, and
   assert.equal(bigger.pieces.count, 1);
   assert.equal(bigger.rawGrams, 5400);
   assert.equal(calculateFreeMeat("brisket", 19, true).pieces.count, 2);
+});
+
+test("purchase, print and recipe use the required average, not the nominal brisket size", () => {
+  const cut = getMeatCut("brisket");
+  for (const [withSides, count, kg] of [[true, 2, 10.8], [false, 3, 16.2]]) {
+    const plan = calculateFreeMeat(cut.id, 36, withSides);
+    const list = buildShoppingList(cut, plan, { withSides });
+    assert.equal(purchasePieces(plan), `${count} briskets enteros de 5.4 kg en promedio`);
+    assert.ok(list.meat.includes(`${kg} kg`) && list.meat.includes(purchasePieces(plan)));
+    assert.ok(list.text.includes(list.meat));
+    assert.equal(calculateAvailableMeat(cut.id, count * 5400, withSides).guests, 36);
+    assert.equal(calculateAvailableMeat(cut.id, count * 5000, withSides).guests, 33);
+  }
+  for (const cut of MEAT_CUTS) for (const sides of [true, false]) {
+    for (let guests = 1; guests <= MAX_GUESTS; guests++) {
+      const plan = calculateFreeMeat(cut.id, guests, sides);
+      if (!plan.pieces || plan.pieces.count === 1) continue;
+      const [, weight, unit] = purchasePieces(plan).match(/ de ([\d.]+) (kg|g) en promedio$/);
+      const grams = Math.round(Number(weight) * (unit === "kg" ? 1000 : 1));
+      assert.ok(grams * plan.pieces.count >= plan.rawGrams && grams <= plan.pieces.maxGrams, cut.label);
+    }
+  }
 });
 
 test("bone-in ribs buy full racks and the recipe batch means something different from a group estimate", () => {

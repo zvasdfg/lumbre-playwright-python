@@ -123,6 +123,16 @@ export function calculateAvailableMeat(cutId: string, rawGrams: number, withSide
 export type MeatPlan = NonNullable<ReturnType<typeof calculateFreeMeat | typeof calculateAvailableMeat>>;
 export type ShoppingList = NonNullable<ReturnType<typeof buildShoppingList>>;
 
+/** A shopper following the per-piece guide must cover the full purchase, even
+ * when the required weight exceeds the nominal size of a whole brisket. */
+export function purchasePieces({ pieces, rawGrams }: MeatPlan) {
+  if (!pieces) return "";
+  const label = `${pieces.count} ${pieces.label}`;
+  if (pieces.count === 1) return label;
+  const average = Math.ceil(rawGrams / (10 * pieces.count)) * 10;
+  return `${label} de ${formatWeight(average)} en promedio`;
+}
+
 export function portionCount(count: number) {
   return count === 1 ? "1 porción" : `${count} porciones`;
 }
@@ -176,7 +186,7 @@ export function buildShoppingList(cut: QuickCook, plan: MeatPlan | null, options
   const method = cut.ovenYield ? (options.variant === "horno" ? " al horno" : " ahumado") : "";
   const title = `${cut.label}${method} · ${guests} ${guests === 1 ? "persona" : "personas"}`;
   const protein = cut.purchaseCut ? ` de ${cut.purchaseCut}` : "";
-  const units = pieces ? ` (${pieces.count} ${pieces.label})` : "";
+  const units = pieces ? ` (${purchasePieces(plan)})` : "";
   const meat = plan.mode === "available" ? availableSummary(plan, cut)
     : `Comprar: ${plan.purchaseLabel}${protein} ${rawDescription(cut)}${units}`;
   const yieldLine = `Rendimiento estimado: ${plan.estimatedCookedLabel} de carne cocida comestible`;
