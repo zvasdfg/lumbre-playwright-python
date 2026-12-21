@@ -12,7 +12,7 @@ BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:3001").rstrip("/")
 def point(bar, value):
     bar.evaluate("e => e.scrollIntoView({block: 'center', behavior: 'instant'})")
     box = bar.bounding_box()
-    return box["x"] + 9 + (box["width"] - 18) * value / 5, box["y"] + box["height"] / 2
+    return box["x"] + 10 + (box["width"] - 20) * value / 5, box["y"] + box["height"] / 2
 
 
 def check(page, touch):
@@ -57,6 +57,11 @@ def check(page, touch):
     for target in (0, 5):
         activate(*point(bar, target))
         expect(bar).to_have_value(str(target))
+    # R054: the last clickable position on Firefox landed one tenth short.
+    bar.press("ArrowLeft")
+    expect(bar).to_have_value("4.9")
+    activate(*point(bar, 5))
+    expect(bar).to_have_value("5")
     bar.press("Home")
     expect(bar).to_have_value("0")
     bar.press("End")

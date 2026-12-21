@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { alternatives, reformulate } from "../static/lab-alternatives.ts";
+import { alternatives, comparePriorities, reformulate, sourceChecks } from "../static/lab-alternatives.ts";
 import { designMix, designStarter, initialGoals, sourceShare, withinBlendLimits } from "../static/lab-design.ts";
 import { doseImpact, hasFirstUseDose } from "../static/lab-kitchen.ts";
 import { labPreset } from "../static/lab-presets.ts";
@@ -271,6 +271,51 @@ test("A mild chile option retains the shrimp guide instead of chasing a fraction
   const { cards } = preview(116, { citrico: 3, picante: 2 }, { heatSource: "chile" });
   assert.ok(cards.length > 0);
   assert.ok(cards.every(c => hasFirstUseDose(c.next, catalog, "mariscos")));
+});
+
+test("R054 L16 · shrimp can keep the chosen heat source, both targets and the first-use guide", () => {
+  for (const step of labSteps) for (const goals of [{ picante: 3, citrico: 3 }, { citrico: 3, picante: 3 }]) {
+    const options = { step, heatSource: "chile" };
+    const { cards } = preview(116, goals, options);
+    const { next, id, reason } = cards[0];
+    const scores = profile(next);
+    assert.ok(Math.abs(scores.picante - 3) <= .100001 && Math.abs(scores.citrico - 3) <= .100001);
+    assert.ok(scores.terroso < 4 && hasFirstUseDose(next, catalog, "mariscos"));
+    assert.ok(sourceShare(catalog, next, "chile") >= .5);
+    assert.match(reason, /pimienta negra \([0-9.]+ g\)/);
+    assert.equal(next.amounts.chile_ancho <= 20 && next.amounts.pimienta_negra <= 15, true);
+    if (step === 1) {
+      const baseline = sensoryProfile(catalog, labPreset(116).amounts);
+      const tags = comparePriorities(catalog, cards, baseline, goals, Object.keys(goals));
+      assert.equal(tags[id], "Más cerca de tus metas");
+      assert.equal(tags[cards[1].id], "Conserva más el perfil de la receta");
+      assert.ok(sourceShare(catalog, cards[1].next, "chile") < .5);
+    }
+  }
+  // Neither side of a combined suggestion may bypass a ban.
+  for (const banned of [["pimienta_negra"], ["chile_ancho"]]) {
+    const { cards } = preview(116, { picante: 3, citrico: 3 }, { banned, heatSource: "chile" });
+    assert.ok(cards.every(c => !c.next.ids.includes(banned[0])));
+  }
+});
+
+test("R054 N0140 · an in-range ribeye with pepper still owes the cook a chile option", () => {
+  const goals = { picante: 3 };
+  const options = { recipeId: 104, food: "res", heat: "directo", heatSource: "chile", priorities: ["picante"], keepWeights: true };
+  const amounts = { sal_kosher: 47, pimienta_negra: 18, shiitake_seco: 20, cebolla_tostada: 15 };
+  const mix = { ids: Object.keys(amounts), amounts };
+  const start = structuredClone(mix);
+  const design = designMix(catalog, mix, goals, options, options.food);
+  assert.ok(design.reached);
+  assert.equal(sourceChecks(catalog, mix, goals, options)[0].matches, false);
+  const [proposal] = alternatives(catalog, mix, goals, options, design.suggestions);
+  assert.equal(proposal.kind, "balance");
+  assert.equal(sourceChecks(catalog, proposal.next, goals, options)[0].matches, true);
+  assert.ok(Math.abs(profile(proposal.next).picante - 3) <= .100001);
+  assert.deepEqual(sourceChecks(catalog, mix, { picante: 0 }, options), []);
+  assert.deepEqual(sourceChecks(catalog, mix, goals, { ...options, priorities: [] }), []);
+  assert.deepEqual(sourceChecks(catalog, mix, goals, { ...options, noHeat: true }), []);
+  assert.deepEqual(mix, start);
 });
 
 test("Reformulations survive accepting with the recipe attached and avoid dose inversions", () => {

@@ -30,7 +30,7 @@ const groups = [
   { name: "Picor y aromas", axes: axes.slice(tasteAxes.length) },
 ];
 const number = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
-const thumbRadius = 9;
+const thumbRadius = 10;
 const citrusChoices = [["naranja", "Naranja"], ["limon", "Limón"], ["mandarina", "Mandarina"]] as const;
 
 export default function LabGoals({ goals, actual, priorities, lastAxis, selection, options, onChange, onExclude, previewExclusion, onHeatSource, onCitrusSource, baseline, suggestions, focusRequest }: Props) {

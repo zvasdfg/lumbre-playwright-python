@@ -9,13 +9,13 @@ import { labPreset, labPresets } from "./lab-presets";
 import { recipeDraft } from "./lab-preset-editor";
 import { sensoryProfile } from "./lab-sensory";
 import { toBatch } from "./lab-scale";
-import { addToMix, citrusShare, designMix, designStarter, initialGoals, removeFromMix, simplifyMix, sourceShare, withinBlendLimits, type Goals } from "./lab-design";
+import { addToMix, designMix, designStarter, initialGoals, removeFromMix, simplifyMix, withinBlendLimits, type Goals } from "./lab-design";
 import LabGoals from "./lab-goals";
 import LabImpact from "./lab-impact";
 import { inGoal } from "./lab-goal-status";
 import { culinaryReview } from "./lab-culinary";
 import { batchChanges } from "./lab-saturation";
-import { alternatives, comparePriorities, reformulate } from "./lab-alternatives";
+import { alternatives, comparePriorities, reformulate, sourceChecks } from "./lab-alternatives";
 import LabReformulation, { type ComparisonHandle } from "./lab-reformulation";
 import { hasFirstUseDose, suggestionDose, type KitchenTrial } from "./lab-kitchen";
 import LabScalePanel from "./lab-scale-panel";
@@ -111,11 +111,10 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
     !ids.includes(s.id) && !excludedIngredient(catalog.get(s.id)!, options));
   const labels = comparePriorities(ingredients, proposals, baseline, goals, priorities);
   const declined = !reached && !proposals.length && result.suggestions.length > 0;
-  const missingSource = ready && heatSource && priorities.includes("picante") && goals.picante > 0 &&
-    sourceShare(ids.map(id => catalog.get(id)!), selection, heatSource) < .5;
-  const citrus = citrusSource && priorities.includes("citrico") && goals.citrico > 0
-    ? catalog.get("cascara_" + citrusSource) : undefined;
-  const missingCitrus = ready && citrus && citrusShare(ingredients, selection, citrusSource) < .5;
+  const checkSources = (mix: LabSelection) => sourceChecks(ingredients, mix, goals, { ...options, priorities });
+  const pendingSources = ready ? checkSources(selection).filter(c => !c.matches) : [];
+  const needsSource = pendingSources.length > 0;
+  const sourceProposal = needsSource && proposals.find(({ next }) => checkSources(next).every(c => c.matches));
   const note = proposals.length ? result.guidance ?? result.note : declined
     ? [result.guidance, "El cambio afectaría demasiado otros sabores para la mejora que aporta."].filter(Boolean).join(" ")
     : result.note;
@@ -134,7 +133,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
   const simpler = ready && simplifyMix(ingredients, selection, goals, { ...options, priorities });
   const simplerDose = simpler ? suggestionDose(selection, simpler.next, ingredients, trial, food.value, step, preset?.recipeId, priorities) : undefined;
   const showGuidance = !legacy && (hasTarget || ids.length > 0);
-  const canCompare = !onlySelected && ready && (gaps.length > 0 || !!missingSource || !!missingCitrus) && priorities.some(k => goals[k] > 0);
+  const canCompare = !onlySelected && ready && (gaps.length > 0 || needsSource) && priorities.some(k => goals[k] > 0);
   // A cheaper ingredient swap has precedence. Search for a different base
   // only after the pointer settles, never while dragging a radar handle.
   const searchKey = JSON.stringify([selection, goals, priorities, options, heat, trial]);
@@ -145,8 +144,7 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
     const timer = setTimeout(() => {
       const context = { ...options, priorities, heat, trial };
       const hits = proposals.some(({next}) => !exclusionGaps(ingredients, next, goals, priorities).length &&
-        (!heatSource || !priorities.includes("picante") || goals.picante === 0 || sourceShare(ingredients, next, heatSource) >= .5) &&
-        (!citrus || citrusShare(ingredients, next, citrusSource) >= .5));
+        checkSources(next).every(c => c.matches));
       const best = hits ? undefined : reformulate(ingredients, selection, goals, context);
       const without = (axis: string, key: SourceFilter) => priorities.includes(axis) && goals[axis] === 0
         ? compareExclusion(ingredients, selection, goals, context, key) : undefined;
@@ -388,9 +386,8 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
             </div>)}
             <p>Estimación: {starter.readings.map(row => row.label + " " + row.score + "/5").join(" · ")}</p>
             {starter.caution && <p className="design-warning">{starter.caution}</p>}
-            {citrus && citrusShare(ingredients, starter.batch, citrusSource) < .5 && <p className="design-warning">
-              La {citrus.nombre} no es la fuente principal del aroma cítrico en esta propuesta.
-            </p>}
+            {checkSources(starter.batch).filter(c => !c.matches).map(c =>
+              <p key={c.label} className="design-warning">{c.label} en esta propuesta.</p>)}
             {result.note && <p className="design-warning">{result.note}</p>}
             <button type="button" className="action-red action-ink"
               onClick={() => commit(starter.batch, current, "Propuesta aceptada. Sigue ajustando las barras.")}>Usar esta propuesta</button>
@@ -457,10 +454,18 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
           </details>}
           {showGuidance && (showSuggestions || result.note || reached || gaps.length > 0 || canCompare) && <div className="design-suggestions" tabIndex={-1} ref={suggestions}
             role="region" aria-label="Sugerencias">
-            {reached && <p className="design-reached" role="status"><strong>Tu mezcla ya está en la meta.</strong>{" "}
+            {reached && !needsSource && <p className="design-reached" role="status"><strong>Tu mezcla ya está en la meta.</strong>{" "}
               Margen de 0.1 sobre 5; el cero debe ser exacto. Puedes guardarla, {canEstimate ? "calcular la dosis" : "probar una porción"} o seguir ajustando.</p>}
+            {needsSource && <p className="design-warning" role="status">
+              <strong>{reached ? "Intensidad lograda, fuente pendiente." : "Fuente pendiente."}</strong>{" "}
+              {pendingSources.map(c => c.label + ". ").join("")}
+              {sourceProposal ? "Para cambiar la fuente, revisa la propuesta con " + catalog.get(sourceProposal.id)!.nombre + "."
+                : onlySelected ? "«Solo mis ingredientes» limita las opciones."
+                : best ? "Revisa la otra fórmula antes de cambiar tu lote."
+                : "Puedes conservar el lote o revisar tus restricciones."}
+            </p>}
             {showSuggestions && (!reached || proposals.length > 0) &&
-              <h4>{starter ? "Sugerencias individuales" : reached ? "Contraste opcional" : "Sugerencias"}</h4>}
+              <h4>{starter ? "Sugerencias individuales" : reached && !needsSource ? "Contraste opcional" : "Sugerencias"}</h4>}
             {best && <div className="design-best">
               <strong>Otra fórmula · {best.hits} de {priorities.length} metas en rango</strong>
               <p>{actual.filter(r => priorities.includes(r.axis)).map(r => `${r.label} ${grams.format(r.score ?? 0)} → ${grams.format(best.scores[r.axis])} (meta ${grams.format(goals[r.axis])})`).join(" · ")}</p>
@@ -470,10 +475,13 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
                 Ver qué cambia antes de reemplazar el lote ↓
               </button>
             </div>}
-            {!reached && gaps.length > 0 && (priorities.length > 1 || !proposals.length) && <div className="design-next">
+            {!reached && gaps.length > 0 && (priorities.length > 1 || !proposals.length || goals[gaps[0].axis] === 0) && <div className="design-next">
               <strong>{gaps.length === 1 ? "Meta pendiente" : gaps.length + " metas pendientes"} · </strong>
               {gaps[0].label} {grams.format(gaps[0].score!)} (meta {grams.format(goals[gaps[0].axis])}).
               {priorities.length > 1 && " Son valores de tu lote actual, no de las propuestas."}
+              {gaps.some(row => goals[row.axis] === 0) && <div>
+                «Mínimo» conserva los ingredientes. Para llegar a cero, retira o excluye las fuentes de ese rasgo.
+              </div>}
               {gaps.length > 1 && <details>
                 <summary>Ver las demás metas pendientes</summary>
                 {gaps.slice(1).map(r => <div key={r.axis}>{r.label} {grams.format(r.score!)} (meta {grams.format(goals[r.axis])})</div>)}
@@ -487,24 +495,21 @@ export default function LabDesigner({ selection, intent, step, heat, heatControl
                 </button>
               </div>}
             </div>}
-            {missingSource && <p className="design-warning">{reached && <strong>Intensidad lograda, fuente pendiente. </strong>}
-              El picor de este lote aún no proviene principalmente de {heatSource}.
-              {" "}La preferencia orienta las sugerencias sin cambiar la fórmula.</p>}
-            {missingCitrus && <p className="design-warning">{reached && <strong>Intensidad lograda, fuente pendiente. </strong>}
-              El aroma cítrico aún no proviene principalmente de {citrus.nombre}.</p>}
             {!starter && note && <p className="design-warning">{note}
               {ready && priorities.includes("terroso") && goals.terroso === 0 && goals.ahumado > 0 && <strong> Terroso en la mezcla: {actual.find(a => a.axis === "terroso")?.score ?? "sin dato"}/5.</strong>}
             </p>}
             {showSuggestions && <>
               {proposals.map(({ id, reason, next, kind }) => {
                 const item = catalog.get(id)!;
+                const sources = next.ids.length > 1 ? checkSources(next).map(c => c.label) : [];
+                const summary = [labels[id], ...sources].filter(Boolean).join(" · ");
                 const dose = suggestionDose(selection, next, ingredients, trial, food.value, step, preset?.recipeId, priorities);
                 const caution = next.ids.length >= 2 && culinaryReview(ingredients, next, goals, priorities, food.value, heat, baseline).caution;
                 return <div className="design-suggestion" data-ingredient-id={id} key={id}>
                   {art(item)}
                   <div><strong>{item.nombre}{next.ids.length > 1 ? " · " + grams.format(next.amounts[id]) + " g" : ""}</strong>
-                    {labels[id] && <p><b>{labels[id]}</b></p>}
-                    <p>{kind === "balance" ? "Para equilibrar: " : ""}{reason}</p>
+                    {summary && <p><b>{summary}</b></p>}
+                    <p>{kind === "balance" && !needsSource ? "Para equilibrar: " : ""}{reason}</p>
                     {caution && caution !== review?.caution && <p className="design-warning">{caution}</p>}
                   </div>
                   <LabImpact current={selection} next={next} goals={goals} active={priorities} dose={dose} />

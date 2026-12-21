@@ -31,7 +31,10 @@ export function culinaryReview(items: LabIngredient[], selection: LabSelection, 
     flag(2, "El azúcar se puede quemar a fuego directo. Vigila el dorado y termina en una zona indirecta.");
   }
   if (wants("ahumado") >= 2 && !amounts.paprika_ahumada && !amounts.chile_morita && !amounts.chipotle_seco) {
-    flag(3, "No hay una especia ahumada. Puedes ahumar durante la cocción si tu equipo lo permite.");
+    // The zero-earth conflict already explains how to add smoke in the cooker.
+    flag(3, axes.includes("terroso") && goals.terroso === 0
+      ? "El lote no contiene especias ahumadas."
+      : "No hay una especia ahumada. Puedes ahumar durante la cocción si tu equipo lo permite.");
   }
   if (wants("acido") >= 2 && !amounts.sumac && !amounts.limon_negro) {
     flag(2, "El aroma cítrico no equivale a acidez. Prueba la mezcla y ajusta la acidez al servir.");

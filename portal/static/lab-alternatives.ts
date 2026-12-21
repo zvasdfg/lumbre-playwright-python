@@ -11,6 +11,25 @@ import { inGoal } from "./lab-goal-status.ts";
 type Item = LabIngredient & { nombre: string; compatibilidad?: Record<string, number | null> };
 type Context = BalanceOptions & { priorities: string[]; food: string; trial?: KitchenTrial };
 
+// A sensory score describes intensity, not which family produced it.
+// Check the full batch, including the ingredients already in the tray.
+export function sourceChecks(catalog: Item[], mix: LabSelection, goals: Goals, options: BalanceOptions) {
+  const checks: { matches: boolean; label: string }[] = [];
+  const { priorities, heatSource, citrusSource } = options;
+  if (heatSource && !options.noHeat && priorities?.includes("picante") && goals.picante > 0) {
+    const matches = sourceShare(catalog, mix, heatSource) >= .5;
+    checks.push({ matches, label: matches ? "Al menos la mitad del picor proviene de " + heatSource :
+      "El picor no proviene principalmente de " + heatSource });
+  }
+  if (citrusSource && priorities?.includes("citrico") && goals.citrico > 0) {
+    const peel = catalog.find(i => i.id === "cascara_" + citrusSource)?.nombre ?? citrusSource;
+    const matches = citrusShare(catalog, mix, citrusSource) >= .5;
+    checks.push({ matches, label: matches ? "Aroma cítrico de " + peel :
+      "El aroma cítrico no proviene principalmente de " + peel });
+  }
+  return checks;
+}
+
 function assess(catalog: Item[], mix: LabSelection, goals: Goals, options: Context) {
   const items = catalog.filter(i => mix.ids.includes(i.id));
   const rows = sensoryProfile(items, mix.amounts);
@@ -221,7 +240,8 @@ export function alternatives(catalog: Item[], mix: LabSelection, goals: Goals, o
   // A pair of adjustments can succeed even when neither would be a good
   // first step. Don't promote a numerical hit at the expense of a usable
   // dose, the chosen source or an unsolicited new dominant flavor.
-  if (recipe && before.hits < axes.length && !needsDilution && !pool.some(p => p.hits === axes.length && !p.losesDose)) {
+  if (recipe && before.hits < axes.length && !needsDilution && !pool.some(p => p.hits === axes.length && !p.losesDose &&
+      (!(preferred || citrus) || p.matches))) {
     const carriers = supports.filter(id => !["paprika_ahumada", "sumac", "chile_ancho"].includes(id));
     for (const card of jointRecipeChanges(catalog, mix, goals, options, carriers)) {
       consider(card, false, undefined, true);
@@ -259,10 +279,7 @@ export function reformulate(catalog: Item[], mix: LabSelection, goals: Goals, op
   if (!start) return;
   const before = assess(catalog, mix, goals, options);
   const candidates = [start, ...designMix(catalog, start, goals, free).suggestions.map(s => s.next)];
-  const preferred = options.priorities.includes("picante") && goals.picante > 0 && !options.noHeat ? options.heatSource : undefined;
-  const citrus = options.priorities.includes("citrico") && goals.citrico > 0 ? options.citrusSource : undefined;
-  const fits = (next: LabSelection) => (!preferred || sourceShare(catalog, next, preferred) >= .5) &&
-    (!citrus || citrusShare(catalog, next, citrus) >= .5);
+  const fits = (next: LabSelection) => sourceChecks(catalog, next, goals, options).every(c => c.matches);
   const missing = !fits(mix);
   return candidates.map(next => ({ next, ...assess(catalog, next, goals, options) }))
     .filter(p => !p.review.weak && withinBlendLimits(catalog, p.next, goals, free) && fits(p.next) &&

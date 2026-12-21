@@ -52,7 +52,8 @@ export default function LabImpact({ current, next, goals, active, dose }: Props)
   const improvement = changes.filter(row => row.gain > 0).sort((a, b) => b.gain - a.gain)[0];
   const visible = new Set([
     improvement,
-    ...changes.filter(row => row.gain < 0 || row.residual),
+    ...changes.filter(row => row.gain < 0 || row.residual ||
+      (row.goal !== undefined && row.gain > 0 && active.length <= 3)),
     changes.find(row => row.goal === undefined),
   ].filter(row => row !== undefined));
   for (const row of changes) {

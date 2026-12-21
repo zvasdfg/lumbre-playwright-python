@@ -35,6 +35,9 @@ function preferredHeat(item: Item, source: BalanceOptions["heatSource"]) {
   return !!source && item.familia === (source === "chile" ? "Chile" : "Pimienta") &&
     (item.perfil_sensorial.picante ?? 0) >= 2;
 }
+function sourceMinimum(item: Item, axis: "picante" | "citrico", goals: Goals, step: number) {
+  return Math.max(minSuggestionGrams, Math.ceil(50 * targetLoad(goals[axis]) / potency(item, axis) / step) * step);
+}
 function contribution(items: Item[], mix: LabSelection, axis: "picante" | "citrico", matches: (item: Item) => boolean) {
   let chosen = 0, total = 0;
   for (const item of items) {
@@ -623,8 +626,12 @@ export function jointRecipeChanges(catalog: Item[], mix: LabSelection, goals: Go
   };
   // One culinary lead per missing trait. If a note is too high, try
   // dilution first, then replacing a concentrated source with a milder one.
-  const groups = deficits.map(k => targets[k][1].filter(id => eligible(id) &&
-    (k !== "picante" || !options.heatSource || preferredHeat(index.get(id)!, options.heatSource))));
+  const heatSource = deficits.includes("picante") ? options.heatSource : undefined;
+  const groups = deficits.map(k => {
+    const candidates = k === "picante" && heatSource ? [...targets[k][1], ...sourceAlternatives[heatSource]] : targets[k][1];
+    return candidates.filter(id => eligible(id) &&
+      (k !== "picante" || !heatSource || preferredHeat(index.get(id)!, heatSource)));
+  });
   if (lower.length) groups.push(supports.filter(eligible));
   const results: Suggestion[] = [];
   const sources = mix.ids.filter(id => {
@@ -644,6 +651,15 @@ export function jointRecipeChanges(catalog: Item[], mix: LabSelection, goals: Go
         sets.set([...added].sort().join(","), added);
       }
     }
+    // A mild chile alone can fall short at the seafood cap. Try a supporting
+    // pepper, not more chile or a hotter one that loses the guided dose.
+    // The final batch must still get at least half its heat from chile.
+    if (heatSource === "chile" && eligible("pimienta_negra")) {
+      for (const id of groups[deficits.indexOf("picante")]) {
+        const added = [id, "pimienta_negra"];
+        sets.set(added.join(","), added);
+      }
+    }
     for (const added of sets.values()) {
       if (!added.length || retained.length + added.length > 12) continue;
       const ids = [...retained, ...added];
@@ -653,15 +669,20 @@ export function jointRecipeChanges(catalog: Item[], mix: LabSelection, goals: Go
       const rules = bounds(goals, options, { ids, amounts: mix.amounts });
       // A preset's signature floor can itself overshoot a requested
       // reduction. Prefer keeping a measurable accent over removing it.
-      const adjusted = { ...rules, min: (item: Item, grams: number) =>
-        sources.includes(item.id) ? Math.min(grams, minSuggestionGrams) : rules.min(item, grams) };
+      const adjusted = { ...rules, min: (item: Item, grams: number) => {
+        if (heatSource === "chile" && added.includes("pimienta_negra") && added.includes(item.id) && preferredHeat(item, heatSource)) {
+          return sourceMinimum(item, "picante", goals, step);
+        }
+        return sources.includes(item.id) ? Math.min(grams, minSuggestionGrams) : rules.min(item, grams);
+      } };
+      if (combined.some(item => adjusted.min(item, mix.amounts[item.id] ?? seed.amounts[item.id]) > rules.max(item))) continue;
       const next = fit(combined, seed, goals, step, adjusted, axes,
         { previous: mix, recipe: true, beforeAddition: mix, enforce: true });
       if (added.some(id => next.amounts[id] < minSuggestionGrams) || concentrated(combined, next, rules) ||
           (added.includes("perejil_seco") && !axes.includes("herbal") && next.amounts.perejil_seco > 12) ||
           (added.includes("shiitake_seco") && !axes.includes("umami") && next.amounts.shiitake_seco > 15)) continue;
       const after = readings(combined, next);
-      if (!axes.every(k => inGoal(after[k], goals[k]))) continue;
+      if (!axes.every(k => inGoal(after[k], goals[k])) || (heatSource && sourceShare(combined, next, heatSource) < .5)) continue;
       const also = added.slice(1).map(id => index.get(id)!.nombre + " (" + next.amounts[id] + " g)");
       const change = out ? "Sustituye " + index.get(out)!.nombre + " por " + index.get(added[0])!.nombre + "."
         : "Ajusta los gramos sin quitar ingredientes.";
@@ -1158,8 +1179,7 @@ export function fitExchange(items: Item[], mix: LabSelection, incoming: Item, ou
   const rules = bounds(goals, options, { ids: seed.ids, amounts: mix.amounts });
   // A requested source should be the lead, not a token addition. Search
   // above a meaningful minimum, then recheck the actual share and all goals.
-  const minimum = sourceRequest ? Math.max(minSuggestionGrams,
-    Math.ceil(50 * targetLoad(goals[sourceRequest]) / potency(incoming, sourceRequest) / step) * step) : 1;
+  const minimum = sourceRequest ? sourceMinimum(incoming, sourceRequest, goals, step) : 1;
   if (minimum > rules.max(incoming)) return;
   const limits = { ...rules, min: (item: Item, grams: number) => {
     if (item === incoming) return minimum;

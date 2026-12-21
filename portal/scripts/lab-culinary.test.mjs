@@ -20,6 +20,15 @@ const review = (mix, goals, food, heat = "directo") =>
   culinaryReview(catalog, mix, goals, Object.keys(goals), food, heat);
 const scores = mix => Object.fromEntries(sensoryProfile(catalog, mix.amounts).map(row => [row.axis, row.score]));
 
+test("R054 L17 · explain smoke during cooking once when avoiding earthy notes", () => {
+  const mix = batch(labPreset(115).amounts);
+  const goals = { ahumado: 5, terroso: 0 };
+  const advice = designMix(catalog, mix, goals, { priorities: Object.keys(goals), keepWeights: true }, "pescado");
+  const combined = [review(mix, goals, "pescado").caution, advice.note].join(" ");
+  assert.equal(combined.match(/ahumar durante la cocción/gi)?.length, 1);
+  assert.match(combined, /terroso/);
+});
+
 test("R050 · salt-free starters keep their targets and sources without a dominant filler", () => {
   for (const [food, heat, goals, preferences] of [
     ["res", "directo", { picante: 3, herbal: 2 }, { heatSource: "chile" }],
