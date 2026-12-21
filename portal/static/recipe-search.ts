@@ -77,8 +77,14 @@ const requirements: readonly QueryRule[] = [
 
 // The current catalogue has no verified matches for these explicit cuts,
 // ingredients or methods. Don't infer a safe substitution or allergen claim.
-const notCovered = /\b(?:vegan[oa]s?|vegetarian[oa]s?|vegetal|plant based|sin carne|lentejas?|garbanzos?|legumbres?|soya|tofu|seitan|tempeh|alitas?|alas?|chuletas?|higado|cordero|borrego|cabrito|chivo|venado|conejo|pato|codorniz|pulpo|calamar(?:es)?|langosta|sin (?:gluten|lactosa|ajo|cebolla|sal|azucar)|alergia|alergic[oa]|plancha|frit[oa]s?|freir|freidora|vapor|sous vide|ceviche|guisad[oa]s?)\b/;
-const omission = /\b(?:sin|ni|no (?:como|uso|usar|consumo|quiero)) (?:(?:usar|utilizar|anadir|agregar|incluir|poner|ponerle|llevar) )?(?:nada de )?(?:(?:el|la|los|las) )?/g;
+const notCovered = /\b(?:vegan[oa]s?|vegetarian[oa]s?|vegetal|plant based|sin carne|lentejas?|garbanzos?|legumbres?|soya|tofu|seitan|tempeh|alitas?|alas?|chuletas?|higado|cordero|borrego|cabrito|chivo|venado|conejo|pato|codorniz|pulpo|calamar(?:es)?|langosta|jabali(?:es)?|mariposa|spatchcock|sin (?:gluten|lactosa|ajo|cebolla|sal|azucar)|alergia|alergic[oa]|plancha|frit[oa]s?|freir|freidora|vapor|sous vide|ceviche|guisad[oa]s?)\b/;
+const omission = /\b(?:sin|ni|libres? de|excepto|evitando|evitar|no (?:como|uso|usar|usen?|consumo|quiero|puedo comer|llev[ae]n?|tienen?|tengan?|incluy[ae]n?|contengan?|contienen?)) (?:(?:usar|utilizar|anadir|agregar|incluir|poner|ponerle|llevar) )?(?:nada de )?(?:(?:el|la|los|las) )?/g;
+
+// "De ..." names the base, not just a serving idea. A related recipe must
+// not silently replace an unfamiliar base (e.g. a portobello patty) with beef.
+const unsupportedBurger = /\b(?:hamburguesas?|burgers?) de (?!(?:res|carne(?: molida)?(?: de res)?|ternera|bovino|beef)\b)/;
+const unsupportedRibs = /\b(?:costillar(?:es)?|costill(?:it)?as?|ribs) de (?!(?:res|cerdo|puerco|chancho|cochino|ternera|beef|pork)\b)/;
+const otherPatty = /\b(?:hamburguesas?|burgers?) (?:hechas? con )?(?:frijol(?:es)?|portobell?os?|quin[ou]a)\b/;
 
 function tokens(text: string) {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -91,7 +97,7 @@ function searchIntention(normalized: string) {
     .replace(omission, "sin ");
   // Also check the second ingredient in "sin lechuga y pan". Do not turn
   // positive method words after "y" into exclusions of that method.
-  const exclusions = Array.from(request.matchAll(/\bsin [a-z]+ y ([a-z]+)\b/g), match => match[1]);
+  const exclusions = Array.from(request.matchAll(/\bsin [a-z]+ y (?!sin )([a-z]+)\b/g), match => match[1]);
   const original = request
     .replace(/\bsin (?:carne de )?([a-z]+)\b/g, (phrase, word: string) => {
       const protein = proteins.find(([pattern]) => pattern.test(word));
@@ -152,6 +158,15 @@ const index = QUICK_COOKS.map(cook => {
   };
 });
 
+// Don't infer that an unknown exclusion is safe merely because we didn't
+// recognize it in a product name. Keep verified optional ingredients and
+// the method/bone filters, which are handled separately above.
+const knownExclusions = new Set([
+  ...index.flatMap(entry => [...entry.requiredIngredients]),
+  "agua", "jitomate", "tomate", "lechuga", "hueso", "huesos", "humo", "horno", "hornear",
+  "ahumar", "ahumado", "ahumada", "ahumados", "ahumadas",
+]);
+
 function oneEditAway(left: string, right: string) {
   if (Math.min(left.length, right.length) < 5 || Math.abs(left.length - right.length) > 1) return false;
   if (left.length > right.length) [left, right] = [right, left];
@@ -167,11 +182,13 @@ function oneEditAway(left: string, right: string) {
 export function searchRecipes(query: string, group: RecipeGroup) {
   const queryWords = tokens(query);
   const normalized = queryWords.join(" ");
-  const terms = [...new Set(queryWords.filter(word => !glueWords.has(word)))];
+  const phrase = normalized.replace(/^(?:como )?(?:hacer|hago|preparo|preparar|asar|cocinar) /, "");
+  const terms = [...new Set(tokens(phrase).filter(word => !glueWords.has(word)))];
   const withinGroup = (cook: QuickCook) => group === "todas" || cook.group === group;
   const noResults = { matches: [] as QuickCook[], suggestions: [] as QuickCook[], outsideGroup: false };
   const { intention, forbidden, exclusions, noOven, wantsRibsOven, conflict } = searchIntention(normalized);
-  if (conflict || notCovered.test(intention)) return noResults;
+  if (conflict || notCovered.test(intention) || unsupportedBurger.test(intention) || unsupportedRibs.test(intention)
+    || otherPatty.test(intention) || exclusions.some(word => !knownExclusions.has(word))) return noResults;
   const required = requirements.filter(([pattern]) => pattern.test(intention));
   const compatible = index.filter(({ cook, requiredIngredients }) =>
     !exclusions.some(word => requiredIngredients.has(word)) &&
@@ -192,8 +209,9 @@ export function searchRecipes(query: string, group: RecipeGroup) {
   // If a filter hides a real match, offer it explicitly without silently changing the filter.
   if (exact.length) return { matches, suggestions: exact.slice(0, 3), outsideGroup: true };
 
-  const candidates = compatible.filter(({ cook }) => withinGroup(cook));
-  const related = candidates.map(({ cook, relatedNames }) => ({
+  // Apply compatibility first and category second for suggestions as well.
+  // Never relax an exclusion or method to escape an empty category.
+  const related = compatible.map(({ cook, relatedNames }) => ({
     cook,
     score: terms.reduce((sum, term) => {
       if (genericWord.test(term)) return sum;
@@ -201,6 +219,7 @@ export function searchRecipes(query: string, group: RecipeGroup) {
       return sum + ([...relatedNames].some(name => oneEditAway(term, name)) ? 1 : 0);
     }, 0),
   })).filter(({ score }) => score > 0).sort((a, b) => b.score - a.score);
-  const suggestions = related.slice(0, 3).map(({ cook }) => cook);
-  return { matches, suggestions, outsideGroup: false };
+  const inGroup = related.filter(({ cook }) => withinGroup(cook));
+  const suggestions = (inGroup.length ? inGroup : related).slice(0, 3).map(({ cook }) => cook);
+  return { matches, suggestions, outsideGroup: suggestions.length > 0 && !inGroup.length };
 }

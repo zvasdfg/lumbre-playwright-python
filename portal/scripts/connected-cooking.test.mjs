@@ -165,6 +165,43 @@ test("protein and bone exclusions respect plurals without losing compatible prep
   }
 });
 
+test("questions surface compatible recipes outside a conflicting category without dropping constraints", () => {
+  for (const [id, query] of [
+    [103, "¿Cómo hacer carne asada?"], [104, "¿Cómo preparo un rib eye sin hueso?"],
+    [105, "¿Cómo hago hamburguesas de res?"], [106, "¿Cómo ahumar costillas de res?"],
+    [107, "¿Cómo ahumar un brisket?"], [108, "¿Cómo preparo costillas de cerdo?"],
+    [109, "¿Cómo asar lomo de cerdo?"], [110, "¿Cómo ahumar espaldilla de cerdo?"],
+    [111, "¿Cómo asar un pollo entero?"], [112, "¿Cómo cocinar muslos de pollo?"],
+    [113, "¿Cómo asar pechugas sin hueso?"], [114, "¿Cómo hacer pavo de Navidad al horno?"],
+    [115, "¿Cómo asar un filete de pescado?"], [116, "¿Cómo preparar camarones a la parrilla?"],
+  ]) {
+    const all = searchRecipes(query, "todas");
+    assert.equal([...all.matches, ...all.suggestions][0]?.recipeId, id, query);
+    const filtered = searchRecipes(query, id <= 107 ? "Cerdo" : "Res");
+    assert.deepEqual(filtered.matches, [], query);
+    assert.deepEqual(filtered.suggestions.map(cook => cook.recipeId), [id], query);
+    assert.equal(filtered.outsideGroup, true, query);
+  }
+});
+
+test("negations, unverified exclusions and different patty bases also veto cross-category fallbacks", () => {
+  for (const query of [
+    "pollo libre de ajo", "pollo que no lleve ajo", "pollo que no contenga comino",
+    "pollo que no incluya el chile pasilla", "pavo evitando comino", "pollo sin polvo de ajo",
+    "pollo libre de frutos secos", "hamburguesa de frijoles", "hamburguesas de portobello",
+    "hamburguesas de quinoa", "hamburguesa portobello", "hamburguesas de avena",
+    "costillas de jabalí", "costillitas de búfalo", "costillas sin chile y sin hongos",
+    "¿Cómo ahumar un brisket que no tenga shiitake?", "¿Cómo hacer hamburguesas sin pan?",
+  ]) {
+    for (const category of ["todas", "Res", "Cerdo", "Pollo y pavo"]) {
+      assert.deepEqual(searchRecipes(query, category), { matches: [], suggestions: [], outsideGroup: false }, query);
+    }
+  }
+  const allowed = searchRecipes("costillas que no lleven chile", "Cerdo");
+  assert.equal(allowed.outsideGroup, true);
+  assert.deepEqual(allowed.suggestions.map(cook => cook.recipeId), [106]);
+});
+
 test("results respect the selected category and suggestions can reveal hidden matches", () => {
   const filtered = searchRecipes("pecho de res", "Cerdo");
   assert.deepEqual(filtered.matches, []);

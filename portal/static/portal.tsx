@@ -8,6 +8,7 @@ import recipeTimes from "virtual:lumbre-recipe-index";
 import { DEFAULT_QUICK_COOK_ID, QUICK_COOK_GROUPS, QUICK_COOKS, getQuickCook, type QuickCook } from "../data/quick-cooks";
 import { getRecipeIllustration } from "../data/recipe-illustrations";
 import { recipeVariantForSearch, searchRecipes, type RecipeVariant } from "./recipe-search";
+import { recipeTechnique } from "./almanac-search";
 import type { SheetPosition } from "./printable-sheet";
 import type { AppliedMix } from "./recipe-sheet";
 import type { IngredientLabProps } from "./ingredient-lab";
@@ -56,8 +57,8 @@ function paginationItems(currentPage: number, pageCount: number): Array<number |
 
 export default function StaticPortal() {
   const [readingRequest, setReadingRequest] = useState<ReadingRequest>();
-  function readingLink(document: string, label: string) {
-    return <a className="action-red action-neutral" href={`?lamina=${document}#metodo`} aria-haspopup="dialog" onClick={event => {
+  function readingLink(document: string, label: string, section = "metodo") {
+    return <a className="action-red action-neutral" href={`?lamina=${document}#${section}`} aria-haspopup="dialog" onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       setReadingRequest({ document, trigger: event.currentTarget });
@@ -154,6 +155,7 @@ export default function StaticPortal() {
   const { matches: filteredRecipes, suggestions, outsideGroup } = useMemo(
     () => searchRecipes(search, recipeFilter), [recipeFilter, search],
   );
+  const technique = filteredRecipes.length || suggestions.length ? undefined : recipeTechnique(search);
   const recipePageCount = Math.max(1, Math.ceil(filteredRecipes.length / recipesPerPage));
   const visibleRecipes = filteredRecipes.slice(
     (recipePage - 1) * recipesPerPage,
@@ -382,6 +384,7 @@ export default function StaticPortal() {
             {filteredRecipes.length === 1 ? "1 receta" : filteredRecipes.length
               ? `${filteredRecipes.length} recetas` : <>Sin resultados<span className="sr-only">
                 {suggestions.length ? ". Hay sugerencias disponibles." : ". Sin recetas compatibles."}
+                {technique && " Hay una técnica relacionada en el Almanaque."}
               </span></>}
           </span>
         </div>
@@ -473,7 +476,8 @@ export default function StaticPortal() {
             </ul>
           </> : <>
             <p>No tenemos una receta compatible con esa búsqueda.</p>
-            {/\s(?:y|\+)\s/i.test(search) && <p>Si buscas varios platillos, prueba con uno a la vez.</p>}
+            {!technique && /\s(?:y|\+)\s/i.test(search) && <p>Si buscas varios platillos, prueba con uno a la vez.</p>}
+            {technique && <p>{readingLink(technique.document, `Ver técnica en el Almanaque: ${technique.title} →`, "recetas")}</p>}
             <button className="action-red action-neutral" type="button" onClick={() => clearRecipeSearch(true)}>Explorar todas las recetas</button>
           </>}
         </div>}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { findPlates } from "../static/almanac-search.ts";
+import { findPlates, recipeTechnique } from "../static/almanac-search.ts";
 import { almanacReadingText } from "../static/almanac-reading-text.ts";
 import { almanacNotes } from "../static/almanac-notes.ts";
 
@@ -83,6 +83,37 @@ test("ordinary questions find the intended plate without dropping unfamiliar con
   for (const query of ["DOC. 133", "DOC. 000", "DOC. 106 · tinta", "DOC. 080 hamburguesas",
     "costillitas de res a fuego indirecto", "costillitas de cerdo al microondas", "cómo suavizar con mango"]) {
     assert.deepEqual(findPlates(query), [], query);
+  }
+});
+
+test("conversational queries preserve the topic and keep unknown qualifiers mandatory", () => {
+  for (const [id, query] of [
+    ["003", "¿Cómo prendo el carbón?"], ["004", "¿Cómo reparto las brasas?"],
+    ["008", "¿Cuánto dejo reposar la carne?"], ["012", "¿Cuándo poner sal?"],
+    ["024", "¿Cómo comparo dos sazonadores?"], ["024", "comparar dos rubs"],
+    ["028", "qué parrilla comprar"], ["039", "¿Qué son las vetas de grasa?"],
+    ["040", "¿En qué dirección corto la carne?"], ["060", "¿Dónde pongo el termómetro?"],
+    ["060", "posición del termómetro"], ["073", "¿Cuánto se pierde al cocinar?"],
+    ["074", "qué hago con lo que sobró"], ["076", "se me estancó el brisket"],
+    ["076", "¿Por qué se estancó la temperatura de la carne?"], ["077", "¿Qué hago si se apaga el carbón?"],
+    ["089", "¿Por qué sale humo blanco?"], ["112", "cómo descongelo un corte"],
+    ["123", "carne dura cómo ablandarla"], ["123", "¿Cómo ablando la carne con piña?"],
+    ["126", "¿Cómo evito que revienten las salchichas?"], ["129", "¿Cuándo envuelvo el brisket?"],
+    ["132", "¿Con qué acompaño la carne asada?"],
+  ]) assert.equal(findPlates(query)[0]?.page.document, id, query);
+  for (const query of ["cómo ablando la carne con melón", "qué hago si se apaga el gas butano", "¿cómo prendo carbón ficticio?"]) {
+    assert.deepEqual(findPlates(query), [], query);
+  }
+});
+
+test("empty recipe search can offer an identified technique, never an unverified exclusion", () => {
+  for (const [id, query] of [
+    ["126", "chorizo"], ["131", "elote asado"], ["132", "guarniciones y salsas"],
+    ["130", "reverse sear"], ["120", "salmuera seca"], ["112", "descongelar carne"],
+    ["127", "pollo en mariposa"], ["099", "leña para ahumar"],
+  ]) assert.equal(recipeTechnique(query)?.document, id, query);
+  for (const query of ["pollo que no lleve ajo", "pollo en mariposa sin ajo", "chorizo sin reventar", "chorizo de venado", "descongelar carne ficticia"]) {
+    assert.equal(recipeTechnique(query), undefined, query);
   }
 });
 

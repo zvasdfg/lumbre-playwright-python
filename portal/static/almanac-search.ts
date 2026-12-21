@@ -8,26 +8,27 @@ const topics: Record<string, string> = {
   "004": "acomodar poner repartir distribuir brasas carbon zonas calor directo indirecto",
   "005": "regular bajar subir temperatura calor asador ventilas",
   "007": "temperatura interna terminos de carne termino medio",
-  "008": "dejar descansar carne despues asar cortar reposar",
+  "008": "dejar descansar carne despues asar cortar reposar cuanto",
   "009": "limpiar parrilla asador rejilla mantenimiento",
   "010": "controlar evitar apagar llamaradas llamas flamas grasa fuego",
+  "012": "poner sal",
   "017": "armar hacer preparar mezcla base rub condimentos",
-  "024": "comparar probar dos mezclas sazonadores condimentos prueba a b",
-  "028": "elegir parrilla tipos parrillas equipos",
+  "024": "comparar probar dos mezclas sazonadores condimentos rubs prueba a b",
+  "028": "comprar elegir parrilla tipos parrillas equipos",
   "029": "elegir ahumador equipos ahumar",
   "039": "grasa infiltrada vetas marmoleado marmoleada",
-  "040": "direccion fibra veta cortar contra fibras",
+  "040": "direccion fibra veta cortar contra fibras carne",
   "045": "costillar costillas brisket pecho coccion lenta",
   "048": "costillar costillas de cerdo puerco",
   "049": "pechuga muslos pollo",
   "058": "tabla tablas picar cortar carne higiene",
   "059": "sarten hierro fundido curar limpiar",
-  "060": "medir temperatura termometro poner sonda",
+  "060": "medir temperatura termometro poner posicion sonda",
   "070": "costo precio por persona porcion",
   "071": "cuanta carne comprar por persona invitados porciones",
-  "073": "peso perdido pierde carne merma rendimiento",
+  "073": "peso perdido pierde carne merma rendimiento cuanto cocinar",
   "074": "sobras guardar recalentar aprovechar sobro carne refrigerar",
-  "076": "estancamiento stall temperatura no sube",
+  "076": "estancamiento stall temperatura no sube brisket",
   "077": "reavivar brasas carbon apagado volver prender fuego",
   "078": "sin sabor desabrida falta sazon",
   "079": "carne quemada quemado por fuera cruda por dentro quema quemar",
@@ -40,7 +41,7 @@ const topics: Record<string, string> = {
   "109": "tabla marinar inyector shaker garras martillo hilo",
   "110": "chef deshuesar filetear hachuela cuchillo trinchador",
   "111": "parrilla rejilla plancha hierro fundido acero sartén piedra",
-  "112": "descongelar carne congelada refrigerador agua fría microondas rápido",
+  "112": "descongelar carne corte congelada refrigerador agua fría microondas rápido",
   "113": "higiene lavar separar usar mismo plato carne cruda cocida crudo cocido utensilios pinzas tablas",
   "114": "temperatura segura comer carne molida res cerdo pescado aves pollo pavo termómetro",
   "115": "asar carbón leña co intoxicación ventilación cochera garaje espacios cerrados",
@@ -60,7 +61,7 @@ const topics: Record<string, string> = {
   "129": "cuándo envoltura papel carnicero aluminio foil pecho res meseta stall",
   "130": "sellado inverso sellar grueso bistec",
   "131": "elotes maíz mazorca hoja aluminio",
-  "132": "acompañamientos guarnición salsa carne asada guacamole pico gallo chimichurri",
+  "132": "acompañar acompañamientos guarnición salsa carne asada guacamole pico gallo chimichurri",
 };
 
 function normalize(value: string) {
@@ -75,7 +76,7 @@ const index = pages.map((page, i) => ({
 }));
 
 const fillers = new Set(
-  "como que hacer el la los las de del al a para con un una mi en me puedo se es y o entre desde necesito sirve cuantos".split(" ")
+  "como que hacer hago el la lo los las de del al a para con un una mi en me puedo se es son si y o entre desde necesito sirve cuantos donde".split(" ")
 );
 
 // Connect everyday wording with indexed concepts. Keep unknown words and
@@ -84,6 +85,9 @@ const variants = new Map([
   ["conviene", "elegir"], ["descongelo", "descongelar"], ["seguro", "segura"],
   ["ponerle", "poner"], ["pongo", "poner"], ["suavizar", "ablandar"],
   ["costillita", "costilla"], ["costillitas", "costillas"], ["puerco", "cerdo"],
+  ["prendo", "prender"], ["reparto", "repartir"], ["dejo", "dejar"], ["comparo", "comparar"],
+  ["corto", "cortar"], ["estanco", "estancamiento"], ["evito", "evitar"],
+  ["ablando", "ablandar"], ["ablandarla", "ablandar"], ["envuelvo", "envolver"], ["acompano", "acompanar"],
 ]);
 
 export function findPlates(input: string) {
@@ -97,11 +101,21 @@ export function findPlates(input: string) {
   if (!query) return [];
   const exact = candidates.filter(entry => entry.title === query);
   if (exact.length) return exact;
-  const terms = query.split(" ").filter(word => !fillers.has(word)).map(word => variants.get(word) ?? word);
+  const terms = query.replace(/\bpor que\b/g, "").replace(/\bsale humo\b/g, "humo")
+    .split(" ").filter(word => word && !fillers.has(word)).map(word => variants.get(word) ?? word);
   if (!terms.length) return [];
   return candidates.filter(entry => terms.every(term =>
     /^\d+$/.test(term)
       ? entry.page.document === term.padStart(3, "0") || (terms.length > 1 && entry.terms.includes(term))
       : entry.terms.some(word => word.startsWith(term))
   ));
+}
+
+// A technique isn't a recipe. Only point to a specific topic when the entire
+// query matches its vocabulary, never as a way around a dietary exclusion.
+export function recipeTechnique(input: string) {
+  const query = normalize(input);
+  if (/\b(?:sin|ni|no|libres?|evitar|excepto|alergia|alergic[oa]s?)\b/.test(query)) return;
+  if (!/\b(?:chorizos?|salchichas?|elotes?|guarniciones|salsas|reverse sear|sellado inverso|salmuera|descongelar|descongelo|mariposa|spatchcock|lena|maderas?)\b/.test(query)) return;
+  return findPlates(query)[0]?.page;
 }
